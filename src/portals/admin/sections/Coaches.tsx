@@ -134,7 +134,7 @@ function CoachAttendance() {
 
 // Same rules as the old payroll: regular classes count when the coach was marked Present/Late/Substitute (or timed in by GPS that day);
 // privates and extra training count when Completed, paid at their coach rate; fixed monthly coaches are paid for full months.
-function Payroll() {
+export function Payroll({ readOnly }: { readOnly?: boolean }) {
   const L = useLookups();
   const today = manilaToday();
   const [start, setStart] = useState(today.slice(0, 8) + '01');
@@ -187,8 +187,8 @@ function Payroll() {
       <input type="date" className="search" value={start} onChange={e => setStart(e.target.value)} aria-label="From" />
       <input type="date" className="search" value={end} onChange={e => setEnd(e.target.value)} aria-label="To" />
       <span className="grow" /><b className="num">{peso(sum)}</b>
-      <button className="btn ghost sm" onClick={save}>Save as draft</button>
-      <button className="btn sm" disabled={!data.runs.length} onClick={approve}>Approve</button>
+      {!readOnly && <><button className="btn ghost sm" onClick={save}>Save as draft</button>
+      <button className="btn sm" disabled={!data.runs.length} onClick={approve}>Approve</button></>}
     </div>
     <div className="card flush tblwrap"><table className="tbl"><thead><tr><th>Coach</th><th>Basis</th><th>Classes</th><th>Private</th><th>Extra</th><th>Total</th><th>Saved</th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.c.id}><td><b><i className="dot" style={{ background: r.c.color ?? '#ccc' }} />{r.c.name}</b></td><td className="muted">{payText(r.c)}</td>

@@ -8,13 +8,13 @@ import Loading from './Loading';
 import Icon from './Icon';
 
 export type FieldType = 'text' | 'number' | 'date' | 'time' | 'select' | 'textarea' | 'bool' | 'email'
-  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days';
+  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days' | 'photo';
 export type Field = { key: string; label: string; type?: FieldType; options?: string[]; labels?: string[]; required?: boolean; full?: boolean; hint?: string };
 export type Row = Record<string, any>;
 export type Col = { label: string; render: (r: Row, L: Lookups) => ReactNode; className?: string };
 
 type Props = {
-  table: string; title?: string; idKey?: string; select?: string;
+  table: string; readTable?: string; title?: string; idKey?: string; select?: string;
   order?: { col: string; asc?: boolean }[];
   filter?: (q: any) => any;
   columns: Col[]; fields: Field[];
@@ -31,7 +31,7 @@ export default function Records(p: Props) {
   const idKey = p.idKey ?? 'id';
   const L = useLookups();
   const { data, error, refresh } = useLoad(p.cacheKey ?? 'rec:' + p.table, async () => {
-    let q: any = supabase.from(p.table).select(p.select ?? '*');
+    let q: any = supabase.from(p.readTable ?? p.table).select(p.select ?? '*');
     if (p.filter) q = p.filter(q);
     for (const o of p.order ?? []) q = q.order(o.col, { ascending: o.asc ?? true });
     const { data, error } = await q.limit(1000);
@@ -139,6 +139,21 @@ export function FieldInput({ f, v, set, L }: { f: Field; v: Row; set: (k: string
     case 'time': input = <input type="time" {...common} value={(val ?? '').slice(0, 5)} />; break;
     case 'email': input = <input type="email" {...common} />; break;
     case 'color': input = <input type="color" {...common} value={val || '#8c4f8a'} style={{ height: 46, padding: 4 }} />; break;
+    case 'photo': {
+      const url = val ? supabase.storage.from('merch').getPublicUrl(val).data.publicUrl : '';
+      input = <div className="row">
+        {url ? <img src={url} alt="" className="thumb lg" /> : <div className="thumb lg" />}
+        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={async e => {
+          const file = e.target.files?.[0]; if (!file) return;
+          if (file.size > 5 * 1024 * 1024) return alert('Use a photo under 5 MB.');
+          const path = `${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+          const { error } = await supabase.storage.from('merch').upload(path, file, { contentType: file.type });
+          if (error) return alert(error.message);
+          set(f.key, path);
+        }} />
+      </div>;
+      break;
+    }
     case 'bool': return <label className="check"><input type="checkbox" checked={!!val} onChange={e => set(f.key, e.target.checked)} />{f.label}</label>;
     case 'select': input = <select {...common}><option value="">—</option>{f.options!.map((o, i) => <option key={o} value={o}>{f.labels?.[i] ?? o}</option>)}</select>; break;
     case 'belt': input = <select {...common}><option value="">—</option>{BELTS.map(o => <option key={o}>{o}</option>)}</select>; break;
@@ -163,7 +178,7 @@ export function FieldInput({ f, v, set, L }: { f: Field; v: Row; set: (k: string
     }
     default: input = <input {...common} />;
   }
-  return <div className={'field' + (f.full || f.type === 'textarea' || f.type === 'coaches' || f.type === 'days' ? ' full' : '')}>
+  return <div className={'field' + (f.full || f.type === 'photo' || f.type === 'textarea' || f.type === 'coaches' || f.type === 'days' ? ' full' : '')}>
     <label htmlFor={id}>{f.label}{f.required ? ' *' : ''}</label>{input}{f.hint && <span className="small">{f.hint}</span>}</div>;
 }
 

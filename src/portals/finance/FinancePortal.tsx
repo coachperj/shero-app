@@ -1,9 +1,427 @@
-import Shell, { Soon } from '../../components/Shell';
+import { useState } from 'react';
+import { supabase } from '../../lib/supabase';
+import { useLoad } from '../../lib/useQuery';
+import { manilaToday, peso, time12 } from '../../lib/format';
+import { addDays } from '../../lib/schedule';
+import { useLookups } from '../../lib/lookups';
+import Shell from '../../components/Shell';
+import Records, { studentName, Status, type Row } from '../../components/Records';
+import SubTabs, { useSubTab } from '../../components/SubTabs';
+import Dialog from '../../components/Dialog';
+import Loading from '../../components/Loading';
+import Icon from '../../components/Icon';
+import { Payroll } from '../admin/sections/Coaches';
+
+// Same sections as the old Finance portal.
 export default function FinancePortal() {
   return <Shell wide label="Finance" tabs={[
-    { path: 'overview', label: 'Overview', icon: 'chart', element: <Soon what="The month overview" /> },
-    { path: 'proofs', label: 'Proofs', icon: 'inbox', element: <Soon what="Payment proof review" /> },
-    { path: 'charges', label: 'Charges', icon: 'receipt', element: <Soon what="Student charges" /> },
-    { path: 'more', label: 'More', icon: 'more', element: <Soon what="The rest of Finance" /> },
+    { path: 'summary', label: 'Summary', icon: 'chart', element: <Summary /> },
+    { path: 'charges', label: 'Charges', icon: 'receipt', element: <Charges /> },
+    { path: 'plans', label: 'Billing plans', icon: 'calendar', element: <Plans /> },
+    { path: 'proofs', label: 'Proofs', icon: 'inbox', element: <Proofs /> },
+    { path: 'ledger', label: 'Transactions', icon: 'wallet', element: <Ledger /> },
+    { path: 'more', label: 'More', icon: 'more', element: <More /> },
   ]} />;
+}
+
+const thisMonth = () => manilaToday().slice(0, 7);
+const monthEnd = (m: string) => { const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); return addDays(d.toISOString().slice(0, 10), -1); };
+const monthLabel = (m: string) => new Date(m + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
+const MonthPick = ({ m, set }: { m: string; set: (m: string) => void }) =>
+  <input type="month" className="search" value={m} onChange={e => e.target.value && set(e.target.value)} aria-label="Billing month" />;
+const Head = ({ eyebrow, title, children }: { eyebrow: string; title: string; children?: React.ReactNode }) =>
+  <div className="section-h"><div className="grow"><div className="eyebrow">{eyebrow}</div><h2 className="h">{title}</h2></div>{children}</div>;
+
+// Monthly due date for a plan, same rule as the old billing: first month uses the first due date, later months use the renewal day.
+function dueFor(month: string, first: string, renewal?: number | null) {
+  if (month === first.slice(0, 7)) return first;
+  const last = Number(monthEnd(month).slice(8));
+  return `${month}-${String(Math.min(Number(renewal || first.slice(8)), last)).padStart(2, '0')}`;
+}
+async function monthData(month: string) {
+  const [plans, charges, ledger, students] = await Promise.all([
+    supabase.from('billing_plans').select('*').eq('active', true).lte('first_due', monthEnd(month)),
+    supabase.from('charge_balances').select('*'),
+    supabase.from('finance_ledger').select('*').gte('date', month + '-01').lte('date', monthEnd(month)),
+    supabase.from('students').select('id,active'),
+  ]);
+  const active = new Set((students.data ?? []).filter(s => s.active).map(s => s.id));
+  const all = (charges.data ?? []) as Row[];
+  const billedIds = new Set(all.map(c => c.legacy_id));
+  const unbilled = (plans.data ?? []).filter(p => active.has(p.student_id))
+    .map(p => ({ ...p, due: dueFor(month, p.first_due, p.renewal_day), key: `monthly-${p.student_id}-${month}` }))
+    .filter(p => (!p.last_due || p.due <= p.last_due) && !billedIds.has(p.key));
+  return { all, billed: all.filter(c => String(c.due_date).slice(0, 7) === month), unbilled, ledger: (ledger.data ?? []) as Row[] };
+}
+
+function Summary() {
+  const [m, setM] = useState(thisMonth());
+  const today = manilaToday();
+  const { data, error } = useLoad('fin-sum:' + m, () => monthData(m));
+  if (!data) return <Loading error={error} />;
+  const sum = (a: Row[], k: string) => a.reduce((n, x) => n + Number(x[k] ?? 0), 0);
+  const received = sum(data.ledger.filter(x => /student payment|^payment$/i.test(x.type)), 'amount_php');
+  const other = sum(data.ledger.filter(x => /other income/i.test(x.type)), 'amount_php');
+  const billed = sum(data.billed, 'amount_php'), pending = sum(data.billed.filter(c => c.balance_php > 0), 'balance_php');
+  const collected = billed - pending, notBilled = sum(data.unbilled, 'amount_php');
+  const overdue = sum(data.billed.filter(c => c.balance_php > 0 && c.due_date < today), 'balance_php');
+  const allOpen = sum(data.all.filter(c => c.balance_php > 0), 'balance_php');
+  const tot = collected + pending + notBilled || 1;
+  const p1 = collected / tot * 100, p2 = (collected + pending) / tot * 100;
+  return <>
+    <Head eyebrow="Finance" title="Summary"><MonthPick m={m} set={setM} /></Head>
+    <div className="stat4">
+      <div className="card"><span className="v">{peso(received + other)}</span><span className="l">Income received in {monthLabel(m)}</span></div>
+      <div className="card"><span className="v">{peso(received)}</span><span className="l">Student payments</span></div>
+      <div className="card"><span className="v">{peso(other)}</span><span className="l">Other income</span></div>
+      <div className="card"><span className="v" style={allOpen ? { color: 'var(--bad)' } : undefined}>{peso(allOpen)}</span><span className="l">Outstanding, all months</span></div>
+    </div>
+    <div className="grid2">
+      <div className="card"><b>Invoice collection · {monthLabel(m)}</b>
+        <div className="row" style={{ gap: 20 }}>
+          <div aria-hidden="true" style={{ width: 130, height: 130, borderRadius: '50%', flex: 'none',
+            background: `conic-gradient(var(--ok) 0 ${p1}%, var(--gold) 0 ${p2}%, var(--line) 0 100%)`,
+            WebkitMask: 'radial-gradient(circle, transparent 54%, #000 55%)', mask: 'radial-gradient(circle, transparent 54%, #000 55%)' }} />
+          <div className="small" style={{ display: 'grid', gap: 6 }}>
+            <span><i className="dot" style={{ background: 'var(--ok)' }} />Collected: <b>{peso(collected)}</b></span>
+            <span><i className="dot" style={{ background: 'var(--gold)' }} />Still to collect: <b>{peso(pending)}</b></span>
+            <span><i className="dot" style={{ background: 'var(--line)' }} />Not yet billed: <b>{peso(notBilled)}</b></span>
+            {overdue > 0 && <span style={{ color: 'var(--bad)' }}>Overdue this month: <b>{peso(overdue)}</b></span>}
+          </div>
+        </div>
+      </div>
+      <div className="card"><b>Upcoming unbilled charges</b>
+        {data.unbilled.length === 0 ? <span className="small">Every active plan is billed for {monthLabel(m)}.</span> :
+          <UnbilledList rows={data.unbilled} />}
+      </div>
+    </div>
+    <div className="card flush tblwrap"><table className="tbl"><thead><tr><th>Outstanding invoices (all months)</th><th>Due</th><th>Billed</th><th>Paid</th><th>Balance</th></tr></thead>
+      <tbody>{data.all.filter(c => c.balance_php > 0).sort((a, b) => a.due_date.localeCompare(b.due_date)).map(c => <OpenRow key={c.id} c={c} today={today} />)}</tbody></table>
+      {data.all.every(c => c.balance_php <= 0) && <div className="empty">No outstanding invoices.</div>}</div>
+  </>;
+}
+function UnbilledList({ rows }: { rows: Row[] }) {
+  const L = useLookups();
+  return <div className="list">{rows.map(r => <div className="item" key={r.key}><div className="grow"><div className="title">{L.data ? studentName(L.data, r.student_id) : ''}</div><div className="sub">{r.description} · due {r.due}</div></div><div className="amt">{peso(r.amount_php)}</div></div>)}</div>;
+}
+function OpenRow({ c, today }: { c: Row; today: string }) {
+  const L = useLookups();
+  return <tr><td><b>{L.data ? studentName(L.data, c.student_id) : ''}</b><div className="muted">{c.description}</div></td>
+    <td className="nowrap" style={c.due_date < today ? { color: 'var(--bad)' } : undefined}>{c.due_date}</td>
+    <td className="num">{peso(c.amount_php)}</td><td className="num">{peso(c.paid_php)}</td><td className="num"><b>{peso(c.balance_php)}</b></td></tr>;
+}
+
+const chargeStatus = (c: Row, today: string) => c.balance_php <= 0 ? 'Paid' : Number(c.paid_php) > 0 ? 'Partly paid' : c.due_date < today ? 'Overdue' : 'Unpaid';
+
+function Charges() {
+  const [m, setM] = useState(thisMonth());
+  const today = manilaToday();
+  const [send, setSend] = useState<Row | null>(null);
+  return <>
+    <Head eyebrow="Finance" title="Student charges"><MonthPick m={m} set={setM} /></Head>
+    <Records table="student_charges" readTable="charge_balances" title={'Invoices · ' + monthLabel(m)} cacheKey={'fin-charges:' + m} addLabel="Charge"
+      filter={q => q.gte('due_date', m + '-01').lte('due_date', monthEnd(m))} order={[{ col: 'due_date' }]}
+      defaults={{ due_date: today }} search={(r, L) => studentName(L, r.student_id) + r.description}
+      fields={[
+        { key: 'student_id', label: 'Student', type: 'student', required: true, full: true },
+        { key: 'description', label: 'Description', required: true, full: true },
+        { key: 'due_date', label: 'Due date', type: 'date', required: true },
+        { key: 'amount_php', label: 'Amount (₱)', type: 'number', required: true },
+      ]}
+      actions={r => r.balance_php > 0 ? <button className="btn ghost sm" onClick={() => setSend(r)}>{r.invoice_sent_at ? 'Resend' : 'Send'} invoice</button> : null}
+      columns={[
+        { label: 'Student', render: (r, L) => <><b>{studentName(L, r.student_id)}</b><div className="muted">{r.description}</div></> },
+        { label: 'Due', render: r => r.due_date, className: 'nowrap' },
+        { label: 'Billed', render: r => peso(r.amount_php), className: 'num' },
+        { label: 'Paid', render: r => peso(r.paid_php), className: 'num' },
+        { label: 'Balance', render: r => <b>{peso(r.balance_php)}</b>, className: 'num' },
+        { label: 'Status', render: r => <Status s={chargeStatus(r, today)} /> },
+        { label: 'Invoice sent', render: r => r.invoice_sent_at ? <span className="muted">{String(r.invoice_sent_at).slice(0, 10)} · {r.invoice_sent_to}</span> : <span className="muted">Not sent</span> },
+      ]} />
+    {send && <SendInvoice c={send} onClose={() => setSend(null)} />}
+  </>;
+}
+
+// Opens the invoice email in your own mail app (to an approved guardian email) and records when and to whom it went.
+function SendInvoice({ c, onClose }: { c: Row; onClose: () => void }) {
+  const L = useLookups();
+  const s = L.data?.students.find(x => x.id === c.student_id);
+  const emails = [...(s?.guardian_emails ?? []), ...(s?.student_emails ?? [])];
+  const [to, setTo] = useState(emails[0] ?? '');
+  async function go() {
+    const body = `Student: ${s?.name}\nCharge: ${c.description}\nDue date: ${c.due_date}\nAmount: ${peso(c.amount_php)}\nBalance: ${peso(c.balance_php)}\n\nSign in to the SHERO app, open Payments, and upload your payment screenshot for this invoice:\n${location.origin}/member/payments`;
+    await supabase.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: to }).eq('id', c.id);
+    location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent('SHERO invoice · ' + c.description)}&body=${encodeURIComponent(body)}`;
+    onClose();
+  }
+  return <Dialog title="Send invoice" onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={!to} onClick={go}>Open email</button></>}>
+    <div className="small">{s?.name} · {c.description} · balance {peso(c.balance_php)}</div>
+    {emails.length === 0 ? <div className="notice change"><p>This student has no guardian email. Add one under Admin → Members → Students.</p></div> :
+      <div className="field"><label htmlFor="inv-to">Send to</label><select id="inv-to" value={to} onChange={e => setTo(e.target.value)}>{emails.map(e => <option key={e}>{e}</option>)}</select></div>}
+    <div className="small">Opens your email app with the invoice written for you. Automatic sending comes once an email sender is connected.</div>
+  </Dialog>;
+}
+
+function Plans() {
+  const [m, setM] = useState(thisMonth());
+  const [through, setThrough] = useState('');
+  const [msg, setMsg] = useState('');
+  const [k, setK] = useState(0);
+  async function generate() {
+    const d = await monthData(m);
+    const rows = d.unbilled.filter(p => !through || p.due <= through);
+    if (!rows.length) return setMsg('Nothing to generate: every active plan is already billed for this month.');
+    if (!confirm(`Create ${rows.length} charges for ${monthLabel(m)}?`)) return;
+    const { error } = await supabase.from('student_charges').insert(rows.map(p => ({ legacy_id: p.key, student_id: p.student_id, billing_plan_id: p.id,
+      description: `${p.description} · ${m}`, due_date: p.due, amount_php: p.amount_php })));
+    setMsg(error ? error.message : `Created ${rows.length} charges for ${monthLabel(m)}.`); setK(k + 1);
+  }
+  return <>
+    <Head eyebrow="Finance" title="Billing plans" />
+    <div className="card"><b>Generate monthly charges</b>
+      <div className="toolbar"><MonthPick m={m} set={setM} />
+        <input type="date" className="search" value={through} min={m + '-01'} max={monthEnd(m)} onChange={e => setThrough(e.target.value)} aria-label="Through date (optional)" />
+        <button className="btn sm" onClick={generate}>Generate</button></div>
+      <div className="small">Leave the date empty to bill the whole month, or pick a date to bill only plans due up to then.</div>
+      {msg && <div className="small" role="status">{msg}</div>}</div>
+    <Records key={k} table="billing_plans" title="Monthly plans" addLabel="Billing plan" cacheKey="fin-plans"
+      defaults={{ active: true, first_due: manilaToday() }} order={[{ col: 'active', asc: false }]}
+      search={(r, L) => studentName(L, r.student_id) + r.description}
+      beforeSave={async r => { if (r.last_due && r.last_due < r.first_due) throw new Error('The last due date must be on or after the first due date.'); return { ...r, renewal_day: r.renewal_day || Number(String(r.first_due).slice(8)) }; }}
+      fields={[
+        { key: 'student_id', label: 'Student', type: 'student', required: true, full: true },
+        { key: 'description', label: 'Description', required: true, full: true },
+        { key: 'package_id', label: 'Package', type: 'package' },
+        { key: 'amount_php', label: 'Amount (₱)', type: 'number', required: true },
+        { key: 'first_due', label: 'First due date', type: 'date', required: true },
+        { key: 'renewal_day', label: 'Renewal day (1–31)', type: 'number' },
+        { key: 'last_due', label: 'Last due date (optional)', type: 'date' },
+        { key: 'invoice_email', label: 'Preferred invoice email', type: 'email' },
+        { key: 'active', label: 'Active', type: 'bool' },
+      ]}
+      columns={[
+        { label: 'Student', render: (r, L) => <b>{studentName(L, r.student_id)}</b> },
+        { label: 'Plan', render: r => r.description },
+        { label: 'Amount', render: r => peso(r.amount_php), className: 'num' },
+        { label: 'From', render: r => r.first_due, className: 'nowrap' },
+        { label: 'Renews', render: r => r.renewal_day ? `Day ${r.renewal_day}` : '' },
+        { label: 'Until', render: r => r.last_due ?? 'Ongoing', className: 'nowrap' },
+        { label: 'Active', render: r => r.active ? <Status s="Yes" /> : <Status s="No" /> },
+      ]} />
+    <Records table="family_package_requests" title="Family package requests" noAdd cacheKey="fin-pkgreq"
+      fields={[{ key: 'status', label: 'Status', type: 'select', options: ['Pending', 'Approved', 'Declined'] }]}
+      order={[{ col: 'requested_at', asc: false }]} empty="No package requests."
+      actions={(r, reload) => r.status === 'Pending' ? <>
+        <button className="btn sm" onClick={async () => { await supabase.from('family_package_requests').update({ status: 'Approved' }).eq('id', r.id); reload(); }}>Approve</button>
+        <button className="btn ghost sm" onClick={async () => { await supabase.from('family_package_requests').update({ status: 'Declined' }).eq('id', r.id); reload(); }}>Decline</button></> : null}
+      columns={[
+        { label: 'Student', render: (r, L) => studentName(L, r.student_id) },
+        { label: 'Package', render: (r, L) => L.packages.find(p => p.id === r.package_id)?.name ?? r.package_id },
+        { label: 'Starts', render: r => r.effective_date ?? '', className: 'nowrap' },
+        { label: 'Status', render: r => <Status s={r.status} /> },
+      ]} />
+  </>;
+}
+
+async function openProof(path?: string | null) {
+  if (!path) return alert('No screenshot attached.');
+  const { data, error } = await supabase.storage.from('proofs').createSignedUrl(path, 300);
+  if (error) return alert(error.message);
+  window.open(data.signedUrl, '_blank', 'noopener');
+}
+
+function Proofs() {
+  const { data: charges } = useLoad('fin-proof-charges', async () => (await supabase.from('charge_balances').select('id,student_id,description,balance_php')).data ?? []);
+  const ch = (id: string) => charges?.find(c => c.id === id);
+  return <>
+    <Head eyebrow="Finance" title="Payment proofs" />
+    <Records table="payment_proofs" title="Screenshots from families" noAdd order={[{ col: 'submitted_at', asc: false }]} cacheKey="fin-proofs"
+      fields={[{ key: 'status', label: 'Status', type: 'select', options: ['Pending', 'Approved', 'Declined'] }, { key: 'reference', label: 'Reference' }]}
+      empty="No payment screenshots yet. Families upload them from the Member portal."
+      actions={(r, reload) => <>
+        <button className="btn ghost sm" onClick={() => openProof(r.file_path)}>View</button>
+        {r.status === 'Pending' && <>
+          <button className="btn sm" onClick={async () => {
+            const c = ch(r.charge_id);
+            if (c && Number(r.amount_php) > Number(c.balance_php)) return alert(`The amount is more than the remaining balance (${peso(c.balance_php)}).`);
+            const { error } = await supabase.from('finance_ledger').insert({ type: 'Student payment', charge_id: r.charge_id, date: r.payment_date || manilaToday(),
+              category: 'Tuition', description: c?.description ?? 'Student payment', amount_php: r.amount_php, reference: r.reference });
+            if (error) return alert(error.message);
+            await supabase.from('payment_proofs').update({ status: 'Approved' }).eq('id', r.id); reload();
+          }}>Approve</button>
+          <button className="btn ghost sm" onClick={async () => { await supabase.from('payment_proofs').update({ status: 'Declined' }).eq('id', r.id); reload(); }}>Decline</button></>}</>}
+      columns={[
+        { label: 'Sent', render: r => String(r.submitted_at).slice(0, 10), className: 'nowrap' },
+        { label: 'Invoice', render: (r, L) => <><b>{studentName(L, ch(r.charge_id)?.student_id)}</b><div className="muted">{ch(r.charge_id)?.description}</div></> },
+        { label: 'From', render: r => <span className="muted">{r.submitted_by}</span> },
+        { label: 'Paid on', render: r => r.payment_date, className: 'nowrap' },
+        { label: 'Amount', render: r => peso(r.amount_php), className: 'num' },
+        { label: 'Reference', render: r => r.reference },
+        { label: 'Status', render: r => <Status s={r.status} /> },
+      ]} />
+    <div className="small">Approving records the payment in Transactions and lowers the invoice balance.</div>
+  </>;
+}
+
+function Ledger() {
+  const today = manilaToday();
+  const [from, setFrom] = useState(today.slice(0, 8) + '01');
+  const [to, setTo] = useState(today);
+  const [add, setAdd] = useState(false);
+  const [k, setK] = useState(0);
+  return <>
+    <Head eyebrow="Finance" title="Transactions">
+      <input type="date" className="search" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" />
+      <input type="date" className="search" value={to} onChange={e => setTo(e.target.value)} aria-label="To" />
+      <button className="btn sm" onClick={() => setAdd(true)}><Icon name="plus" size={16} />Record</button>
+    </Head>
+    <Records key={k} table="finance_ledger" title="Ledger" noAdd cacheKey={`fin-ledger:${from}:${to}`}
+      filter={q => q.gte('date', from).lte('date', to)} order={[{ col: 'date', asc: false }]}
+      fields={[{ key: 'date', label: 'Date', type: 'date', required: true }, { key: 'category', label: 'Category' },
+        { key: 'description', label: 'Description', full: true }, { key: 'amount_php', label: 'Amount (₱)', type: 'number', required: true }, { key: 'reference', label: 'Reference' }]}
+      columns={[
+        { label: 'Date', render: r => r.date, className: 'nowrap' },
+        { label: 'Type', render: r => <Status s={r.type === 'Expense' ? 'Expense' : r.type} /> },
+        { label: 'Category', render: r => r.category },
+        { label: 'Description', render: r => r.description },
+        { label: 'Amount', render: r => <b style={r.type === 'Expense' ? { color: 'var(--bad)' } : undefined}>{r.type === 'Expense' ? '−' : ''}{peso(r.amount_php)}</b>, className: 'num' },
+        { label: 'Reference', render: r => <span className="muted">{r.reference}</span> },
+      ]} />
+    {add && <RecordEntry onClose={() => setAdd(false)} onSaved={() => { setAdd(false); setK(k + 1); }} />}
+  </>;
+}
+
+// Record a student payment (up to the invoice's remaining balance), other income, or an expense.
+function RecordEntry({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
+  const L = useLookups();
+  const { data: open } = useLoad('fin-open', async () => (await supabase.from('charge_balances').select('*').gt('balance_php', 0).order('due_date')).data ?? []);
+  const [v, setV] = useState<Row>({ type: 'Student payment', date: manilaToday(), amount_php: '', charge_id: '', category: '', description: '', reference: '' });
+  const [msg, setMsg] = useState('');
+  const set = (k: string, x: any) => setV(o => ({ ...o, [k]: x }));
+  const charge = open?.find(c => c.id === v.charge_id);
+  async function save() {
+    const amt = Number(v.amount_php);
+    if (!(amt > 0)) return setMsg('Enter an amount.');
+    if (v.type === 'Student payment') {
+      if (!charge) return setMsg('Pick the invoice being paid.');
+      if (amt > Number(charge.balance_php)) return setMsg(`That's more than the remaining balance of ${peso(charge.balance_php)}.`);
+    }
+    const { error } = await supabase.from('finance_ledger').insert({ type: v.type, charge_id: v.type === 'Student payment' ? v.charge_id : null, date: v.date,
+      category: v.category || (v.type === 'Student payment' ? 'Tuition' : null), description: v.description || charge?.description || null, amount_php: amt, reference: v.reference || null });
+    if (error) return setMsg(error.message);
+    onSaved();
+  }
+  return <Dialog title="Record a transaction" onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save}>Save</button></>}>
+    <div className="form">
+      <div className="field"><label htmlFor="t-type">Type</label><select id="t-type" value={v.type} onChange={e => set('type', e.target.value)}><option>Student payment</option><option>Other income</option><option>Expense</option></select></div>
+      <div className="field"><label htmlFor="t-date">Date</label><input id="t-date" type="date" value={v.date} onChange={e => set('date', e.target.value)} /></div>
+      {v.type === 'Student payment' && <div className="field full"><label htmlFor="t-ch">Invoice</label>
+        <select id="t-ch" value={v.charge_id} onChange={e => set('charge_id', e.target.value)}><option value="">Choose an open invoice…</option>
+          {(open ?? []).map(c => <option key={c.id} value={c.id}>{L.data ? studentName(L.data, c.student_id) : ''} · {c.description} · balance {peso(c.balance_php)}</option>)}</select></div>}
+      {v.type !== 'Student payment' && <div className="field"><label htmlFor="t-cat">Category</label><input id="t-cat" value={v.category} onChange={e => set('category', e.target.value)} placeholder={v.type === 'Expense' ? 'e.g. Rent, Utilities' : 'e.g. Merchandise, Rental'} /></div>}
+      <div className="field"><label htmlFor="t-amt">Amount (₱)</label><input id="t-amt" type="number" inputMode="decimal" value={v.amount_php} onChange={e => set('amount_php', e.target.value)} /></div>
+      <div className="field full"><label htmlFor="t-desc">Description</label><input id="t-desc" value={v.description} onChange={e => set('description', e.target.value)} /></div>
+      <div className="field"><label htmlFor="t-ref">Reference</label><input id="t-ref" value={v.reference} onChange={e => set('reference', e.target.value)} /></div>
+    </div>
+    {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
+  </Dialog>;
+}
+
+const MORE = ['Merchandise', 'Studio rentals', 'Private classes', 'Payroll'];
+function More() {
+  const [t, setT] = useSubTab(MORE);
+  return <>
+    <Head eyebrow="Finance" title={t} />
+    <SubTabs tabs={MORE} cur={t} set={setT} />
+    {t === 'Merchandise' && <MerchFinance />}
+    {t === 'Studio rentals' && <Rentals />}
+    {t === 'Private classes' && <Privates />}
+    {t === 'Payroll' && <><Payroll readOnly />
+      <Records table="payroll_runs" title="Saved payroll runs" noAdd cacheKey="fin-payruns" fields={[]} order={[{ col: 'period_start', asc: false }]}
+        empty="No saved payroll yet. Admin saves payroll under Coaches → Payroll."
+        columns={[
+          { label: 'Covers', render: r => `${r.period_start} – ${r.period_end}`, className: 'nowrap' },
+          { label: 'Coach', render: (r, L) => L.coaches.find(c => c.id === r.coach_id)?.name ?? '' },
+          { label: 'Classes', render: r => r.regular_sessions, className: 'num' },
+          { label: 'Private', render: r => r.private_sessions, className: 'num' },
+          { label: 'Extra', render: r => r.extra_sessions, className: 'num' },
+          { label: 'Amount', render: r => <b>{peso(r.total_php)}</b>, className: 'num' },
+          { label: 'Status', render: r => <Status s={r.status} /> },
+        ]} /></>}
+  </>;
+}
+
+function MerchFinance() {
+  const items = (o: Row) => (o.items ?? []).map((i: Row) => `${i.qty}× ${i.name ?? i.sku}`).join(', ');
+  return <Records table="merch_orders" title="Shop orders" noAdd cacheKey="fin-merch" order={[{ col: 'created_at', asc: false }]}
+    fields={[{ key: 'status', label: 'Status', type: 'select', options: ['Awaiting payment', 'For verification', 'Paid', 'Ready for pickup', 'Shipped', 'Completed', 'Cancelled', 'Expired'] },
+      { key: 'payment_reference', label: 'Payment reference' }, { key: 'invoice_status', label: 'Invoice status' }]}
+    search={r => [r.name, r.email, r.status].join(' ')}
+    actions={(r, reload) => <>
+      {r.proof_path && <button className="btn ghost sm" onClick={() => openProof(r.proof_path)}>Proof</button>}
+      {['Awaiting payment', 'For verification'].includes(r.status) && <button className="btn ghost sm" onClick={async () => {
+        await supabase.from('merch_orders').update({ invoice_status: 'Sent ' + manilaToday() }).eq('id', r.id);
+        location.href = `mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent('SHERO shop order')}&body=${encodeURIComponent(`Hi ${r.name},\n\nYour order: ${items(r)}\nTotal: ${peso(r.total_php)}\n\nPlease pay and send your payment screenshot so we can prepare your order.\n\nThank you,\nSHERO`)}`;
+        reload();
+      }}>Resend invoice</button>}
+      {r.status === 'For verification' && <>
+        <button className="btn sm" onClick={async () => { await postMerch(r); reload(); }}>Confirm deposit</button>
+        <button className="btn ghost sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Awaiting payment', proof_path: null }).eq('id', r.id); reload(); }}>Decline proof</button></>}
+      {['Paid', 'Completed', 'Ready for pickup', 'Shipped'].includes(r.status) && r.ledger_status !== 'Posted' &&
+        <button className="btn ghost sm" onClick={async () => { await postMerch(r); reload(); }}>Post to ledger</button>}
+    </>}
+    columns={[
+      { label: 'Date', render: r => String(r.created_at).slice(0, 10), className: 'nowrap' },
+      { label: 'Customer', render: r => <><b>{r.name}</b><div className="muted">{r.email}{r.mobile ? ' · ' + r.mobile : ''}</div></> },
+      { label: 'Items', render: r => <div style={{ minWidth: 160 }}>{items(r)}<div className="muted">{r.fulfillment}</div></div> },
+      { label: 'Total', render: r => peso(r.total_php), className: 'num' },
+      { label: 'Status', render: r => <><Status s={r.status} />{r.invoice_status && <div className="muted">Invoice: {r.invoice_status}</div>}</> },
+      { label: 'Ledger', render: r => <Status s={r.ledger_status ?? (['Paid', 'Completed'].includes(r.status) ? 'Not posted' : '')} /> },
+    ]} />;
+}
+// Confirming a shop deposit posts it as merchandise income, once.
+async function postMerch(r: Row) {
+  if (r.ledger_status !== 'Posted') {
+    const { error } = await supabase.from('finance_ledger').insert({ type: 'Other income', category: 'Merchandise', date: r.payment_date || manilaToday(),
+      description: `Shop order · ${r.name}`, amount_php: r.total_php, reference: r.payment_reference || r.id });
+    if (error) { await supabase.from('merch_orders').update({ ledger_status: 'Failed' }).eq('id', r.id); return alert(error.message); }
+  }
+  await supabase.from('merch_orders').update({ status: r.status === 'For verification' ? 'Paid' : r.status, ledger_status: 'Posted' }).eq('id', r.id);
+}
+
+function useRange() {
+  const today = manilaToday();
+  const [from, setFrom] = useState(today.slice(0, 8) + '01');
+  const [to, setTo] = useState(monthEnd(today.slice(0, 7)));
+  const ui = <div className="toolbar"><input type="date" className="search" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" />
+    <input type="date" className="search" value={to} onChange={e => setTo(e.target.value)} aria-label="To" /></div>;
+  return { from, to, ui };
+}
+function Rentals() {
+  const r = useRange();
+  return <>{r.ui}<Records table="studio_rentals" title="Rental billing" noAdd cacheKey={`fin-rent:${r.from}:${r.to}`}
+    filter={q => q.gte('date', r.from).lte('date', r.to)} order={[{ col: 'date' }]}
+    fields={[{ key: 'total_php', label: 'Amount billed (₱)', type: 'number' }, { key: 'paid_php', label: 'Payments recorded (₱)', type: 'number' }, { key: 'status', label: 'Status', type: 'select', options: ['Pending', 'Confirmed', 'Completed', 'Cancelled'] }]}
+    columns={[
+      { label: 'Date', render: x => x.date, className: 'nowrap' },
+      { label: 'Time', render: x => `${time12(x.start_time)}–${time12(x.end_time)}`, className: 'nowrap' },
+      { label: 'Client', render: x => <b>{x.client_name}</b> },
+      { label: 'Status', render: x => <Status s={x.status} /> },
+      { label: 'Billed', render: x => peso(x.total_php), className: 'num' },
+      { label: 'Paid', render: x => peso(x.paid_php), className: 'num' },
+      { label: 'Balance', render: x => <b>{peso(Number(x.total_php ?? 0) - Number(x.paid_php ?? 0))}</b>, className: 'num' },
+    ]} /></>;
+}
+function Privates() {
+  const r = useRange();
+  return <>{r.ui}<Records table="private_classes" title="Private and extra class fees" noAdd cacheKey={`fin-priv:${r.from}:${r.to}`}
+    filter={q => q.gte('date', r.from).lte('date', r.to)} order={[{ col: 'date' }]} fields={[]}
+    columns={[
+      { label: 'Date', render: x => x.date, className: 'nowrap' },
+      { label: 'Class', render: x => <b>{x.class_name}</b> },
+      { label: 'Type', render: x => x.session_type },
+      { label: 'Status', render: x => <Status s={x.status} /> },
+      { label: 'Fee', render: x => x.rate_php != null ? peso(x.rate_php) : '', className: 'num' },
+      { label: 'Coach pay', render: x => x.coach_rate_php != null ? peso(x.coach_rate_php) : '', className: 'num' },
+    ]} /></>;
 }

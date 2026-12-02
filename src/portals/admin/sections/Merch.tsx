@@ -47,7 +47,7 @@ export default function Merch() {
         reload(); stock.refresh();
       }}>Stock ±</button>}
       columns={[
-        { label: 'Product', render: r => <b>{r.product}</b> },
+        { label: 'Product', render: r => <div className="row">{r.photo_path ? <img className="thumb" alt="" src={supabase.storage.from('merch').getPublicUrl(r.photo_path).data.publicUrl} /> : <div className="thumb" />}<b>{r.product}</b></div> },
         { label: 'Variant', render: r => [r.variant, r.color, r.size].filter(Boolean).join(' · ') },
         { label: 'SKU', render: r => <span className="muted">{r.sku}</span> },
         { label: 'Price', render: r => peso(r.price_php), className: 'num' },

@@ -122,6 +122,7 @@ export const F: Record<string, Field[]> = {
   ],
   merch_inventory: [
     { key: 'product', label: 'Product', required: true, full: true },
+    { key: 'photo_path', label: 'Photo', type: 'photo' },
     { key: 'variant', label: 'Variant' },
     { key: 'product_type', label: 'Type', type: 'select', options: ['Apparel', 'Accessory', 'Gear', 'Other'] },
     { key: 'color', label: 'Colour' },
