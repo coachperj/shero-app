@@ -24,7 +24,6 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
-  border:1px dashed var(--gold);color:var(--gold-ink);background:color-mix(in srgb,var(--gold) 14%,transparent);border-radius:4px;padding:1px 5px;vertical-align:middle}
 
 
 /* app chrome */
