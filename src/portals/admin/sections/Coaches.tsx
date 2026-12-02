@@ -1,0 +1,197 @@
+import { useState } from 'react';
+import { supabase } from '../../../lib/supabase';
+import { useLoad } from '../../../lib/useQuery';
+import { manilaToday, peso, time12 } from '../../../lib/format';
+import { addDays, loadSchedule } from '../../../lib/schedule';
+import { useLookups, type CoachL } from '../../../lib/lookups';
+import Records, { coachName, coachNames, Status, type Row } from '../../../components/Records';
+import SubTabs, { useSubTab } from '../../../components/SubTabs';
+import Loading from '../../../components/Loading';
+import { F } from '../fields';
+import { titleCase } from '../ClassList';
+
+const TABS = ['Coaches', 'Requests', 'Substitutes', 'Coach attendance', 'Payroll'];
+
+export default function Coaches() {
+  const [t, setT] = useSubTab(TABS);
+  return <>
+    <div><div className="eyebrow">Coaches</div><h2 className="h">{t === 'Coaches' ? 'Coaches & scheduling' : t}</h2></div>
+    <SubTabs tabs={TABS} cur={t} set={setT} />
+    {t === 'Coaches' && <Records table="coaches" title="Coach profiles" fields={F.coaches} addLabel="Coach" cacheKey="rec:coaches"
+      defaults={{ active: true, pay_basis: 'per_session', qualifications: ['Sparring', 'Beginners', 'Poomsae'] }} order={[{ col: 'name' }]}
+      columns={[
+        { label: 'Coach', render: r => <b><i className="dot" style={{ background: r.color ?? '#ccc' }} />{r.name}</b> },
+        { label: 'Pay', render: r => payText(r as CoachL) },
+        { label: 'Email', render: r => <span className="muted">{r.email ?? 'No sign-in yet'}</span> },
+        { label: 'Qualifications', render: r => <span className="muted">{(r.qualifications ?? []).join(', ')}</span> },
+        { label: 'Active', render: r => r.active ? <Status s="Yes" /> : <Status s="No" /> },
+      ]} />}
+    {t === 'Requests' && <CoachRequests />}
+    {t === 'Substitutes' && <Records table="schedule_overrides" title="Subs and one-day changes" noAdd cacheKey="rec:subs"
+      fields={[{ key: 'reason', label: 'Reason', full: true }]}
+      filter={q => q.gte('date', addDays(manilaToday(), -30))} order={[{ col: 'date' }]}
+      search={(r, L) => coachName(L, r.head_coach_id) + r.status + r.reason}
+      columns={[
+        { label: 'Date', render: r => r.date, className: 'nowrap' },
+        { label: 'Class', render: (r, L) => titleCase(r.edit_name || L.slots.find(s => s.id === r.slot_id)?.class_name || '') },
+        { label: 'Regular coach', render: (r, L) => coachName(L, L.slots.find(s => s.id === r.slot_id)?.head_coach_id) },
+        { label: 'Now', render: (r, L) => r.status === 'Cancelled' ? '—' : [coachName(L, r.head_coach_id), coachNames(L, r.assistant_coach_ids)].filter(Boolean).join(' · ') },
+        { label: 'Status', render: r => <Status s={r.status} /> },
+        { label: 'Reason', render: r => <span className="muted">{r.reason}</span> },
+      ]} />}
+    {t === 'Coach attendance' && <CoachAttendance />}
+    {t === 'Payroll' && <Payroll />}
+  </>;
+}
+
+const payText = (c: CoachL) => c.pay_basis === 'monthly' ? `${peso(c.monthly_rate_php)} / month`
+  : c.pay_basis === 'hourly_tiered' ? `${peso(c.first_hour_rate_php)} first hour, ${peso(c.next_hour_rate_php)} each next` : `${peso(c.rate_per_session_php)} / session`;
+
+function CoachRequests() {
+  const decide = (table: string, id: string, status: string, col = 'status') => async (reload: () => void) => {
+    const patch: Row = { [col]: status }; if (table === 'leave_requests') patch.reviewed_at = new Date().toISOString();
+    const { error } = await supabase.from(table).update(patch).eq('id', id); if (error) alert(error.message); reload();
+  };
+  return <>
+    <Records table="leave_requests" title="Leave" fields={F.leave_requests} addLabel="Leave" defaults={{ status: 'Approved', start_date: manilaToday(), end_date: manilaToday() }}
+      order={[{ col: 'start_date', asc: false }]} empty="No leave requests."
+      actions={(r, reload) => r.status === 'Pending' ? <><button className="btn sm" onClick={() => decide('leave_requests', r.id, 'Approved')(reload)}>Approve</button>
+        <button className="btn ghost sm" onClick={() => decide('leave_requests', r.id, 'Declined')(reload)}>Decline</button></> : null}
+      columns={[
+        { label: 'Coach', render: (r, L) => <b>{coachName(L, r.coach_id)}</b> },
+        { label: 'Dates', render: r => `${r.start_date} – ${r.end_date}`, className: 'nowrap' },
+        { label: 'Reason', render: r => r.reason },
+        { label: 'Status', render: r => <Status s={r.status} /> },
+      ]} />
+    <Records table="availability_rules" title="Schedule preferences" fields={F.availability_rules} addLabel="Preference" cacheKey="rec:avail"
+      defaults={{ approval_status: 'Approved', status: 'Unavailable', active: true, days_of_week: [] }} order={[{ col: 'start_date', asc: false }]} empty="No schedule preferences."
+      actions={(r, reload) => r.approval_status === 'Pending' ? <><button className="btn sm" onClick={() => decide('availability_rules', r.id, 'Approved', 'approval_status')(reload)}>Approve</button>
+        <button className="btn ghost sm" onClick={() => decide('availability_rules', r.id, 'Declined', 'approval_status')(reload)}>Decline</button></> : null}
+      columns={[
+        { label: 'Coach', render: (r, L) => <b>{coachName(L, r.coach_id)}</b> },
+        { label: 'Is', render: r => r.status },
+        { label: 'Days', render: r => (r.days_of_week ?? []).map((d: number) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d]).join(', ') },
+        { label: 'Dates', render: r => `${r.start_date} – ${r.end_date}`, className: 'nowrap' },
+        { label: 'Approval', render: r => <Status s={r.approval_status} /> },
+      ]} />
+    <Records table="private_classes" title="Private class requests" noAdd fields={F.private_classes} cacheKey="rec:privreq"
+      filter={q => q.eq('status', 'Pending')} order={[{ col: 'date' }]} empty="No pending private class requests."
+      actions={(r, reload) => <><button className="btn sm" onClick={() => decide('private_classes', r.id, 'Scheduled')(reload)}>Approve</button>
+        <button className="btn ghost sm" onClick={() => decide('private_classes', r.id, 'Cancelled')(reload)}>Decline</button></>}
+      columns={[
+        { label: 'Date', render: r => r.date, className: 'nowrap' },
+        { label: 'Time', render: r => `${time12(r.start_time)}–${time12(r.end_time)}`, className: 'nowrap' },
+        { label: 'Title', render: r => r.class_name },
+        { label: 'Coach', render: (r, L) => coachName(L, r.head_coach_id) },
+      ]} />
+  </>;
+}
+
+// Mark which coaches worked each class (feeds payroll), and see GPS time logs for the day.
+function CoachAttendance() {
+  const L = useLookups();
+  const [date, setDate] = useState(manilaToday());
+  const { data, refresh } = useLoad('catt:' + date, async () => {
+    const [sched, att, logs] = await Promise.all([
+      loadSchedule(date, date),
+      supabase.from('coach_attendance').select('id,slot_id,coach_id,status').eq('date', date),
+      supabase.from('coach_time_logs').select('coach_id,time_in,time_out').eq('date', date),
+    ]);
+    return { classes: (sched.days[date] ?? []).filter(c => !c.cancelled), att: att.data ?? [], logs: logs.data ?? [] };
+  });
+  if (!L.data) return <Loading />;
+  async function mark(slot_id: string, coach_id: string, status: string) {
+    const old = data?.att.find(a => a.slot_id === slot_id && a.coach_id === coach_id);
+    const { error } = old ? await supabase.from('coach_attendance').update({ status }).eq('id', old.id)
+      : await supabase.from('coach_attendance').insert({ date, slot_id, coach_id, status });
+    if (error) alert(error.message); refresh();
+  }
+  const t = (x?: string | null) => x ? new Date(x).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }) : '—';
+  return <>
+    <div className="toolbar"><input type="date" className="search" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" />
+      <button className="btn ghost sm" disabled={!data} onClick={async () => {
+        for (const c of data!.classes) for (const id of [c.head, ...c.assistants].filter(Boolean) as string[])
+          if (!data!.att.some(a => a.slot_id === c.slotId && a.coach_id === id)) await supabase.from('coach_attendance').insert({ date, slot_id: c.slotId, coach_id: id, status: 'Present' });
+        refresh();
+      }}>Mark everyone present</button></div>
+    <div className="grid2">
+      <div className="card flush">{!data ? <Loading /> : data.classes.length === 0 ? <div className="empty">No classes this day.</div> :
+        <div className="list">{data.classes.flatMap(c => [c.head, ...c.assistants].filter(Boolean).map(id => {
+          const cur = data.att.find(a => a.slot_id === c.slotId && a.coach_id === id)?.status;
+          return <div className="item" key={c.slotId + id} style={{ flexWrap: 'wrap' }}>
+            <div className="grow"><div className="title">{coachName(L.data!, id)}</div><div className="sub">{time12(c.start)} · {titleCase(c.name)}{id === c.head ? ' · head' : ''}</div></div>
+            <div className="chips">{['Present', 'Late', 'Absent', 'Substitute'].map(s => <button key={s} className="chip" aria-pressed={cur === s} onClick={() => mark(c.slotId, id!, s)}>{s}</button>)}</div>
+          </div>;
+        }))}</div>}</div>
+      <div className="card"><b>GPS time logs</b>{!data ? null : data.logs.length === 0 ? <div className="small">No time-ins recorded this day.</div> :
+        <div className="list">{data.logs.map((g, i) => <div className="item" key={i}><div className="grow title">{coachName(L.data!, g.coach_id)}</div>
+          <div className="amt">{t(g.time_in)}<small>to {t(g.time_out)}</small></div></div>)}</div>}</div>
+    </div>
+  </>;
+}
+
+// Same rules as the old payroll: regular classes count when the coach was marked Present/Late/Substitute (or timed in by GPS that day);
+// privates and extra training count when Completed, paid at their coach rate; fixed monthly coaches are paid for full months.
+function Payroll() {
+  const L = useLookups();
+  const today = manilaToday();
+  const [start, setStart] = useState(today.slice(0, 8) + '01');
+  const [end, setEnd] = useState(() => { const d = new Date(today.slice(0, 8) + '01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); return addDays(d.toISOString().slice(0, 10), -1); });
+  const { data, refresh } = useLoad(`pay:${start}:${end}`, async () => {
+    const [sched, att, logs, priv, runs] = await Promise.all([
+      loadSchedule(start, end),
+      supabase.from('coach_attendance').select('date,slot_id,coach_id,status').gte('date', start).lte('date', end),
+      supabase.from('coach_time_logs').select('date,coach_id').gte('date', start).lte('date', end).not('time_in', 'is', null),
+      supabase.from('private_classes').select('*').gte('date', start).lte('date', end).eq('status', 'Completed'),
+      supabase.from('payroll_runs').select('*').eq('period_start', start).eq('period_end', end),
+    ]);
+    return { sched, att: att.data ?? [], logs: logs.data ?? [], priv: priv.data ?? [], runs: runs.data ?? [] };
+  });
+  if (!L.data || !data) return <Loading />;
+  const fullMonth = start.endsWith('-01') && start.slice(0, 7) === end.slice(0, 7) && addDays(end, 1).endsWith('-01');
+  const worked = new Set(data.att.filter(a => ['Present', 'Late', 'Substitute'].includes(a.status)).map(a => a.date + a.slot_id + a.coach_id));
+  const timedIn = new Set(data.logs.map(l => l.date + l.coach_id));
+  const mins = (a: string, b: string) => { const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - h1 * 60 - m1; };
+  const rows = L.data.coaches.filter(c => c.active).map(c => {
+    let regular = 0, pay = 0, priv = 0, extra = 0, act = 0;
+    for (const [d, list] of Object.entries(data.sched.days)) for (const k of list) {
+      if (k.cancelled || !(k.head === c.id || k.assistants.includes(c.id))) continue;
+      if (!worked.has(d + k.slotId + c.id) && !timedIn.has(d + c.id)) continue;
+      regular++;
+      if (c.pay_basis === 'hourly_tiered') { const m = mins(k.start, k.end); pay += Number(c.first_hour_rate_php ?? 0) + Math.max(0, Math.ceil((m - 60) / 60)) * Number(c.next_hour_rate_php ?? 0); }
+      else if (c.pay_basis !== 'monthly') pay += Number(c.rate_per_session_php ?? 0);
+    }
+    for (const p of data.priv) if (p.head_coach_id === c.id || (p.assistant_coach_ids ?? []).includes(c.id)) {
+      if (String(p.session_type).toLowerCase().startsWith('extra')) extra++; else priv++; act += Number(p.coach_rate_php ?? 0);
+    }
+    const total = c.pay_basis === 'monthly' ? (fullMonth ? Number(c.monthly_rate_php ?? 0) + act : null) : pay + act;
+    return { c, regular, priv, extra, total, saved: data.runs.find(r => r.coach_id === c.id) };
+  });
+  async function save() {
+    const pay = rows.filter(r => r.total != null);
+    if (pay.some(r => r.saved?.status === 'Approved')) return alert('Some coaches already have approved payroll for this period.');
+    for (const r of pay) {
+      const row = { period_start: start, period_end: end, coach_id: r.c.id, regular_sessions: r.regular, private_sessions: r.priv, extra_sessions: r.extra,
+        pay_basis: r.c.pay_basis, rate_php: r.c.pay_basis === 'monthly' ? r.c.monthly_rate_php : r.c.rate_per_session_php ?? r.c.first_hour_rate_php, total_php: r.total, status: 'Draft' };
+      const { error } = r.saved ? await supabase.from('payroll_runs').update(row).eq('id', r.saved.id) : await supabase.from('payroll_runs').insert(row);
+      if (error) return alert(error.message);
+    }
+    refresh();
+  }
+  async function approve() { await supabase.from('payroll_runs').update({ status: 'Approved' }).eq('period_start', start).eq('period_end', end); refresh(); }
+  const sum = rows.reduce((n, r) => n + (r.total ?? 0), 0);
+  return <>
+    <div className="toolbar">
+      <input type="date" className="search" value={start} onChange={e => setStart(e.target.value)} aria-label="From" />
+      <input type="date" className="search" value={end} onChange={e => setEnd(e.target.value)} aria-label="To" />
+      <span className="grow" /><b className="num">{peso(sum)}</b>
+      <button className="btn ghost sm" onClick={save}>Save as draft</button>
+      <button className="btn sm" disabled={!data.runs.length} onClick={approve}>Approve</button>
+    </div>
+    <div className="card flush tblwrap"><table className="tbl"><thead><tr><th>Coach</th><th>Basis</th><th>Classes</th><th>Private</th><th>Extra</th><th>Total</th><th>Saved</th></tr></thead>
+      <tbody>{rows.map(r => <tr key={r.c.id}><td><b><i className="dot" style={{ background: r.c.color ?? '#ccc' }} />{r.c.name}</b></td><td className="muted">{payText(r.c)}</td>
+        <td className="num">{r.regular}</td><td className="num">{r.priv}</td><td className="num">{r.extra}</td>
+        <td className="num"><b>{r.total == null ? 'Full month only' : peso(r.total)}</b></td><td><Status s={r.saved?.status} /></td></tr>)}</tbody></table></div>
+    <div className="small">Classes count when the coach is marked Present, Late or Substitute in Coach attendance, or timed in by GPS that day. Privates and extra training count when marked Completed.</div>
+  </>;
+}

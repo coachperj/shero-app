@@ -1,0 +1,179 @@
+import { useMemo, useState, type ReactNode } from 'react';
+import { supabase } from '../lib/supabase';
+import { useLoad } from '../lib/useQuery';
+import { useLookups, slotLabel, type Lookups } from '../lib/lookups';
+import { BELTS } from '../lib/format';
+import Dialog from './Dialog';
+import Loading from './Loading';
+import Icon from './Icon';
+
+export type FieldType = 'text' | 'number' | 'date' | 'time' | 'select' | 'textarea' | 'bool' | 'email'
+  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days';
+export type Field = { key: string; label: string; type?: FieldType; options?: string[]; labels?: string[]; required?: boolean; full?: boolean; hint?: string };
+export type Row = Record<string, any>;
+export type Col = { label: string; render: (r: Row, L: Lookups) => ReactNode; className?: string };
+
+type Props = {
+  table: string; title?: string; idKey?: string; select?: string;
+  order?: { col: string; asc?: boolean }[];
+  filter?: (q: any) => any;
+  columns: Col[]; fields: Field[];
+  defaults?: Row; addLabel?: string; noAdd?: boolean; noDelete?: boolean;
+  search?: (r: Row, L: Lookups) => string;
+  actions?: (r: Row, reload: () => void) => ReactNode;
+  toolbar?: ReactNode; empty?: string; cacheKey?: string;
+  beforeSave?: (r: Row, isNew: boolean) => Row | Promise<Row>;
+  afterSave?: (r: Row, isNew: boolean) => Promise<void> | void;
+};
+
+// One reusable screen: a searchable table, plus an add/edit form, for any operations table.
+export default function Records(p: Props) {
+  const idKey = p.idKey ?? 'id';
+  const L = useLookups();
+  const { data, error, refresh } = useLoad(p.cacheKey ?? 'rec:' + p.table, async () => {
+    let q: any = supabase.from(p.table).select(p.select ?? '*');
+    if (p.filter) q = p.filter(q);
+    for (const o of p.order ?? []) q = q.order(o.col, { ascending: o.asc ?? true });
+    const { data, error } = await q.limit(1000);
+    if (error) throw new Error(error.message);
+    return data as Row[];
+  });
+  const [edit, setEdit] = useState<Row | null>(null);
+  const [q, setQ] = useState('');
+  const rows = useMemo(() => {
+    if (!data || !L.data) return [];
+    const s = q.trim().toLowerCase();
+    if (!s) return data;
+    return data.filter(r => (p.search ? p.search(r, L.data!) : JSON.stringify(r)).toLowerCase().includes(s));
+  }, [data, q, L.data, p]);
+
+  if (!data || !L.data) return <Loading error={error || L.error} />;
+  const reload = () => { refresh(); L.refresh(); };
+  return <>
+    <div className="toolbar">
+      {p.title && <h3 className="h3 grow">{p.title}</h3>}
+      <input className="search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} aria-label="Search" />
+      {p.toolbar}
+      {!p.noAdd && <button className="btn sm" onClick={() => setEdit({ ...(p.defaults ?? {}) })}><Icon name="plus" size={16} />{p.addLabel ?? 'Add'}</button>}
+    </div>
+    <div className="card flush tblwrap">
+      {rows.length === 0 ? <div className="empty">{p.empty ?? 'Nothing here yet.'}</div> :
+        <table className="tbl"><thead><tr>{p.columns.map(c => <th key={c.label}>{c.label}</th>)}<th aria-label="Actions" /></tr></thead>
+          <tbody>{rows.map(r => <tr key={r[idKey]}>
+            {p.columns.map(c => <td key={c.label} className={c.className}>{c.render(r, L.data!)}</td>)}
+            <td className="act">{p.actions?.(r, reload)}<button className="btn ghost sm" onClick={() => setEdit(r)}>Edit</button></td>
+          </tr>)}</tbody></table>}
+    </div>
+    <div className="small">{rows.length} of {data.length}</div>
+    {edit && <Editor {...p} idKey={idKey} row={edit} L={L.data} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
+  </>;
+}
+
+// Open the add/edit form on its own (used by the calendar's + buttons).
+export function EditRecord(p: { table: string; title: string; fields: Field[]; row: Row; idKey?: string; noDelete?: boolean; onClose: () => void; onSaved: () => void;
+  beforeSave?: Props['beforeSave']; afterSave?: Props['afterSave'] }) {
+  const L = useLookups();
+  if (!L.data) return null;
+  return <Editor {...p} columns={[]} idKey={p.idKey ?? 'id'} L={L.data} />;
+}
+
+function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () => void; onSaved: () => void }) {
+  const isNew = p.row[p.idKey] == null;
+  const [v, setV] = useState<Row>(() => ({ ...p.row }));
+  const [msg, setMsg] = useState('');
+  const [busy, setBusy] = useState(false);
+  const set = (k: string, x: any) => setV(o => ({ ...o, [k]: x }));
+
+  async function save() {
+    for (const f of p.fields) if (f.required && (v[f.key] == null || v[f.key] === '' || (Array.isArray(v[f.key]) && !v[f.key].length)))
+      return setMsg(`${f.label} is required.`);
+    setBusy(true); setMsg('');
+    let out: Row = {};
+    for (const f of p.fields) out[f.key] = clean(v[f.key], f.type);
+    if (!isNew) out[p.idKey] = p.row[p.idKey]; else if (p.idKey !== 'id') out[p.idKey] = v[p.idKey];
+    try {
+      if (p.beforeSave) out = await p.beforeSave(out, isNew);
+      const { data, error } = isNew ? await supabase.from(p.table).insert(out).select().single()
+        : await supabase.from(p.table).update(out).eq(p.idKey, p.row[p.idKey]).select().single();
+      if (error) throw new Error(error.message);
+      await p.afterSave?.(data as Row, isNew);
+      p.onSaved();
+    } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); setBusy(false); }
+  }
+  async function remove() {
+    if (!confirm('Delete this record? This cannot be undone.')) return;
+    setBusy(true);
+    const { error } = await supabase.from(p.table).delete().eq(p.idKey, p.row[p.idKey]);
+    if (error) { setBusy(false); return setMsg(error.message.includes('foreign key') ? 'Other records use this one. Set it inactive instead.' : error.message); }
+    p.onSaved();
+  }
+  return <Dialog title={(isNew ? 'Add ' : 'Edit ') + (p.title ?? '').toLowerCase().replace(/s$/, '')} onClose={p.onClose}
+    footer={<>{!isNew && !p.noDelete && <button className="btn ghost sm" onClick={remove} disabled={busy} style={{ color: 'var(--bad)' }}>Delete</button>}
+      <span className="grow" /><button className="btn ghost" onClick={p.onClose}>Cancel</button>
+      <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}>
+    <div className="form">
+      {p.idKey !== 'id' && isNew && <FieldInput f={{ key: p.idKey, label: p.idKey.toUpperCase(), required: true }} v={v} set={set} L={p.L} />}
+      {p.fields.map(f => <FieldInput key={f.key} f={f} v={v} set={set} L={p.L} />)}
+    </div>
+    {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
+  </Dialog>;
+}
+
+function clean(x: any, t?: FieldType) {
+  if (t === 'bool') return !!x;
+  if (t === 'coaches' || t === 'days') return Array.isArray(x) ? x : [];
+  if (t === 'list') return Array.isArray(x) ? x : String(x ?? '').split(/[,;\n]/).map(s => s.trim()).filter(Boolean);
+  if (x === '' || x === undefined) return null;
+  if (t === 'number') return x == null ? null : Number(x);
+  return x;
+}
+
+export function FieldInput({ f, v, set, L }: { f: Field; v: Row; set: (k: string, x: any) => void; L: Lookups }) {
+  const id = 'f-' + f.key, val = v[f.key];
+  const common = { id, value: val ?? '', onChange: (e: any) => set(f.key, e.target.value) };
+  let input: ReactNode;
+  switch (f.type) {
+    case 'textarea': input = <textarea rows={3} {...common} />; break;
+    case 'number': input = <input type="number" step="any" inputMode="decimal" {...common} />; break;
+    case 'date': input = <input type="date" {...common} />; break;
+    case 'time': input = <input type="time" {...common} value={(val ?? '').slice(0, 5)} />; break;
+    case 'email': input = <input type="email" {...common} />; break;
+    case 'color': input = <input type="color" {...common} value={val || '#8c4f8a'} style={{ height: 46, padding: 4 }} />; break;
+    case 'bool': return <label className="check"><input type="checkbox" checked={!!val} onChange={e => set(f.key, e.target.checked)} />{f.label}</label>;
+    case 'select': input = <select {...common}><option value="">—</option>{f.options!.map((o, i) => <option key={o} value={o}>{f.labels?.[i] ?? o}</option>)}</select>; break;
+    case 'belt': input = <select {...common}><option value="">—</option>{BELTS.map(o => <option key={o}>{o}</option>)}</select>; break;
+    case 'coach': input = <select {...common}><option value="">—</option>{L.coaches.filter(c => c.active || c.id === val).map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>; break;
+    case 'student': input = <select {...common}><option value="">—</option>{L.students.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>; break;
+    case 'package': input = <select {...common}><option value="">—</option>{L.packages.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}</select>; break;
+    case 'slot': input = <select {...common}><option value="">—</option>{L.slots.filter(s => s.active || s.id === val).map(s => <option key={s.id} value={s.id}>{slotLabel(s)}</option>)}</select>; break;
+    case 'list': input = <input {...common} value={Array.isArray(val) ? val.join(', ') : (val ?? '')} placeholder="Separate with commas" />; break;
+    case 'coaches': {
+      const cur: string[] = Array.isArray(val) ? val : [];
+      input = <div className="pickgrid">{L.coaches.filter(c => c.active).map(c =>
+        <label key={c.id} className="check"><input type="checkbox" checked={cur.includes(c.id)}
+          onChange={e => set(f.key, e.target.checked ? [...cur, c.id] : cur.filter(x => x !== c.id))} />{c.name}</label>)}</div>;
+      break;
+    }
+    case 'days': {
+      const cur: number[] = Array.isArray(val) ? val : [];
+      input = <div className="pickgrid">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) =>
+        <label key={d} className="check"><input type="checkbox" checked={cur.includes(i)}
+          onChange={e => set(f.key, e.target.checked ? [...cur, i].sort() : cur.filter(x => x !== i))} />{d}</label>)}</div>;
+      break;
+    }
+    default: input = <input {...common} />;
+  }
+  return <div className={'field' + (f.full || f.type === 'textarea' || f.type === 'coaches' || f.type === 'days' ? ' full' : '')}>
+    <label htmlFor={id}>{f.label}{f.required ? ' *' : ''}</label>{input}{f.hint && <span className="small">{f.hint}</span>}</div>;
+}
+
+// Small display helpers used in table columns.
+export const coachName = (L: Lookups, id?: string | null) => L.coaches.find(c => c.id === id)?.name ?? '';
+export const coachNames = (L: Lookups, ids?: string[] | null) => (ids ?? []).map(i => coachName(L, i)).filter(Boolean).join(', ');
+export const studentName = (L: Lookups, id?: string | null) => L.students.find(s => s.id === id)?.name ?? '';
+export const Status = ({ s }: { s?: string | null }) => {
+  const k = String(s ?? '');
+  const cls = /approved|paid|scheduled|confirmed|completed|active|present|posted|yes/i.test(k) ? 'ok'
+    : /pending|verification|awaiting|processing|late|draft/i.test(k) ? 'warn' : /cancel|declin|reject|absent|expired|no/i.test(k) ? 'bad' : 'n';
+  return k ? <span className={'pill ' + cls}>{k}</span> : null;
+};

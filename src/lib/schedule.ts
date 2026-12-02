@@ -2,7 +2,7 @@ import { supabase } from './supabase';
 
 export type Coach = { id: string; name: string; color: string | null };
 export type ClassItem = {
-  slotId: string; date: string; name: string; start: string; end: string;
+  slotId: string; date: string; overridden: boolean; location: string | null; name: string; start: string; end: string;
   head: string | null; assistants: string[]; cancelled: boolean; reason: string | null; changed: boolean;
 };
 
@@ -15,8 +15,8 @@ export const weekday = (date: string) => new Date(date + 'T00:00:00Z').getUTCDay
 // Weekly classes plus that day's changes (subs, cancellations), like the old Master Calendar.
 export async function loadSchedule(from: string, to: string) {
   const [slots, overrides, coaches] = await Promise.all([
-    supabase.from('class_slots').select('id,day_of_week,class_name,start_time,end_time,head_coach_id,assistant_coach_ids').eq('active', true),
-    supabase.from('schedule_overrides').select('date,slot_id,status,head_coach_id,assistant_coach_ids,team_override,reason,edit_name,edit_start,edit_end')
+    supabase.from('class_slots').select('id,day_of_week,class_name,start_time,end_time,head_coach_id,assistant_coach_ids,location_type').eq('active', true),
+    supabase.from('schedule_overrides').select('date,slot_id,status,head_coach_id,assistant_coach_ids,team_override,reason,edit_name,edit_start,edit_end,edit_location')
       .gte('date', from).lte('date', to),
     supabase.from('coaches').select('id,name,color').eq('active', true),
   ]);
@@ -36,6 +36,7 @@ export async function loadSchedule(from: string, to: string) {
         head: o?.team_override ? o.head_coach_id : s.head_coach_id,
         assistants: o?.team_override ? (o.assistant_coach_ids ?? []) : (s.assistant_coach_ids ?? []),
         cancelled: o?.status === 'Cancelled', reason: o?.reason ?? null, changed: !!o?.team_override,
+        overridden: !!o, location: o?.edit_location || s.location_type || null,
       } as ClassItem;
     }).filter((c): c is ClassItem => !!c).sort((a, b) => a.start.localeCompare(b.start));
   }
