@@ -1,0 +1,63 @@
+-- Coaches and weekly classes from the SHERO Sheet (sample copy, 2026-12-02), plus Arby.
+-- Lyka/Raxel: Sheet shows 1000 per session and 15000 monthly; kept both, basis monthly.
+insert into coaches (id,name,email,role,pay_basis,rate_per_session_php,monthly_rate_php,first_hour_rate_php,next_hour_rate_php,color,qualifications) values
+('9621bc47-b268-4444-9cd5-f1f0ccfe8467','Coach Pau',null,'Coach','per_session',1000,null,null,null,'#8c4f8a','{Sparring,Beginners,Poomsae}'),
+('03a1f546-2118-48a0-8bd3-bf31ce0265a0','Lyka',null,'Coach','monthly',1000,15000,null,null,'#f78aff','{Sparring,Beginners,Poomsae}'),
+('603a683b-e5fd-4b31-a572-57a13d7ce5e6','Raxel',null,'Coach','monthly',1000,15000,null,null,'#243b65','{Sparring,Beginners,Poomsae}'),
+('038b3e31-0015-4e2a-a152-d222c7c47d85','Andrea',null,'Coach','hourly_tiered',700,null,700,200,'#f6d8dc','{Sparring,Beginners,Poomsae}'),
+('a77195ff-29f4-4180-9f6b-34325908f357','Heza',null,'Coach','hourly_tiered',700,null,700,200,'#d1f7cf','{Sparring,Beginners,Poomsae}'),
+('00d427ac-deef-4752-af31-3a852687aaa8','Perj','coachperj@gmail.com','Coach','hourly_tiered',1000,null,700,200,'#ff9e9e','{Sparring,Beginners,Poomsae}'),
+('coach-arby','Arby',null,'Coach','hourly_tiered',null,null,700,200,'#a7c4bc','{Sparring,Beginners,Poomsae}');
+insert into class_slots (id,day_of_week,class_name,start_time,end_time,head_coach_id,assistant_coach_ids,required_qualification,location_type) values
+('SH-41BB7A12',1,'TEENS FITNESS CLASS','17:00','18:00','603a683b-e5fd-4b31-a572-57a13d7ce5e6','{038b3e31-0015-4e2a-a152-d222c7c47d85}','SPARRING','Inside'),
+('SH-F2957EF3',1,'ADULT FITNESS CLASS','18:00','19:00','9621bc47-b268-4444-9cd5-f1f0ccfe8467','{603a683b-e5fd-4b31-a572-57a13d7ce5e6}','SPARRING','Inside'),
+('SH-A5A8BDD9',2,'COMPETITION POOMSAE CLASS','17:00','19:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{a77195ff-29f4-4180-9f6b-34325908f357,038b3e31-0015-4e2a-a152-d222c7c47d85}','POOMSAE','Inside'),
+('SH-67CB0829',3,'BEGINNER 4YRS OLD AND UP','16:00','17:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{a77195ff-29f4-4180-9f6b-34325908f357,038b3e31-0015-4e2a-a152-d222c7c47d85}','BEGINNERS','Inside'),
+('SH-3E9DF536',3,'SPARRING CLASS','17:00','19:00','603a683b-e5fd-4b31-a572-57a13d7ce5e6','{038b3e31-0015-4e2a-a152-d222c7c47d85}','SPARRING','Inside'),
+('SH-7BFEA527',5,'BEGINNER 4YRS OLD AND UP','16:00','17:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{a77195ff-29f4-4180-9f6b-34325908f357,038b3e31-0015-4e2a-a152-d222c7c47d85}','BEGINNERS','Inside'),
+('SH-52DBCE36',5,'SPARRING CLASS','17:00','19:00','603a683b-e5fd-4b31-a572-57a13d7ce5e6','{038b3e31-0015-4e2a-a152-d222c7c47d85}','SPARRING','Inside'),
+('SH-75C1C3DE',6,'COMPETITION SPARRING CLASS ADVANCED','8:00','11:00','603a683b-e5fd-4b31-a572-57a13d7ce5e6','{038b3e31-0015-4e2a-a152-d222c7c47d85}','SPARRING','Inside'),
+('SH-8BB7BE1E',6,'POOMSAE ADVANCED','11:00','12:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{a77195ff-29f4-4180-9f6b-34325908f357}','POOMSAE','Inside'),
+('SH-F9D40837',6,'INTERMEDIATE SPARRING CLASS','12:00','13:00','603a683b-e5fd-4b31-a572-57a13d7ce5e6','{038b3e31-0015-4e2a-a152-d222c7c47d85}','SPARRING','Inside'),
+('SH-8D3A0C0B',6,'INTERMEDIATE POOMSAE CLASS','13:00','14:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{a77195ff-29f4-4180-9f6b-34325908f357}','POOMSAE','Inside'),
+('SH-5B858552',6,'BEGINNER CLASS TAEKIS','14:00','15:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{038b3e31-0015-4e2a-a152-d222c7c47d85}','BEGINNERS','Inside'),
+('SH-E2450678',6,'BEGINNER CLASS 9YRS AND UP','15:00','16:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{038b3e31-0015-4e2a-a152-d222c7c47d85,a77195ff-29f4-4180-9f6b-34325908f357}','BEGINNERS','Inside'),
+('SH-6AFE2316',0,'COMPETITION SPARRING CLASS ADVANCED','8:00','10:00','603a683b-e5fd-4b31-a572-57a13d7ce5e6','{038b3e31-0015-4e2a-a152-d222c7c47d85}','SPARRING','Inside'),
+('SH-5DEC32E0',0,'POOMSAE ADVANCED','10:00','12:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{a77195ff-29f4-4180-9f6b-34325908f357}','POOMSAE','Inside'),
+('SH-8516B5FF',0,'INTERMEDIATE SPARRING CLASS','12:00','13:00','603a683b-e5fd-4b31-a572-57a13d7ce5e6','{038b3e31-0015-4e2a-a152-d222c7c47d85}','SPARRING','Inside'),
+('SH-2D88086E',0,'INTERMEDIATE POOMSAE CLASS','13:00','14:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{a77195ff-29f4-4180-9f6b-34325908f357}','POOMSAE','Inside'),
+('SH-DD6F21B2',0,'BEGINNER CLASS TAEKIS','14:00','15:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{038b3e31-0015-4e2a-a152-d222c7c47d85}','BEGINNERS','Inside'),
+('SH-451C5309',0,'BEGINNER CLASS 9YRS AND UP','15:00','16:00','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{038b3e31-0015-4e2a-a152-d222c7c47d85}','BEGINNERS','Inside'),
+('04f0ed4f-8274-4521-8c17-87f416e77fd5',2,'PEBBLE BROOK','12:00','14:30','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{a77195ff-29f4-4180-9f6b-34325908f357}','BEGINNERS','Inside'),
+('0675caf9-c954-4153-b48b-f193094d3e24',4,'PEBBLE BROOK','12:00','14:30','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{a77195ff-29f4-4180-9f6b-34325908f357}','BEGINNERS','Inside');
+-- December 2026 changes, read from the Master Calendar screenshots Perj sent on 2026-12-03.
+insert into schedule_overrides (date,slot_id,status,head_coach_id,assistant_coach_ids,team_override,reason) values
+('2026-12-01','SH-A5A8BDD9','Scheduled','a77195ff-29f4-4180-9f6b-34325908f357','{}',true,null),
+('2026-12-02','SH-67CB0829','Scheduled','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{}',true,null),
+('2026-12-05','SH-75C1C3DE','Scheduled','603a683b-e5fd-4b31-a572-57a13d7ce5e6','{}',true,null),
+('2026-12-05','SH-F9D40837','Scheduled','603a683b-e5fd-4b31-a572-57a13d7ce5e6','{}',true,null),
+('2026-12-05','SH-8BB7BE1E','Scheduled','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{}',true,null),
+('2026-12-05','SH-8D3A0C0B','Scheduled','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{}',true,null),
+('2026-12-05','SH-5B858552','Scheduled','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{}',true,null),
+('2026-12-05','SH-E2450678','Scheduled','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{}',true,null),
+('2026-12-06','SH-6AFE2316','Cancelled',null,null,false,'NATIONAL TEAM SELECTION'),
+('2026-12-06','SH-5DEC32E0','Cancelled',null,null,false,'NATIONAL TEAM SELECTION'),
+('2026-12-06','SH-8516B5FF','Scheduled','038b3e31-0015-4e2a-a152-d222c7c47d85','{}',true,null),
+('2026-12-06','SH-2D88086E','Scheduled','a77195ff-29f4-4180-9f6b-34325908f357','{}',true,null),
+('2026-12-06','SH-DD6F21B2','Scheduled','038b3e31-0015-4e2a-a152-d222c7c47d85','{a77195ff-29f4-4180-9f6b-34325908f357}',true,null),
+('2026-12-06','SH-451C5309','Scheduled','038b3e31-0015-4e2a-a152-d222c7c47d85','{a77195ff-29f4-4180-9f6b-34325908f357}',true,null),
+('2026-12-07','SH-41BB7A12','Cancelled',null,null,false,'ADULT CLASS CHRISTMAS PARTY'),
+('2026-12-07','SH-F2957EF3','Cancelled',null,null,false,'ADULT CLASS CHRISTMAS PARTY'),
+('2026-12-08','04f0ed4f-8274-4521-8c17-87f416e77fd5','Cancelled',null,null,false,'NO CLASS'),
+('2026-12-08','SH-A5A8BDD9','Cancelled',null,null,false,'NO CLASS'),
+('2026-12-09','SH-67CB0829','Scheduled','03a1f546-2118-48a0-8bd3-bf31ce0265a0','{038b3e31-0015-4e2a-a152-d222c7c47d85}',true,null),
+('2026-12-09','SH-3E9DF536','Scheduled','603a683b-e5fd-4b31-a572-57a13d7ce5e6','{}',true,null),
+('2026-12-10','0675caf9-c954-4153-b48b-f193094d3e24','Cancelled',null,null,false,'NO CLASS'),
+('2026-12-11','SH-7BFEA527','Cancelled',null,null,false,'NO CLASS'),
+('2026-12-11','SH-52DBCE36','Cancelled',null,null,false,'NO CLASS'),
+('2026-12-12','SH-75C1C3DE','Scheduled','coach-arby','{}',true,null),
+('2026-12-12','SH-F9D40837','Scheduled','coach-arby','{038b3e31-0015-4e2a-a152-d222c7c47d85}',true,null),
+('2026-12-13','SH-6AFE2316','Scheduled','coach-arby','{038b3e31-0015-4e2a-a152-d222c7c47d85}',true,null),
+('2026-12-13','SH-8516B5FF','Scheduled','coach-arby','{038b3e31-0015-4e2a-a152-d222c7c47d85}',true,null);
+-- Portal access: Perj as admin and coach; the studio inbox as admin.
+insert into portal_access (email,role) values ('coachperj@gmail.com','admin'),('coachperj@gmail.com','coach'),('info@shero.com.ph','admin');
