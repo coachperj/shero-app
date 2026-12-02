@@ -16,6 +16,13 @@ export default function SignIn() {
   async function google() {
     await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } });
   }
+  async function link() {
+    if (!email) return setMsg('Enter your email first.');
+    setBusy(true);
+    const { error } = await supabase.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { emailRedirectTo: location.origin, shouldCreateUser: true } });
+    setBusy(false);
+    setMsg(error ? error.message : 'Check your email for a sign-in link. It works once.');
+  }
   async function reset() {
     if (!email) return setMsg('Enter your email first, then tap Forgot password.');
     await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: location.origin });
@@ -34,6 +41,7 @@ export default function SignIn() {
         <div className="field"><label htmlFor="pw">Password</label>
           <input id="pw" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></div>
         <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        <button type="button" className="btn ghost" onClick={link} disabled={busy}>Email me a sign-in link</button>
         <button type="button" className="btn ghost sm" onClick={reset}>Forgot password?</button>
         {msg && <p className="small" role="status" style={{ margin: 0 }}>{msg}</p>}
       </form>
