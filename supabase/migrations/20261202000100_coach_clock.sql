@@ -1,9 +1,3 @@
--- Studio settings (replaces Script Properties SHERO_GPS_LAT / SHERO_GPS_LNG)
-create table app_settings (
-  key text primary key,
-  value text not null
-);
-
 -- GPS time in / out, same rules as coachWorkspaceClock_ in Portals.gs:
 -- accuracy must be within 100 m, coach must be within 100 m of the studio,
 -- only one open log, time out only for today's open log.
@@ -50,3 +44,5 @@ begin
   end if;
   return json_build_object('time', to_char(now() at time zone 'Asia/Manila', 'HH24:MI:SS'));
 end $$;
+revoke execute on function coach_clock(text,double precision,double precision,double precision) from anon, public;
+grant execute on function coach_clock(text,double precision,double precision,double precision) to authenticated;

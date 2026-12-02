@@ -4,7 +4,7 @@
 -- Membership.gs, Merchandise.gs). Each table notes the Sheet tab it replaces.
 -- Coaches and students are linked by id here; the Sheet linked many of them by name,
 -- so the migration script maps names to ids.
--- Row-level security policies come in a later file (policies.sql).
+-- Row-level security is switched on for every table at the end; policies are in 20261202000200_security.sql.
 
 create extension if not exists pgcrypto;
 
@@ -395,3 +395,14 @@ create index on student_attendance (date);
 create index on student_charges (student_id, due_date);
 create index on finance_ledger (charge_id);
 create index on payment_proofs (status);
+
+-- Studio settings (replaces Script Properties such as SHERO_GPS_LAT / SHERO_GPS_LNG)
+create table app_settings (key text primary key, value text not null);
+
+-- Lock every table by default.
+do $$ declare t record; begin
+  for t in select tablename from pg_tables where schemaname = 'public' loop
+    execute format('alter table public.%I enable row level security', t.tablename);
+  end loop;
+end $$;
+alter view charge_balances set (security_invoker = true);
