@@ -8,8 +8,8 @@ import AdminPortal from './portals/admin/AdminPortal';
 import FinancePortal from './portals/finance/FinancePortal';
 
 const HOME: Record<Role, string> = { member: '/member', coach: '/coach', admin: '/admin', finance: '/finance' };
-// When someone has more than one role, open the one they use most on a phone.
-const ORDER: Role[] = ['coach', 'member', 'admin', 'finance'];
+// When someone has more than one role, open the highest one; the switcher in the top bar moves between them.
+const ORDER: Role[] = ['admin', 'finance', 'coach', 'member'];
 
 function Guard({ role, children }: { role: Role; children: JSX.Element }) {
   const { session, roles, loading } = useAuth();
