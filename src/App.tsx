@@ -1,6 +1,8 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth, type Role } from './lib/auth';
-import { supabaseConfigured } from './lib/supabase';
+import { useState } from 'react';
+import { cameFromEmailLink, supabaseConfigured } from './lib/supabase';
+import SetPassword from './SetPassword';
 import SignIn from './SignIn';
 import Loading from './components/Loading';
 import MemberPortal from './portals/member/MemberPortal';
@@ -22,8 +24,10 @@ function Guard({ role, children }: { role: Role; children: JSX.Element }) {
 
 export default function App() {
   const { session, roles, loading } = useAuth();
+  const [askPw, setAskPw] = useState(cameFromEmailLink);
   if (!supabaseConfigured) return <div className="empty">The app isn't connected to its database yet. Add the Supabase keys to .env.local.</div>;
   if (loading) return <div className="view"><Loading /></div>;
+  if (session && askPw) return <SetPassword onDone={() => setAskPw(false)} />;
   const landing = ORDER.find(r => roles.includes(r));
   return (
     <Routes>

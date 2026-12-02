@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { supabase } from './lib/supabase';
 
+const GOOGLE = import.meta.env.VITE_GOOGLE_SIGNIN === 'on';
+
 export default function SignIn() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -11,22 +13,25 @@ export default function SignIn() {
     e.preventDefault(); setBusy(true); setMsg('');
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     setBusy(false);
-    if (error) setMsg('That email and password don\'t match. Check them, or reset your password.');
+    if (error) setMsg('That email and password don\'t match. If you have never set a password, use "Email me a sign-in link".');
   }
   async function google() {
     await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin } });
   }
+  // Supabase's free email service sends only a few emails an hour.
+  const friendly = (m: string) => /rate limit|only request this after/i.test(m)
+    ? 'Too many emails were sent in the last hour. Use the newest link already in your inbox, or try again in an hour.' : m;
   async function link() {
     if (!email) return setMsg('Enter your email first.');
     setBusy(true);
     const { error } = await supabase.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { emailRedirectTo: location.origin, shouldCreateUser: true } });
     setBusy(false);
-    setMsg(error ? error.message : 'Check your email for a sign-in link. It works once.');
+    setMsg(error ? friendly(error.message) : 'Check your email for a sign-in link. Use the newest one; each works once.');
   }
   async function reset() {
     if (!email) return setMsg('Enter your email first, then tap Forgot password.');
-    await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: location.origin });
-    setMsg('If that email has an account, a reset link is on its way.');
+    const { error } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), { redirectTo: location.origin });
+    setMsg(error ? friendly(error.message) : 'If that email has an account, a reset link is on its way.');
   }
 
   return (
@@ -35,8 +40,8 @@ export default function SignIn() {
       <p className="sub">Taekwondo studio portal</p>
       <form className="panel" onSubmit={submit}>
         <h1>Sign in</h1>
-        <button type="button" className="gbtn" onClick={google}>Continue with Google</button>
-        <div className="or">or use email</div>
+        {GOOGLE && <><button type="button" className="gbtn" onClick={google}>Continue with Google</button>
+        <div className="or">or use email</div></>}
         <div className="field"><label htmlFor="em">Email address</label>
           <input id="em" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></div>
         <div className="field"><label htmlFor="pw">Password</label>
