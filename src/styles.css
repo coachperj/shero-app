@@ -155,11 +155,18 @@ a.card{text-decoration:none}
 .field label{font-size:.8rem;font-weight:600;color:var(--ink-2)}
 .field input,.field select,.field textarea{border:1px solid var(--line);background:var(--card);border-radius:12px;padding:12px;width:100%;min-height:46px}
 .field input:focus{outline:2px solid var(--plum-2);outline-offset:-1px;border-color:transparent}
-.signin{flex:1;display:flex;flex-direction:column;background:var(--plum);color:var(--onplum);padding:calc(env(safe-area-inset-top,0px) + 40px) 20px calc(env(safe-area-inset-bottom,0px) + 20px);gap:8px;overflow-y:auto}
-.signin img{width:170px;max-width:60%;margin:28px auto 4px}
-.signin .sub{text-align:center;opacity:.7;margin:0 0 20px;font-size:.88rem}
-.signin .panel{background:var(--card);color:var(--ink);border-radius:20px;padding:22px 18px;display:flex;flex-direction:column;gap:12px;margin-top:auto}
-.signin .panel h1{font-size:1.25rem;margin:0 0 4px;letter-spacing:-.01em}
+.signin{flex:1;min-height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#f6f5f7;color:#19151b;
+  padding:calc(env(safe-area-inset-top,0px) + 32px) 20px calc(env(safe-area-inset-bottom,0px) + 32px);overflow-y:auto;color-scheme:light}
+.signin .brand{width:150px;height:44px;background:#3f2141;-webkit-mask:url(/logo-white.png) center/contain no-repeat;mask:url(/logo-white.png) center/contain no-repeat;margin:0 auto 8px}
+.signin .sub{text-align:center;color:#6f6873;margin:0 0 24px;font-size:.88rem}
+.signin .panel{width:100%;max-width:400px;background:#fff;color:#19151b;border-radius:18px;padding:28px 24px;display:flex;flex-direction:column;gap:14px;
+  box-shadow:0 1px 2px rgba(25,12,30,.05),0 8px 24px rgba(25,12,30,.06),0 0 0 1px rgba(25,12,30,.05)}
+.signin .panel h1{font-size:1.3rem;margin:0;letter-spacing:-.01em}
+.signin .panel .lead{margin:-8px 0 4px;color:#6f6873;font-size:.86rem}
+.signin .field input{background:#fff;border-color:#e3dfe6;color:#19151b}
+.signin .btn.ghost{background:#f2f0f3;color:#19151b}
+.signin .linkbtn{align-self:center;color:#5b2f5f}
+.signin .foot{margin-top:20px;font-size:.75rem;color:#9a939d;text-align:center}
 .gbtn{display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px;font-weight:600;min-height:46px}
 .or{display:flex;align-items:center;gap:10px;font-size:.75rem;color:var(--muted)}
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}

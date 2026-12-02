@@ -36,10 +36,11 @@ export default function SignIn() {
 
   return (
     <div className="signin">
-      <img src="/logo-white.png" alt="SHERO" />
+      <div className="brand" role="img" aria-label="SHERO" />
       <p className="sub">Taekwondo studio portal</p>
       <form className="panel" onSubmit={submit}>
         <h1>Sign in</h1>
+        <p className="lead">Use the email you gave SHERO.</p>
         {GOOGLE && <><button type="button" className="gbtn" onClick={google}>Continue with Google</button>
         <div className="or">or use email</div></>}
         <div className="field"><label htmlFor="em">Email address</label>
@@ -51,6 +52,7 @@ export default function SignIn() {
         <button type="button" className="linkbtn" onClick={reset}>Forgot password?</button>
         {msg && <p className="small" role="status" style={{ margin: 0 }}>{msg}</p>}
       </form>
+      <p className="foot">SHERO Taekwondo</p>
     </div>
   );
 }

@@ -16,7 +16,7 @@ export default function SetPassword({ onDone }: { onDone: () => void }) {
     onDone();
   }
   return <div className="signin">
-    <img src="/logo-white.png" alt="SHERO" />
+    <div className="brand" role="img" aria-label="SHERO" />
     <p className="sub">You're signed in</p>
     <form className="panel" onSubmit={save}>
       <h1>Set a password</h1>
