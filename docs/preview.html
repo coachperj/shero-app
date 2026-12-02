@@ -1,0 +1,838 @@
+<title>SHERO App Preview</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
+<style>
+/* Layout: desktop shows one phone on a quiet stage with notes beside it; on a phone the app fills the screen. */
+:root{
+  --plum:#3f2141; --plum-2:#5a3160; --ink:#2a1d2d; --muted:#76667a;
+  --bg:#faf7fb; --stage:#efe8f1; --card:#ffffff; --line:#e7dce9; --soft:#f4eef5;
+  --gold:#d9a441; --gold-ink:#6b4a0c;
+  --ok:#2f7d4f; --ok-bg:#e3f3e9; --warn:#a4610a; --warn-bg:#fdf0dc; --bad:#b3313f; --bad-bg:#fbe5e7;
+  --onplum:#ffffff;
+  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
+  --body:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --ink:#f2e9f3; --muted:#b5a5b8; --bg:#1b141c; --stage:#120d13; --card:#261c28; --line:#3a2d3d; --soft:#2f2332;
+  --plum:#4b2a4e; --plum-2:#6a3c6f; --gold:#e2b35a; --gold-ink:#f6deaa;
+  --ok:#7fd3a0; --ok-bg:#1f3a2a; --warn:#f0b866; --warn-bg:#3d2d14; --bad:#f08a95; --bad-bg:#40191e; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --ink:#f2e9f3; --muted:#b5a5b8; --bg:#1b141c; --stage:#120d13; --card:#261c28; --line:#3a2d3d; --soft:#2f2332;
+  --plum:#4b2a4e; --plum-2:#6a3c6f; --gold:#e2b35a; --gold-ink:#f6deaa;
+  --ok:#7fd3a0; --ok-bg:#1f3a2a; --warn:#f0b866; --warn-bg:#3d2d14; --bad:#f08a95; --bad-bg:#40191e; color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--stage);color:var(--ink);font-family:var(--body);font-size:14px;line-height:1.45}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+
+.stage{display:flex;gap:40px;justify-content:center;align-items:flex-start;padding-block:28px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.notes{max-width:340px;min-width:0;display:flex;flex-direction:column;gap:18px;padding-top:10px}
+.notes h1{font-family:var(--display);font-size:2.2rem;line-height:1;margin:0;letter-spacing:.01em;text-wrap:balance}
+.notes p{margin:0;color:var(--muted)}
+.switch{display:flex;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px;gap:4px}
+.switch button{flex:1;border:0;background:none;padding:9px 12px;border-radius:999px;font-weight:600;color:var(--muted)}
+.switch button[aria-pressed="true"]{background:var(--plum);color:var(--onplum)}
+.notes h2{font-size:.72rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 6px}
+.notes ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px}
+.tag{display:inline-block;font-size:.66rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;
+  border:1px dashed var(--gold);color:var(--gold-ink);background:color-mix(in srgb,var(--gold) 14%,transparent);border-radius:4px;padding:1px 5px;vertical-align:middle}
+
+.phone{width:390px;max-width:100%;height:800px;background:#0e0a0f;border-radius:48px;padding:12px;box-shadow:0 30px 60px -20px rgba(40,10,45,.45);flex:none}
+.screen{position:relative;height:100%;border-radius:38px;overflow:hidden;background:var(--bg);display:flex;flex-direction:column}
+.status{height:40px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 26px;font-size:.8rem;font-weight:600;background:var(--plum);color:var(--onplum)}
+@media (max-width:760px){
+  .stage{flex-direction:column;align-items:stretch;gap:16px;padding-block:12px}
+  .notes{max-width:none;padding-top:0}
+  .notes .long{display:none}
+  .phone{width:100%;height:min(780px,calc(100vh - 150px));min-height:560px;border-radius:30px;padding:6px}
+  .screen{border-radius:25px}
+}
+
+/* app chrome */
+.appbar{flex:none;background:var(--plum);color:var(--onplum);padding:6px 18px 16px;display:flex;align-items:center;gap:10px}
+.appbar img{height:22px;width:auto}
+.appbar .who{margin-left:auto;font-size:.78rem;opacity:.85;text-align:right}
+.appbar .bell{border:0;background:rgba(255,255,255,.14);color:var(--onplum);width:34px;height:34px;border-radius:50%;position:relative;display:grid;place-items:center}
+.bell .dot{position:absolute;top:6px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--gold)}
+.view{flex:1;overflow-y:auto;padding:16px 16px 24px;display:flex;flex-direction:column;gap:14px}
+.tabs{flex:none;display:flex;border-top:1px solid var(--line);background:var(--card);padding:6px 6px 14px}
+.tabs button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;font-size:.68rem;font-weight:600;color:var(--muted)}
+.tabs button svg{width:22px;height:22px}
+.tabs button[aria-current="page"]{color:var(--plum-2)}
+:root[data-theme="dark"] .tabs button[aria-current="page"]{color:var(--gold)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .tabs button[aria-current="page"]{color:var(--gold)}}
+
+h2.h{font-family:var(--display);font-size:1.55rem;line-height:1.05;margin:0;letter-spacing:.01em}
+h3.sec{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:6px 0 -4px;font-weight:700}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:8px}
+.row{display:flex;align-items:center;gap:10px;min-width:0}
+.row > .grow{flex:1;min-width:0}
+.small{font-size:.78rem;color:var(--muted)}
+.big{font-family:var(--display);font-size:1.35rem;font-weight:700;line-height:1}
+.num{font-variant-numeric:tabular-nums}
+.pill{font-size:.7rem;font-weight:700;padding:3px 8px;border-radius:999px;white-space:nowrap}
+.pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.bad{background:var(--bad-bg);color:var(--bad)} .pill.n{background:var(--soft);color:var(--muted)}
+.btn{border:0;border-radius:12px;padding:11px 14px;font-weight:600;background:var(--plum);color:var(--onplum)}
+.btn.ghost{background:var(--soft);color:var(--ink)}
+.btn.gold{background:var(--gold);color:#2b1a00}
+.btn.sm{padding:7px 11px;font-size:.8rem;border-radius:10px}
+.btn:disabled{opacity:.5;cursor:default}
+.btns{display:flex;gap:8px;flex-wrap:wrap}
+.list{display:flex;flex-direction:column}
+.list > .item{display:flex;gap:12px;align-items:center;padding:11px 0;border-top:1px solid var(--line)}
+.list > .item:first-child{border-top:0;padding-top:2px}
+.time{width:52px;flex:none;font-weight:700;font-variant-numeric:tabular-nums;font-size:.82rem}
+.time small{display:block;font-weight:500;color:var(--muted)}
+.notice{border-radius:14px;padding:12px 14px;display:flex;gap:10px;align-items:flex-start}
+.notice.change{background:var(--warn-bg);color:var(--warn)}
+.notice.ann{background:var(--plum);color:var(--onplum)}
+.notice b{display:block}
+.notice p{margin:2px 0 0;font-size:.82rem;opacity:.92}
+
+/* belt badge colors mirror the existing portal */
+.belt{display:inline-flex;align-items:center;gap:6px;font-size:.72rem;font-weight:700;padding:3px 9px 3px 4px;border-radius:999px;border:1px solid var(--be);background:var(--bb);color:var(--bi)}
+.belt::before{content:"";width:18px;height:8px;border-radius:2px;background:var(--bs)}
+.belt.white{--bb:#fff;--be:#d6cbd8;--bi:#504353;--bs:#f4eef5}
+.belt.yellow{--bb:#fff3bb;--be:#e4be47;--bi:#543900;--bs:#eabf27}
+.belt.blue{--bb:#e4edff;--be:#91b0e0;--bi:#163c78;--bs:#3162b0}
+.belt.red{--bb:#ffe7e8;--be:#df969d;--bi:#761e28;--bs:#bc3443}
+.belt.brown{--bb:#f3e7dd;--be:#bd987f;--bi:#592f1d;--bs:#8a5233}
+.belt.black{--bb:#232128;--be:#232128;--bi:#fff;--bs:#000}
+
+.kid{display:grid;grid-template-columns:42px 1fr;gap:12px}
+.avatar{width:42px;height:42px;border-radius:50%;display:grid;place-items:center;font-family:var(--display);font-weight:700;font-size:1.1rem;background:var(--soft);color:var(--plum-2)}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:4px}
+.kv div{background:var(--soft);border-radius:10px;padding:8px 10px;min-width:0}
+.kv span{display:block;font-size:.68rem;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.kv strong{font-size:.86rem}
+
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.chip{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 12px;font-size:.8rem;font-weight:600;white-space:nowrap;color:var(--muted)}
+.chip[aria-pressed="true"]{background:var(--plum);border-color:var(--plum);color:var(--onplum)}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.days button{border:0;background:var(--card);border-radius:12px;padding:7px 0;display:flex;flex-direction:column;align-items:center;font-size:.66rem;color:var(--muted);font-weight:600;border:1px solid var(--line)}
+.days button b{font-size:1rem;color:var(--ink);font-variant-numeric:tabular-nums}
+.days button[aria-pressed="true"]{background:var(--plum);border-color:var(--plum);color:var(--onplum)}
+.days button[aria-pressed="true"] b{color:var(--onplum)}
+.days button i{width:5px;height:5px;border-radius:50%;background:var(--gold);margin-top:2px}
+.days button:not(.has) i{visibility:hidden}
+
+.clock{background:linear-gradient(160deg,var(--plum),var(--plum-2));color:var(--onplum);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:12px}
+.clock .t{font-family:var(--display);font-size:2.6rem;line-height:1;font-variant-numeric:tabular-nums}
+.clock .gps{font-size:.78rem;opacity:.85;display:flex;gap:6px;align-items:center}
+.clock .btn{background:var(--gold);color:#2b1a00;font-size:1rem;padding:13px}
+.clock .btn.out{background:rgba(255,255,255,.16);color:var(--onplum)}
+
+.roll .item{flex-wrap:wrap}
+.seg{display:flex;gap:4px;width:100%}
+.seg button{flex:1;border:1px solid var(--line);background:var(--card);border-radius:9px;padding:6px 0;font-size:.72rem;font-weight:600;color:var(--muted)}
+.seg button[aria-pressed="true"].Present{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+.seg button[aria-pressed="true"].Absent{background:var(--bad-bg);border-color:var(--bad);color:var(--bad)}
+.seg button[aria-pressed="true"].Late{background:var(--warn-bg);border-color:var(--warn);color:var(--warn)}
+.seg button[aria-pressed="true"].Excused{background:var(--soft);border-color:var(--muted);color:var(--ink)}
+
+.shop{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.prod{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column;text-align:left;padding:0}
+.prod .ph{aspect-ratio:1;max-width:100%;display:grid;place-items:center;background:var(--soft)}
+.prod .ph svg{width:56%;height:56%}
+.prod .meta{padding:9px 10px 11px;display:flex;flex-direction:column;gap:2px}
+.prod .meta b{font-size:.84rem}
+
+/* sheet + toast */
+.scrim{position:absolute;inset:0;background:rgba(20,8,22,.45);display:flex;align-items:flex-end;z-index:20}
+.sheet{background:var(--bg);width:100%;max-height:86%;overflow-y:auto;border-radius:22px 22px 0 0;padding:10px 18px 22px;display:flex;flex-direction:column;gap:12px;animation:up .22s ease-out}
+.sheet .grab{width:40px;height:4px;border-radius:2px;background:var(--line);margin:0 auto 4px}
+@keyframes up{from{transform:translateY(30px);opacity:.4}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.sheet{animation:none}}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label,.field legend{font-size:.74rem;font-weight:600;color:var(--muted)}
+.field input,.field select,.field textarea{border:1px solid var(--line);background:var(--card);border-radius:10px;padding:10px 11px;width:100%}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.toast{position:absolute;left:16px;right:16px;bottom:86px;background:var(--ink);color:var(--bg);border-radius:12px;padding:11px 14px;font-weight:600;font-size:.84rem;z-index:30;box-shadow:0 8px 20px rgba(0,0,0,.25)}
+
+/* sign in */
+.signin{flex:1;display:flex;flex-direction:column;background:var(--plum);color:var(--onplum);padding:30px 24px 24px;gap:18px;overflow-y:auto}
+.signin img{width:200px;max-width:70%;margin:24px auto 6px}
+.signin .sub{text-align:center;opacity:.8;margin:0}
+.signin .panel{background:var(--bg);color:var(--ink);border-radius:20px;padding:18px;display:flex;flex-direction:column;gap:12px;margin-top:auto}
+.gbtn{display:flex;align-items:center;justify-content:center;gap:10px;border:1px solid var(--line);background:var(--card);border-radius:12px;padding:11px;font-weight:600}
+.or{display:flex;align-items:center;gap:10px;font-size:.72rem;color:var(--muted)}
+.or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
+
+.switch{flex-wrap:wrap}
+.switch button{flex:1 1 40%}
+.inv h2{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+.grow{flex:1;min-width:0}
+.switch{border-radius:18px}
+.switch button{border-radius:14px}
+.inv ul{list-style:none;padding:0;gap:0}
+.inv li{display:flex;gap:10px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line);font-size:.84rem}
+.inv li:first-child{border-top:0}
+.inv li span:first-child{flex:1;min-width:0}
+.feat-k{flex:none;font-size:.62rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:2px 6px;border-radius:4px;background:var(--ok-bg);color:var(--ok)}
+.feat-k.web{background:var(--soft);color:var(--muted);border:1px solid var(--line)}
+.feat-k.new{background:color-mix(in srgb,var(--gold) 18%,transparent);color:var(--gold-ink)}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stat .card{gap:2px}
+.bar{height:8px;border-radius:4px;background:var(--soft);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--plum-2)}
+.more .item{cursor:pointer}
+.proofimg{height:160px;border-radius:12px;background:linear-gradient(180deg,#0a6cff 0 28%,#fff 28%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:#123;border:1px solid var(--line)}
+.proofimg b{font-size:1.4rem;color:#0a4fc0}
+@media (max-width:760px){.notes{order:2}.phone{order:1}.notes h1{font-size:1.6rem}}
+</style>
+
+<div class="stage">
+  <section class="notes" aria-label="About this preview">
+    <h1>SHERO app preview</h1>
+    <p>One app with four portals. Pick a portal, then tap through it. Everything uses made-up sample data and nothing is saved.</p>
+    <div class="switch" role="group" aria-label="Which portal">
+      <button data-role="Parent" aria-pressed="true">Members</button>
+      <button data-role="Coach" aria-pressed="false">Coaches</button>
+      <button data-role="Admin" aria-pressed="false">Admin</button>
+      <button data-role="Finance" aria-pressed="false">Finance</button>
+    </div>
+    <div id="inventory"></div>
+    <div>
+      <h2>My guesses, please check</h2>
+      <ul>
+        <li>Everyone signs in on the same app and lands in their own portal. Sign out from the last tab to see the sign-in screen.</li>
+        <li><span class="feat-k web">Website</span> marks heavy setup work that stays on the full website. In the app it sits under More and opens the website.</li>
+        <li><span class="tag">New</span> marks things your script doesn't have yet, like push notifications and a shop cart.</li>
+        <li>GCash is shown as the payment method.</li>
+        <li>Student roll call is out of the Coach app for now. Admin can still mark attendance, and members still see their history.</li>
+      </ul>
+    </div>
+  </section>
+
+  <div class="phone"><div class="screen" id="screen">
+    <div class="status"><span>9:41</span><span>●●● 5G ▮</span></div>
+    <div id="app" style="flex:1;display:flex;flex-direction:column;min-height:0"></div>
+  </div></div>
+</div>
+
+<script>
+const LOGO="__LOGO__";
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const peso=n=>'₱'+Number(n).toLocaleString('en-PH');
+const beltClass=b=>(b.toLowerCase().match(/white|yellow|blue|red|brown|black/)||['white'])[0];
+const belt=b=>`<span class="belt ${beltClass(b)}">${esc(b)}</span>`;
+const ic={
+ home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
+ cal:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+ pay:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="2" y="6" width="20" height="13" rx="2"/><path d="M2 10h20M6 15h4"/></svg>',
+ shop:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/></svg>',
+ user:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4-6 8-6s7 2 8 6"/></svg>',
+ clock:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+ check:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M8 12l3 3 5-6"/></svg>',
+ req:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>',
+ bell:'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 21h4"/></svg>',
+ more:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
+ pin:'<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s7-6.5 7-12a7 7 0 0 0-14 0c0 5.5 7 12 7 12z"/><circle cx="12" cy="9" r="2.5"/></svg>'
+};
+
+/* ---------- sample data ---------- */
+const WEEK=[['Mon',30,'Nov'],['Tue',1,'Dec'],['Wed',2,'Dec'],['Thu',3,'Dec'],['Fri',4,'Dec'],['Sat',5,'Dec'],['Sun',6,'Dec']];
+const TODAY=2;
+const S={
+ role:'Parent', signedIn:true, tab:'Home', kid:'all', day:TODAY, cart:[],
+ parent:{name:'Ana Reyes'},
+ kids:[
+  {id:'k1',name:'Mika Reyes',age:11,belt:'6th grade blue',pkg:'Monthly · 2× a week',classes:['Junior Poomsae · Tue & Thu 5:00 PM'],attend:[9,1,1]},
+  {id:'k2',name:'Paolo Reyes',age:7,belt:'8th grade yellow',pkg:'Monthly · 2× a week',classes:['Little Tigers · Mon & Wed 4:00 PM'],attend:[7,0,2]}
+ ],
+ sched:[
+  {d:0,s:'16:00',e:'17:00',t:'Little Tigers',k:['k2'],kind:'regular'},
+  {d:1,s:'17:00',e:'18:30',t:'Junior Poomsae',k:['k1'],kind:'regular'},
+  {d:2,s:'16:30',e:'17:30',t:'Little Tigers',k:['k2'],kind:'regular',changed:'Moved to 4:30 PM · Coach Jun subbing'},
+  {d:3,s:'17:00',e:'18:30',t:'Junior Poomsae',k:['k1'],kind:'regular'},
+  {d:4,s:'18:00',e:'19:30',t:'Kyorugi Sparring Clinic',k:[],kind:'extra',fee:450,open:true},
+  {d:5,s:'09:00',e:'12:00',t:'Belt Promotion Test',k:['k1','k2'],kind:'event',venue:'SHERO main floor'},
+  {d:6,s:'',e:'',t:'Studio closed',k:[],kind:'closed'}
+ ],
+ charges:[
+  {id:'c1',kid:'k1',desc:'December monthly package',due:'Dec 5',amt:3500,paid:0,status:'due'},
+  {id:'c2',kid:'k2',desc:'December monthly package',due:'Dec 5',amt:3500,paid:0,status:'due'},
+  {id:'c3',kid:'k1',desc:'Belt promotion fee',due:'Nov 28',amt:800,paid:0,status:'overdue'}
+ ],
+ history:[['Nov 4','Mika Reyes','November monthly package',3500],['Nov 4','Paolo Reyes','November monthly package',3500],['Oct 6','Mika Reyes','October monthly package',3500]],
+ products:[
+  {id:'p1',name:'SHERO Dobok',price:2200,sizes:['110','120','130','140','150'],c:'#f4eef5',art:'dobok'},
+  {id:'p2',name:'Training Rash Guard',price:1350,sizes:['XS','S','M','L'],c:'#3f2141',art:'shirt'},
+  {id:'p3',name:'SHERO Team Tee',price:650,sizes:['XS','S','M','L','XL'],c:'#d9a441',art:'shirt'},
+  {id:'p4',name:'Sparring Gear Bag',price:1800,sizes:['One size'],c:'#5a3160',art:'bag'}
+ ],
+ // coach
+ coach:{name:'Coach Bea Santos',clockedIn:false,since:null},
+ cSessions:[
+  {d:2,s:'16:30',e:'17:30',t:'Little Tigers',loc:'Main floor',role:'Assistant',n:['Paolo Reyes','Lia Cruz','Gab Tan','Ella Ramos','Noah Lim']},
+  {d:2,s:'18:00',e:'19:30',t:'Teens & Adults',loc:'Main floor',role:'Head coach',n:['Carlo Dizon','Rina Uy','Joaquin Sy','Pia Torres','Marco Lee','Bianca Go']},
+  {d:2,s:'19:30',e:'20:30',t:'Private · Mika Reyes',loc:'Studio B',role:'Head coach',n:['Mika Reyes']},
+  {d:3,s:'17:00',e:'18:30',t:'Junior Poomsae',loc:'Main floor',role:'Head coach',n:['Mika Reyes','Sofia Chan','Iñigo Bautista','Kyla Ong']},
+  {d:4,s:'18:00',e:'19:30',t:'Kyorugi Sparring Clinic',loc:'Main floor',role:'Head coach',n:[]},
+  {d:5,s:'09:00',e:'12:00',t:'Belt Promotion Test',loc:'SHERO main floor',role:'Panel',n:[]},
+  {d:0,s:'16:00',e:'17:00',t:'Little Tigers',loc:'Main floor',role:'Assistant',n:[]},
+  {d:1,s:'17:00',e:'18:30',t:'Junior Poomsae',loc:'Main floor',role:'Head coach',n:[]}
+ ],
+ marks:{},
+ requests:[
+  {type:'Leave',from:'Dec 24',to:'Dec 26',status:'Approved'},
+  {type:'Schedule preference',from:'Jan 5',to:'Jan 31',status:'Pending',note:'Unavailable Mon mornings'},
+  {type:'Private class',from:'Nov 27',to:'Nov 27',status:'Declined',note:'Conflicts with rental'}
+ ]
+};
+const PARENT_TABS=[['Home','home'],['Schedule','cal'],['Payments','pay'],['Shop','shop'],['Profiles','user']];
+const COACH_TABS=[['Today','clock'],['Calendar','cal'],['Requests','req']];
+const ADMIN_TABS=[['Dashboard','home'],['Calendar','cal'],['Approvals','check'],['Members','user'],['More','more']];
+const FIN_TABS=[['Overview','home'],['Proofs','check'],['Charges','pay'],['More','more']];
+const ROLE={Parent:{tabs:PARENT_TABS,first:'Home',who:()=>S.parent.name,label:'Member',email:'ana.reyes@example.com',sub:'Member app for SHERO families'},
+ Coach:{tabs:COACH_TABS,first:'Today',who:()=>S.coach.name,label:'Coach',email:'bea.santos@example.com',sub:'Coach portal'},
+ Admin:{tabs:ADMIN_TABS,first:'Dashboard',who:()=>'Perj',label:'Admin',email:'admin@example.com',sub:'Operations admin'},
+ Finance:{tabs:FIN_TABS,first:'Overview',who:()=>'Joy Navarro',label:'Finance',email:'finance@example.com',sub:'Finance portal'}};
+const t12=s=>{if(!s)return'';let[h,m]=s.split(':').map(Number);const ap=h>=12?'PM':'AM';h=h%12||12;return h+':'+String(m).padStart(2,'0')+' '+ap};
+const kidName=id=>S.kids.find(k=>k.id===id)?.name.split(' ')[0];
+
+/* ---------- shell ---------- */
+function render(){
+  const app=$('#app');
+  if(!S.signedIn){app.innerHTML=signIn();bindSignIn();return}
+  const R=ROLE[S.role], tabs=R.tabs, who=R.who();
+  app.innerHTML=`<header class="appbar"><img src="${LOGO}" alt="SHERO">
+    <div class="who">${esc(who)}<br><span style="opacity:.8">${R.label}</span></div>
+    <button class="bell" id="bell" aria-label="Notifications">${ic.bell}<span class="dot"></span></button></header>
+    <main class="view" id="view">${({Parent:parentView,Coach:coachView,Admin:adminView,Finance:financeView})[S.role]()}</main>
+    <nav class="tabs" aria-label="Sections">${tabs.map(([n,i])=>`<button data-tab="${n}" ${S.tab===n?'aria-current="page"':''}>${ic[i]}${n}</button>`).join('')}</nav>`;
+  app.querySelectorAll('[data-tab]').forEach(b=>b.onclick=()=>{S.tab=b.dataset.tab;render();$('#view').scrollTop=0});
+  $('#bell').onclick=notifications;
+  bindView();
+}
+function signIn(){
+  const coach=S.role!=='Parent';
+  return `<div class="signin"><img src="${LOGO}" alt="SHERO"><p class="sub">${ROLE[S.role].sub}</p>
+   <form class="panel" id="signForm">
+    ${coach?'':`<button type="button" class="gbtn" id="gSign"><svg width="18" height="18" viewBox="0 0 48 48"><path fill="#EA4335" d="M24 9.5c3.5 0 6.6 1.2 9 3.5l6.7-6.7C35.6 2.4 30.2 0 24 0 14.6 0 6.6 5.4 2.7 13.3l7.8 6C12.4 13.6 17.7 9.5 24 9.5z"/><path fill="#4285F4" d="M46.1 24.5c0-1.6-.1-3.1-.4-4.5H24v9h12.4c-.5 2.9-2.2 5.3-4.6 6.9l7.4 5.7c4.3-4 6.9-9.9 6.9-17.1z"/><path fill="#FBBC05" d="M10.5 28.7A14.5 14.5 0 0 1 9.5 24c0-1.6.3-3.2.8-4.7l-7.8-6A24 24 0 0 0 0 24c0 3.9.9 7.5 2.6 10.7z"/><path fill="#34A853" d="M24 48c6.5 0 11.9-2.1 15.9-5.8l-7.4-5.7c-2.1 1.4-4.8 2.3-8.5 2.3-6.3 0-11.6-4.1-13.5-9.7l-7.9 6C6.6 42.6 14.6 48 24 48z"/></svg>Continue with Google</button><div class="or">or use email</div>`}
+    <div class="field"><label for="em">Email address</label><input id="em" type="email" value="${ROLE[S.role].email}"></div>
+    <div class="field"><label for="pw">Password</label><input id="pw" type="password" value="samplepass"></div>
+    <button class="btn" type="submit">Sign in</button>
+    <div class="row" style="justify-content:space-between"><button type="button" class="btn ghost sm" id="forgot">Forgot password?</button>
+     ${coach?'':'<button type="button" class="btn ghost sm" id="reg">Register a new athlete</button>'}</div>
+    <label class="row small"><input type="checkbox" checked id="keep"> Keep me signed in on this phone</label>
+    <p class="small" style="margin:0">Sample sign-in. Any details work in this preview.</p>
+   </form></div>`;
+}
+function bindSignIn(){
+  $('#signForm').onsubmit=e=>{e.preventDefault();S.signedIn=true;S.tab=ROLE[S.role].first;render()};
+  $('#gSign')&&($('#gSign').onclick=()=>{S.signedIn=true;S.tab='Home';render()});
+  $('#forgot').onclick=()=>toast('We sent a password reset link to your email');
+  $('#reg')&&($('#reg').onclick=registerSheet);
+}
+
+/* ---------- member ---------- */
+function kidFilter(){
+  return `<div class="chips" role="group" aria-label="Show">${[['all','Everyone'],...S.kids.map(k=>[k.id,k.name.split(' ')[0]])].map(([v,l])=>`<button class="chip" data-kid="${v}" aria-pressed="${S.kid===v}">${esc(l)}</button>`).join('')}</div>`;
+}
+const kidOk=ids=>S.kid==='all'||ids.includes(S.kid);
+function parentView(){
+  const tab=S.tab;
+  if(tab==='Home'){
+    const change=S.sched.find(x=>x.changed);
+    const upcoming=S.sched.filter(x=>x.d>=TODAY&&x.kind!=='closed'&&(x.k.length||x.kind==='extra'));
+    return `<h2 class="h">Good evening, Ana</h2><span class="small" style="margin-top:-10px">Updated just now · works offline</span>
+    <div class="notice ann"><div><b>Pinned · Belt promotion test this Saturday</b><p>Arrive by 8:30 AM in full dobok. Parents may watch from the viewing area.</p></div></div>
+    ${change?`<div class="notice change"><div><b>Schedule change · ${WEEK[change.d][0]} ${WEEK[change.d][1]} ${WEEK[change.d][2]}</b><p>${esc(change.t)}: ${esc(change.changed)}</p></div></div>`:''}
+    <h3 class="sec">Billing and next class</h3>
+    ${S.kids.map(k=>{
+      const next=S.sched.find(x=>x.d>=TODAY&&x.kind==='regular'&&x.k.includes(k.id));
+      const due=S.charges.filter(c=>c.kid===k.id&&c.status!=='paid'&&c.status!=='review');
+      const over=due.filter(c=>c.status==='overdue').reduce((n,c)=>n+c.amt,0);
+      const nextDue=due.filter(c=>c.status==='due');
+      return `<article class="card"><div class="kid"><div class="avatar">${k.name[0]}</div><div class="grow" style="min-width:0">
+        <div class="row" style="justify-content:space-between"><b>${esc(k.name)}</b>${belt(k.belt)}</div>
+        <div class="kv"><div><span>Next class</span><strong>${next?esc(next.t)+'<br>'+WEEK[next.d][0]+' '+t12(next.s):'None scheduled'}</strong></div>
+        <div><span>Next payment</span><strong class="num">${nextDue.length?peso(nextDue.reduce((n,c)=>n+c.amt,0))+'<br>'+nextDue[0].due:'All paid'}</strong></div></div>
+        ${over?`<div class="row" style="margin-top:8px"><span class="pill bad">Overdue ${peso(over)}</span><button class="btn sm gold" data-proof="${due.find(c=>c.status==='overdue').id}" style="margin-left:auto">Pay now</button></div>`:''}
+      </div></div></article>`}).join('')}
+    <h3 class="sec">This week</h3>
+    <div class="card"><div class="list">${upcoming.map(x=>`<div class="item"><div class="time">${WEEK[x.d][0]}<small>${t12(x.s)}</small></div>
+      <div class="grow"><b>${esc(x.t)}</b><div class="small">${x.k.length?x.k.map(kidName).join(', '):'Open for sign-up'}${x.fee?' · '+peso(x.fee):''}</div></div>
+      ${x.kind==='extra'?'<span class="pill warn">Extra</span>':x.kind==='event'?'<span class="pill n">Event</span>':''}</div>`).join('')}</div></div>
+    <div class="btns"><button class="btn ghost" data-go="Shop">Shop merch</button><button class="btn ghost" id="regBtn">Register another athlete</button></div>
+    <h3 class="sec">SHERO on Instagram</h3>
+    <div class="card"><div class="row"><div class="avatar" style="background:var(--plum);color:#fff">IG</div><div class="grow"><b>@shero.studio</b><div class="small">Latest posts appear here, as in the current portal</div></div></div></div>`;
+  }
+  if(tab==='Schedule'){
+    const items=S.sched.filter(x=>x.d===S.day);
+    return `<h2 class="h">Schedule</h2>${kidFilter()}
+    <div class="days" role="group" aria-label="Day">${WEEK.map((w,i)=>`<button data-day="${i}" aria-pressed="${S.day===i}" class="${S.sched.some(x=>x.d===i&&x.kind!=='closed')?'has':''}">${w[0]}<b>${w[1]}</b><i></i></button>`).join('')}</div>
+    <div class="card"><div class="list">${items.length?items.map(x=>{
+      if(x.kind==='closed')return`<div class="item"><div class="grow"><b>Studio closed</b><div class="small">No classes today</div></div></div>`;
+      const show=x.kind==='extra'||kidOk(x.k);
+      if(!show)return'';
+      return `<div class="item"><div class="time">${t12(x.s).replace(/ (AM|PM)/,'')}<small>${t12(x.e)}</small></div><div class="grow">
+        <b>${esc(x.t)}</b><div class="small">${x.changed?'<span style="color:var(--warn)">'+esc(x.changed)+'</span>':x.venue?esc(x.venue):'Main floor'}${x.k.length?' · '+x.k.map(kidName).join(', '):''}</div>
+        ${x.kind==='extra'?(x.k.length?`<div style="margin-top:6px"><span class="pill ok">Signed up: ${x.k.map(kidName).join(', ')}</span></div>`:`<div style="margin-top:8px"><button class="btn sm" data-signup="${S.sched.indexOf(x)}">Sign up · ${peso(x.fee)}</button></div>`):''}
+      </div></div>`}).join('')||'<div class="item small">Nothing for this person today</div>':'<div class="item small">Nothing scheduled</div>'}</div></div>
+    <h3 class="sec">Attendance this term</h3>
+    <div class="card"><div class="list">${S.kids.filter(k=>kidOk([k.id])).map(k=>`<div class="item"><div class="avatar">${k.name[0]}</div><div class="grow"><b>${esc(k.name)}</b><div class="small num">${k.attend[0]} present · ${k.attend[1]} late · ${k.attend[2]} excused</div></div><span class="pill ok num">${Math.round(k.attend[0]/(k.attend[0]+k.attend[1]+k.attend[2])*100)}%</span></div>`).join('')}</div></div>`;
+  }
+  if(tab==='Payments'){
+    const vis=S.charges.filter(c=>kidOk([c.kid]));
+    const open=vis.filter(c=>c.status==='due'||c.status==='overdue');
+    const total=open.reduce((n,c)=>n+c.amt-c.paid,0);
+    const st={due:['warn','Due'],overdue:['bad','Overdue'],review:['n','Awaiting review'],paid:['ok','Paid']};
+    return `<h2 class="h">Payments</h2>${kidFilter()}
+    <div class="card"><span class="small">Outstanding balance</span><div class="big num" style="font-size:2rem">${peso(total)}</div><span class="small">Pay by GCash or bank transfer, then upload the screenshot here.</span></div>
+    <h3 class="sec">Charges</h3>
+    <div class="card"><div class="list">${vis.map(c=>`<div class="item"><div class="grow"><b>${esc(c.desc)}</b><div class="small">${kidName(c.kid)} · due ${c.due}</div>
+      ${c.status==='due'||c.status==='overdue'?`<div style="margin-top:8px"><button class="btn sm" data-proof="${c.id}">Upload proof</button></div>`:''}</div>
+      <div style="text-align:right"><div class="num" style="font-weight:700">${peso(c.amt)}</div><span class="pill ${st[c.status][0]}">${st[c.status][1]}</span></div></div>`).join('')}</div></div>
+    <h3 class="sec">Payment history</h3>
+    <div class="card"><div class="list">${S.history.filter(h=>S.kid==='all'||h[1]===S.kids.find(k=>k.id===S.kid).name).map(h=>`<div class="item"><div class="time">${h[0]}</div><div class="grow"><b>${esc(h[2])}</b><div class="small">${esc(h[1])}</div></div><span class="num">${peso(h[3])}</span></div>`).join('')}</div></div>`;
+  }
+  if(tab==='Shop'){
+    const n=S.cart.reduce((a,c)=>a+c.q,0);
+    return `<div class="row"><h2 class="h grow">Merchandise</h2>${n?`<button class="btn sm gold" id="cartBtn">Cart · ${n}</button>`:''}</div>
+    <p class="small" style="margin:-6px 0 0">Order here, pay by GCash, then pick up at the front desk. <span class="tag">New</span> cart lets you buy several items at once.</p>
+    <div class="shop">${S.products.map(p=>`<button class="prod" data-prod="${p.id}"><div class="ph">${art(p)}</div><div class="meta"><b>${esc(p.name)}</b><span class="small num">${peso(p.price)}</span></div></button>`).join('')}</div>
+    <h3 class="sec">My orders</h3>
+    <div class="card"><div class="list"><div class="item"><div class="grow"><b>SHERO Team Tee · M</b><div class="small">Order SH-1042 · Nov 18</div></div><span class="pill ok">Ready for pickup</span></div></div></div>`;
+  }
+  // Profiles
+  return `<h2 class="h">Profiles</h2>
+  ${S.kids.map(k=>`<article class="card"><div class="row"><div class="avatar">${k.name[0]}</div><div class="grow"><b>${esc(k.name)}</b><div class="small">Age ${k.age}</div></div></div>
+   <div class="row" style="flex-wrap:wrap">${belt(k.belt)}<span class="pill n">${esc(k.pkg)}</span></div>
+   <div class="small"><b style="color:var(--ink)">Regular training</b><br>${k.classes.map(esc).join('<br>')}</div>
+   <div class="btns"><button class="btn sm ghost" data-enroll="${k.id}">Enroll in another class</button><button class="btn sm ghost" data-pkg="${k.id}">Change package</button></div></article>`).join('')}
+  <button class="btn" id="addProfile">Add a profile</button>
+  <h3 class="sec">Settings</h3>
+  <div class="card"><div class="list">
+   <label class="item"><div class="grow"><b>Push notifications</b> <span class="tag">New</span><div class="small">Schedule changes, payment reminders, announcements</div></div><input type="checkbox" checked id="pushT"></label>
+   <div class="item"><div class="grow"><b>Signed in as</b><div class="small">ana.reyes@example.com</div></div><button class="btn sm ghost" id="signOut">Sign out</button></div>
+  </div></div>`;
+}
+function art(p){
+  const c=p.c;
+  if(p.art==='dobok')return`<svg viewBox="0 0 100 100"><path d="M30 18l20 10 20-10 18 14-8 16-10-6v44H30V42l-10 6-8-16z" fill="${c}" stroke="#3f2141" stroke-width="2.5"/><path d="M50 28l-12 26M50 28l12 26" stroke="#3f2141" stroke-width="2.5" fill="none"/><rect x="30" y="58" width="40" height="7" fill="#232128"/></svg>`;
+  if(p.art==='bag')return`<svg viewBox="0 0 100 100"><rect x="14" y="38" width="72" height="40" rx="12" fill="${c}"/><path d="M36 38c0-12 28-12 28 0" stroke="${c}" stroke-width="6" fill="none"/><rect x="40" y="52" width="20" height="10" rx="3" fill="#d9a441"/></svg>`;
+  return`<svg viewBox="0 0 100 100"><path d="M32 18h36l20 14-9 15-9-5v42H30V42l-9 5-9-15z" fill="${c}"/><circle cx="50" cy="52" r="9" fill="none" stroke="${c==='#d9a441'?'#3f2141':'#d9a441'}" stroke-width="3"/></svg>`;
+}
+
+/* ---------- coach ---------- */
+function coachView(){
+  const tab=S.tab;
+  const today=S.cSessions.filter(x=>x.d===TODAY).sort((a,b)=>a.s.localeCompare(b.s));
+  if(tab==='Today'){
+    const c=S.coach;
+    return `<h2 class="h">Wednesday, Dec 2</h2>
+    <div class="clock"><div class="small" style="color:inherit;opacity:.8">${c.clockedIn?'Clocked in since '+c.since:'You are clocked out'}</div>
+      <div class="t">${c.clockedIn?'On the floor':'Not started'}</div>
+      <div class="gps">${ic.pin}<span id="gpsTxt">${c.clockedIn?'Location checked · SHERO studio':'Location is checked when you time in'}</span></div>
+      <button class="btn ${c.clockedIn?'out':''}" id="clockBtn">${c.clockedIn?'GPS time out':'GPS time in'}</button></div>
+    <h3 class="sec">My sessions today</h3>
+    <div class="card"><div class="list">${today.map(x=>`<div class="item"><div class="time">${t12(x.s).replace(/ (AM|PM)/,'')}<small>${t12(x.e)}</small></div>
+      <div class="grow"><b>${esc(x.t)}</b><div class="small">${esc(x.loc)} · ${esc(x.role)}</div></div>${x.t==='Little Tigers'?'<span class="pill warn">Sub</span>':''}</div>`).join('')}</div></div>
+    <div class="notice change"><div><b>You're subbing today</b><p>Little Tigers 4:30 PM: you're assisting in place of Coach Jun.</p></div></div>`;
+  }
+  if(tab==='Attendance'){
+    const i=S.rollIdx??S.cSessions.indexOf(today[0]);
+    const x=S.cSessions[i];
+    const m=S.marks[x.t]||{};
+    return `<h2 class="h">Student attendance</h2>
+    <div class="chips">${today.map(s=>`<button class="chip" data-pick="${S.cSessions.indexOf(s)}" aria-pressed="${S.cSessions.indexOf(s)===i}">${t12(s.s)} ${esc(s.t.split(' ·')[0])}</button>`).join('')}</div>
+    <div class="card roll"><div class="row"><div class="grow"><b>${esc(x.t)}</b><div class="small">Wed Dec 2 · ${t12(x.s)}–${t12(x.e)}</div></div><button class="btn sm ghost" id="allPresent">All present</button></div>
+     <div class="list">${x.n.map((n,j)=>`<div class="item"><div class="grow"><b>${esc(n)}</b></div>
+      <div class="seg" role="group" aria-label="${esc(n)}">${['Present','Absent','Late','Excused'].map(s=>`<button class="${s}" data-mark="${j}|${s}" aria-pressed="${m[j]===s}">${s}</button>`).join('')}</div></div>`).join('')}</div>
+     <div class="field"><label for="cnote">Class note (optional)</label><textarea id="cnote" rows="2" placeholder="e.g. Worked on Taegeuk 4, Mika ready for test"></textarea></div>
+     <button class="btn" id="saveRoll">Save attendance</button></div>`;
+  }
+  if(tab==='Calendar'){
+    return `<h2 class="h">Training calendar</h2>
+    <div class="row"><button class="btn sm ghost">‹ Prev</button><div class="grow" style="text-align:center;font-weight:600">Nov 30 – Dec 6</div><button class="btn sm ghost">Next ›</button></div>
+    ${WEEK.map((w,i)=>{const it=S.cSessions.filter(x=>x.d===i).sort((a,b)=>a.s.localeCompare(b.s));
+      return `<div><h3 class="sec" style="margin-bottom:6px">${w[0]} ${w[2]} ${w[1]}${i===TODAY?' · Today':''}</h3>
+      <div class="card"><div class="list">${it.length?it.map(x=>`<div class="item"><div class="time">${t12(x.s).replace(/ (AM|PM)/,'')}<small>${t12(x.e)}</small></div><div class="grow"><b>${esc(x.t)}</b><div class="small">${esc(x.loc)} · ${esc(x.role)}</div></div>${i<TODAY?'<span class="pill ok">Done</span>':''}</div>`).join(''):'<div class="item small">Day off</div>'}</div></div></div>`}).join('')}`;
+  }
+  return `<h2 class="h">Requests</h2>
+  <div class="btns"><button class="btn" data-form="leave">Request leave</button><button class="btn ghost" data-form="pref">Schedule preferences</button><button class="btn ghost" data-form="priv">Private class request</button></div>
+  <h3 class="sec">My requests</h3>
+  <div class="card"><div class="list">${S.requests.map(r=>`<div class="item"><div class="grow"><b>${esc(r.type)}</b><div class="small">${r.from===r.to?r.from:r.from+' – '+r.to}${r.note?' · '+esc(r.note):''}</div></div>
+   <span class="pill ${r.status==='Approved'?'ok':r.status==='Declined'?'bad':'warn'}">${r.status}</span></div>`).join('')}</div></div>
+  <p class="small">Admin reviews each request. You'll get a notification when it's decided. <span class="tag">New</span></p>
+  <button class="btn ghost" id="signOut">Sign out</button>`;
+}
+
+/* ---------- interactions ---------- */
+function bindView(){
+  const v=$('#view');
+  v.querySelectorAll('[data-go]').forEach(b=>b.onclick=()=>{S.tab=b.dataset.go;render()});
+  v.querySelectorAll('[data-kid]').forEach(b=>b.onclick=()=>{S.kid=b.dataset.kid;render()});
+  v.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{S.day=+b.dataset.day;render()});
+  v.querySelectorAll('[data-signup]').forEach(b=>b.onclick=()=>signupSheet(+b.dataset.signup));
+  v.querySelectorAll('[data-proof]').forEach(b=>b.onclick=()=>proofSheet(b.dataset.proof));
+  v.querySelectorAll('[data-prod]').forEach(b=>b.onclick=()=>productSheet(b.dataset.prod));
+  v.querySelectorAll('[data-enroll]').forEach(b=>b.onclick=()=>enrollSheet(b.dataset.enroll));
+  v.querySelectorAll('[data-pkg]').forEach(b=>b.onclick=()=>pkgSheet(b.dataset.pkg));
+  v.querySelectorAll('[data-roll],[data-pick]').forEach(b=>b.onclick=()=>{S.rollIdx=+(b.dataset.roll??b.dataset.pick);S.tab='Attendance';render()});
+  v.querySelectorAll('[data-mark]').forEach(b=>b.onclick=()=>{const[j,s]=b.dataset.mark.split('|');const x=curRoll();(S.marks[x.t]??={})[j]=s;render()});
+  v.querySelectorAll('[data-form]').forEach(b=>b.onclick=()=>coachForm(b.dataset.form));
+  const on=(id,fn)=>{const el=v.querySelector('#'+id);if(el)el.onclick=fn};
+  bindStaff(v);
+  on('regBtn',registerSheet); on('addProfile',profileSheet); on('cartBtn',cartSheet);
+  on('signOut',()=>{S.signedIn=false;render()});
+  on('clockBtn',clock);
+  on('allPresent',()=>{const x=curRoll();S.marks[x.t]=Object.fromEntries(x.n.map((_,j)=>[j,'Present']));render()});
+  on('saveRoll',()=>{const x=curRoll();const m=S.marks[x.t]||{};const left=x.n.length-Object.keys(m).length;
+    if(left)return toast(`Mark ${left} more student${left>1?'s':''} first`);S.marks[x.t]=m;toast('Attendance saved for '+x.t)});
+  const p=v.querySelector('#pushT');if(p)p.onchange=()=>toast(p.checked?'Notifications on':'Notifications off');
+}
+const curRoll=()=>{const today=S.cSessions.filter(x=>x.d===TODAY).sort((a,b)=>a.s.localeCompare(b.s));return S.cSessions[S.rollIdx??S.cSessions.indexOf(today[0])]};
+function clock(){
+  const b=$('#clockBtn');b.disabled=true;$('#gpsTxt').textContent='Checking your location…';
+  setTimeout(()=>{const c=S.coach;
+    if(c.clockedIn){c.clockedIn=false;toast('Timed out at 8:42 PM · 4h 12m today')}
+    else{c.clockedIn=true;c.since='4:21 PM';toast('Timed in at SHERO studio · within 18 m')}
+    render()},1100);
+}
+function toast(msg){
+  document.querySelector('.toast')?.remove();
+  const t=document.createElement('div');t.className='toast';t.role='status';t.textContent=msg;$('#screen').appendChild(t);
+  setTimeout(()=>t.remove(),2600);
+}
+function sheet(html,onReady){
+  const s=document.createElement('div');s.className='scrim';
+  s.innerHTML=`<div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div>`;
+  s.onclick=e=>{if(e.target===s)s.remove()};
+  $('#screen').appendChild(s);
+  s.querySelectorAll('[data-close]').forEach(b=>b.onclick=()=>s.remove());
+  onReady&&onReady(s,()=>s.remove());
+}
+function notifications(){
+  const list=S.role==='Admin'?[['Leave request','Coach Jun · Dec 2–3','1h'],['New registration','Lucas Tan · Little Tigers','3h'],['Coverage gap','Junior Poomsae has no head coach today','5h']]:
+    S.role==='Finance'?[['Payment proof','Ana Reyes sent ₱800','2h'],['Payment proof','Mae Tan sent ₱4,300','8h'],['Merch order','SH-1055 waiting for payment check','1d']]:
+    S.role==='Parent'?[
+    ['Schedule change','Little Tigers moved to 4:30 PM today','2h'],['Payment reminder','December package due Dec 5','1d'],['Announcement','Belt promotion test this Saturday','2d'],['Payment confirmed','November package received · ₱7,000','4w']]:
+    [['Sub assignment','You are assisting Little Tigers today','3h'],['Request approved','Leave Dec 24–26','1d'],['Request declined','Private class Nov 27','5d']];
+  sheet(`<div class="row"><h2 class="h grow">Notifications</h2><span class="tag">New</span></div>
+   <div class="list">${list.map(n=>`<div class="item"><div class="grow"><b>${n[0]}</b><div class="small">${n[1]}</div></div><span class="small">${n[2]}</span></div>`).join('')}</div>
+   <button class="btn ghost" data-close>Close</button>`);
+}
+function proofSheet(id){
+  const c=S.charges.find(x=>x.id===id);
+  sheet(`<h2 class="h">Upload payment proof</h2>
+   <div class="card"><b>${esc(c.desc)}</b><div class="small">${kidName(c.kid)} · due ${c.due}</div><div class="big num">${peso(c.amt)}</div></div>
+   <div class="card"><span class="small">Send to GCash</span><b class="num">0917 555 0142 · SHERO Studio</b><span class="small">Sample number</span></div>
+   <div class="field"><label for="pf">Screenshot (PNG or JPEG, up to 2 MB)</label><input id="pf" type="file" accept="image/png,image/jpeg"></div>
+   <div class="field"><label for="pr">Reference number</label><input id="pr" placeholder="e.g. 4012 883 112"></div>
+   <button class="btn" id="send">Submit proof</button><button class="btn ghost" data-close>Cancel</button>`,(s,close)=>{
+    s.querySelector('#send').onclick=()=>{const f=s.querySelector('#pf').files[0];
+      if(!f)return toast('Choose a screenshot first');
+      if(f.size>2*1024*1024)return toast('That file is over 2 MB. Choose a smaller screenshot.');
+      c.status='review';close();render();toast('Proof sent. Finance will review it.')};
+  });
+}
+function signupSheet(i){
+  const x=S.sched[i];
+  sheet(`<h2 class="h">${esc(x.t)}</h2><p class="small" style="margin:0">${WEEK[x.d][0]} ${WEEK[x.d][2]} ${WEEK[x.d][1]} · ${t12(x.s)}–${t12(x.e)} · ${peso(x.fee)} each</p>
+   <fieldset class="field" style="border:0;padding:0;margin:0"><legend>Who is joining?</legend>${S.kids.map(k=>`<label class="row card" style="flex-direction:row"><input type="checkbox" value="${k.id}" ${k.id==='k1'?'checked':''}> ${esc(k.name)} ${belt(k.belt)}</label>`).join('')}</fieldset>
+   <p class="small" style="margin:0">The fee is added to your Payments.</p>
+   <button class="btn" id="go">Sign up</button><button class="btn ghost" data-close>Cancel</button>`,(s,close)=>{
+    s.querySelector('#go').onclick=()=>{const ks=[...s.querySelectorAll('input:checked')].map(c=>c.value);
+      if(!ks.length)return toast('Choose at least one person');
+      x.k=ks;ks.forEach(k=>S.charges.push({id:'x'+k,kid:k,desc:'Kyorugi Sparring Clinic',due:'Dec 4',amt:x.fee,paid:0,status:'due'}));
+      close();render();toast('Signed up. Request sent to SHERO.')};
+  });
+}
+function productSheet(id){
+  const p=S.products.find(x=>x.id===id);
+  sheet(`<div class="ph" style="background:var(--soft);border-radius:16px;display:grid;place-items:center;height:170px">${art(p).replace('<svg','<svg width="140" height="140"')}</div>
+   <div class="row"><h2 class="h grow">${esc(p.name)}</h2><span class="big num">${peso(p.price)}</span></div>
+   <div class="field"><span class="small" style="font-weight:600">Size</span><div class="chips" id="sz">${p.sizes.map((z,i)=>`<button class="chip" aria-pressed="${i===1||p.sizes.length===1}" data-z="${z}">${z}</button>`).join('')}</div></div>
+   <div class="field"><label for="q">Quantity</label><select id="q">${[1,2,3].map(n=>`<option>${n}</option>`).join('')}</select></div>
+   <button class="btn" id="add">Add to cart</button><button class="btn ghost" data-close>Close</button>`,(s,close)=>{
+    s.querySelectorAll('[data-z]').forEach(b=>b.onclick=()=>{s.querySelectorAll('[data-z]').forEach(x=>x.setAttribute('aria-pressed','false'));b.setAttribute('aria-pressed','true')});
+    s.querySelector('#add').onclick=()=>{const z=s.querySelector('[data-z][aria-pressed="true"]').dataset.z;
+      S.cart.push({p,z,q:+s.querySelector('#q').value});close();render();toast(p.name+' added to cart')};
+  });
+}
+function cartSheet(){
+  const total=S.cart.reduce((n,c)=>n+c.p.price*c.q,0);
+  sheet(`<h2 class="h">Your cart</h2><div class="list">${S.cart.map(c=>`<div class="item"><div class="grow"><b>${esc(c.p.name)}</b><div class="small">Size ${c.z} · ×${c.q}</div></div><span class="num">${peso(c.p.price*c.q)}</span></div>`).join('')}
+   <div class="item"><b class="grow">Total</b><b class="num">${peso(total)}</b></div></div>
+   <p class="small" style="margin:0">Pickup at the SHERO front desk. We email the invoice, and you upload the GCash screenshot under Payments.</p>
+   <button class="btn" id="order">Place order</button><button class="btn ghost" data-close>Keep shopping</button>`,(s,close)=>{
+    s.querySelector('#order').onclick=()=>{S.cart=[];close();render();toast('Order SH-1057 placed. Invoice sent to your email.')};
+  });
+}
+function enrollSheet(id){
+  const k=S.kids.find(x=>x.id===id);
+  sheet(`<h2 class="h">Enroll ${esc(k.name.split(' ')[0])}</h2>
+   <div class="field"><label for="cl">Class</label><select id="cl"><option>Kyorugi Sparring · Fri 6:00 PM</option><option>Junior Poomsae · Sat 10:00 AM</option><option>Little Tigers · Sat 9:00 AM</option></select></div>
+   <div class="field"><label for="sd">Start date</label><input id="sd" type="date" value="2026-12-07"></div>
+   <p class="small" style="margin:0">SHERO approves the request and updates your billing plan.</p>
+   <button class="btn" id="go">Send request</button><button class="btn ghost" data-close>Cancel</button>`,(s,close)=>{
+    s.querySelector('#go').onclick=()=>{close();toast('Enrollment request sent for review')}});
+}
+function pkgSheet(id){
+  const k=S.kids.find(x=>x.id===id);
+  sheet(`<h2 class="h">Monthly package</h2><p class="small" style="margin:0">For ${esc(k.name)}</p>
+   ${[['1× a week',2200],['2× a week',3500],['Unlimited',4800]].map(([n,a],i)=>`<label class="card" style="flex-direction:row;align-items:center"><input type="radio" name="pk" ${i===1?'checked':''}><span class="grow"><b>${n}</b></span><span class="num">${peso(a)}/mo</span></label>`).join('')}
+   <button class="btn" id="go">Request change</button><button class="btn ghost" data-close>Cancel</button>`,(s,close)=>{
+    s.querySelector('#go').onclick=()=>{close();toast('Package request sent to SHERO')}});
+}
+function profileSheet(){
+  sheet(`<h2 class="h">Add a profile</h2>
+   <div class="field"><label for="nm">Full name</label><input id="nm" placeholder="e.g. Lucas Reyes"></div>
+   <div class="two"><div class="field"><label for="bd">Birthday</label><input id="bd" type="date"></div>
+   <div class="field"><label for="bl">Current belt</label><select id="bl"><option>White belt</option><option>8th grade yellow</option><option>6th grade blue</option></select></div></div>
+   <div class="field"><label for="rel">This profile is for</label><select id="rel"><option>My child</option><option>Myself</option></select></div>
+   <button class="btn" id="go">Save profile</button><button class="btn ghost" data-close>Cancel</button>`,(s,close)=>{
+    s.querySelector('#go').onclick=()=>{const n=s.querySelector('#nm').value.trim();if(!n)return toast('Enter a name');
+      S.kids.push({id:'k'+(S.kids.length+1),name:n,age:'—',belt:s.querySelector('#bl').value,pkg:'No package yet',classes:['No regular classes'],attend:[0,0,1]});close();render();toast('Profile added')}});
+}
+function registerSheet(){
+  sheet(`<h2 class="h">Register for a SHERO class</h2>
+   <div class="field"><label for="an">Athlete name</label><input id="an"></div>
+   <div class="two"><div class="field"><label for="aa">Age</label><input id="aa" type="number" min="3"></div><div class="field"><label for="ap">Mobile</label><input id="ap" placeholder="09xx xxx xxxx"></div></div>
+   <div class="field"><label for="ac">Class</label><select id="ac"><option>Little Tigers (4–6) · Mon & Wed 4:00 PM</option><option>Junior Poomsae (7–12) · Tue & Thu 5:00 PM</option><option>Teens & Adults · Mon, Wed & Fri 6:00 PM</option></select></div>
+   <button class="btn" id="go">Submit registration</button><button class="btn ghost" data-close>Cancel</button>`,(s,close)=>{
+    s.querySelector('#go').onclick=()=>{if(!s.querySelector('#an').value.trim())return toast('Enter the athlete name');close();toast('Registration received. SHERO will email you.')}});
+}
+function coachForm(kind){
+  const leave=kind==='leave',pref=kind==='pref';
+  const title=leave?'Request leave':pref?'Schedule preferences':'Private class request';
+  sheet(`<h2 class="h">${title}</h2>
+   <div class="two"><div class="field"><label for="f1">${leave||pref?'Start date':'Class date'}</label><input id="f1" type="date" value="2026-12-10"></div>
+   ${leave||pref?'<div class="field"><label for="f2">End date</label><input id="f2" type="date" value="2026-12-12"></div>':'<div class="field"><label for="f2">Location</label><select id="f2"><option>Inside</option><option>Outside</option></select></div>'}</div>
+   ${leave?'<div class="field"><label for="f3">Reason</label><textarea id="f3" rows="3">Family event in the province</textarea></div>':''}
+   ${!leave?'<div class="two"><div class="field"><label for="f4">From</label><input id="f4" type="time" value="09:00"></div><div class="field"><label for="f5">To</label><input id="f5" type="time" value="10:00"></div></div>':''}
+   ${pref?`<div class="field"><span class="small" style="font-weight:600">Weekdays</span><div class="chips" id="wd">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<button class="chip" aria-pressed="${d==='Mon'}">${d}</button>`).join('')}</div></div>
+     <div class="field"><label for="f6">Preference</label><select id="f6"><option>Unavailable</option><option>Available</option></select></div>`:''}
+   ${kind==='priv'?'<div class="field"><label for="f7">Student</label><input id="f7" value="Mika Reyes"></div>':''}
+   <button class="btn" id="go">Submit request</button><button class="btn ghost" data-close>Cancel</button>`,(s,close)=>{
+    s.querySelectorAll('#wd .chip').forEach(b=>b.onclick=()=>b.setAttribute('aria-pressed',b.getAttribute('aria-pressed')!=='true'));
+    s.querySelector('#go').onclick=()=>{S.requests.unshift({type:leave?'Leave':pref?'Schedule preference':'Private class',from:'Dec 10',to:leave||pref?'Dec 12':'Dec 10',status:'Pending'});close();render();toast('Request submitted for Admin review')};
+  });
+}
+
+/* ---------- full feature list, read from the Apps Script ---------- */
+const A='app',W='web',N='new';
+const FEATURES={
+ Parent:[
+  ['Sign in with email or Google, reset password',A],['Register a new athlete (your /register page)',A],
+  ['Announcements, pinned posts and Instagram embeds',A],['Schedule changes and cancellations',A],
+  ['Each child\'s next class and next payment, overdue amount',A],['Upcoming events and extra training',A],
+  ['Sign up for extra training and events',A],['SHERO Instagram feed',A],
+  ['Profiles with belt, package and regular classes',A],['Add a profile for a child or yourself',A],
+  ['Enroll a child in a class (request)',A],['Request a monthly package change',A],
+  ['Attendance history',A],['Payment status for every charge',A],['Upload a payment screenshot',A],
+  ['Open an invoice straight from the email link',A],['Payment history',A],
+  ['Merch shop: order, pay, upload proof, track order',A],['Push notifications',N],['Shop cart for several items',N]],
+ Coach:[
+  ['Sign in, reset password',A],['GPS time in and time out',A],['Today\'s sessions and my role in each',A],
+  ['Training calendar by week or month',A],['Request leave',A],
+  ['Schedule preferences (available or unavailable days)',A],['Request a private class',A],
+  ['My requests and their status',A],['Push notifications for subs and decisions',N]],
+ Admin:[
+  ['Operations dashboard: today\'s classes, needs attention',A],['Coaches clocked in today',A],
+  ['Approve or decline leave',A],['Approve or decline schedule preferences',A],['Approve or decline private class requests',A],
+  ['Review registrations, enroll, resend email',A],['Review class enrollment requests',A],['Review monthly package requests',A],
+  ['Master calendar by day, week or month',A],['Substitute a head coach and check conflicts',A],['Cancel, restore or edit one class',A],
+  ['Student profiles and belts',A],['Student attendance and class roster',A],['Post family announcements',A],
+  ['Merch orders and payment proofs',A],
+  ['Recurring classes, time slots and series edits',W],['Bulk head coach substitution, restore regular team',W],
+  ['Extra training classes, private classes, events',W],['Studio rentals and who is renting',W],
+  ['Coaches: add, edit, colours, rates, qualifications',W],['Send coach password setup email',W],
+  ['Coach workload and session mix',W],['Coach attendance logs',W],['Payroll: calculate and save',W],
+  ['Training programs and lesson plans',W],['Student and class notes',W],['Merch stock and inventory by variant',W],
+  ['Portal access and roles',W]],
+ Finance:[
+  ['Month overview: billed, collected, outstanding',A],['Total income received',A],
+  ['Review payment proofs (approve or reject)',A],['Student charges and balances',A],['Send an invoice email',A],
+  ['Record a payment',A],['Merch order payments',A],
+  ['Generate monthly billing',W],['Monthly billing plans and renewal days',W],['Monthly package requests',W],
+  ['Transactions ledger',W],['Studio rental billing',W],['Private and extra class rates',W],
+  ['Payroll preview and saved payroll runs',W]]
+};
+function renderInventory(){
+  const f=FEATURES[S.role],nApp=f.filter(x=>x[1]===A).length,nWeb=f.filter(x=>x[1]===W).length;
+  const name={Parent:'Members',Coach:'Coaches',Admin:'Admin',Finance:'Finance'}[S.role];
+  $('#inventory').innerHTML=`<div class="inv"><h2><span>${name} portal features</span><span>${nApp} in app${nWeb?' · '+nWeb+' website':''}</span></h2>
+   <ul>${f.map(([t,k])=>`<li><span>${esc(t)}</span><span class="feat-k ${k===W?'web':k===N?'new':''}">${k===A?'In app':k===W?'Website':'New'}</span></li>`).join('')}</ul></div>`;
+}
+
+/* ---------- admin + finance sample data ---------- */
+const ADM={
+ approvals:[
+  {id:'a1',type:'Leave',who:'Coach Jun Villanueva',what:'Dec 2 – Dec 3 · Fever',status:'Pending'},
+  {id:'a2',type:'Schedule preference',who:'Coach Bea Santos',what:'Unavailable Mon mornings · Jan 5 – 31',status:'Pending'},
+  {id:'a3',type:'Private class',who:'Coach Rafa Cruz',what:'Sat Dec 5 · 2:00 PM · Lia Cruz · Studio B',status:'Pending'},
+  {id:'a4',type:'Registration',who:'Lucas Tan, age 6',what:'Little Tigers · Mon & Wed 4:00 PM · guardian Mae Tan',status:'Pending'},
+  {id:'a5',type:'Class enrollment',who:'Mika Reyes',what:'Add Kyorugi Sparring · Fri 6:00 PM',status:'Pending'},
+  {id:'a6',type:'Package change',who:'Paolo Reyes',what:'2× a week → Unlimited · ₱4,800/mo',status:'Pending'}
+ ],
+ today:[
+  {s:'07:00',e:'08:00',t:'Adult Fitness Kicks',c:'Coach Rafa',st:'Done'},
+  {s:'16:30',e:'17:30',t:'Little Tigers',c:'Coach Bea (sub for Jun)',st:'Sub'},
+  {s:'17:00',e:'18:30',t:'Junior Poomsae',c:'No head coach',st:'Gap'},
+  {s:'18:00',e:'19:30',t:'Teens & Adults',c:'Coach Bea',st:'OK'},
+  {s:'19:00',e:'21:00',t:'Studio rental · Zumba PH',c:'Rental',st:'Rental'},
+  {s:'19:30',e:'20:30',t:'Private · Mika Reyes',c:'Coach Bea',st:'OK'}
+ ],
+ clocked:[['Coach Rafa Cruz','6:48 AM'],['Coach Bea Santos','4:21 PM']],
+ students:[['Mika Reyes','6th grade blue','Junior Poomsae'],['Paolo Reyes','8th grade yellow','Little Tigers'],['Carlo Dizon','1st Poom black belt','Teens & Adults'],['Lia Cruz','White belt','Little Tigers'],['Rina Uy','4th grade red','Teens & Adults'],['Sofia Chan','2nd grade brown','Junior Poomsae']],
+ more:{Admin:['Recurring classes and time slots','Bulk head coach substitution','Extra training, private classes, events','Studio rentals','Coaches and rates','Coach attendance logs','Payroll','Training programs and lesson plans','Student and class notes','Merch stock','Portal access and roles'],
+       Finance:['Generate monthly billing','Billing plans','Package requests','Transactions ledger','Studio rental billing','Private and extra class rates','Payroll runs']}
+};
+const FIN={
+ proofs:[
+  {id:'f1',who:'Ana Reyes',stu:'Mika Reyes',desc:'Belt promotion fee',amt:800,ref:'4012 883 112',when:'Today 9:14 PM',status:'Pending'},
+  {id:'f2',who:'Mae Tan',stu:'Lucas Tan',desc:'Registration + December package',amt:4300,ref:'7710 201 556',when:'Today 3:02 PM',status:'Pending'},
+  {id:'f3',who:'Carlo Dizon',stu:'Merch order SH-1055',desc:'Rash guard M',amt:1350,ref:'5530 118 004',when:'Yesterday',status:'Pending'}
+ ],
+ charges:[
+  {stu:'Mika Reyes',desc:'Belt promotion fee',due:'Nov 28',amt:800,bal:800,st:'Overdue'},
+  {stu:'Rina Uy',desc:'November monthly package',due:'Nov 5',amt:3500,bal:3500,st:'Overdue'},
+  {stu:'Mika Reyes',desc:'December monthly package',due:'Dec 5',amt:3500,bal:3500,st:'Due'},
+  {stu:'Paolo Reyes',desc:'December monthly package',due:'Dec 5',amt:3500,bal:3500,st:'Due'},
+  {stu:'Carlo Dizon',desc:'December monthly package',due:'Dec 5',amt:4800,bal:0,st:'Paid'}
+ ]
+};
+const card=(label,val,sub)=>`<div class="card"><span class="small">${label}</span><span class="big num">${val}</span>${sub?`<span class="small">${sub}</span>`:''}</div>`;
+function moreTab(){
+  return `<h2 class="h">More</h2><p class="small" style="margin:-6px 0 0">These open the full SHERO website, since they're easier on a big screen.</p>
+  <div class="card more"><div class="list">${ADM.more[S.role].map((m,i)=>`<div class="item" data-web="${i}" role="button" tabindex="0"><div class="grow"><b>${esc(m)}</b></div><span class="feat-k web">Website</span></div>`).join('')}</div></div>
+  <button class="btn ghost" id="signOut">Sign out</button>`;
+}
+function adminView(){
+  const tab=S.tab, pend=ADM.approvals.filter(a=>a.status==='Pending');
+  const stPill={Done:'n',Sub:'warn',Gap:'bad',OK:'ok',Rental:'n'};
+  const todayList=()=>`<div class="list">${ADM.today.map((x,i)=>`<div class="item"><div class="time">${t12(x.s).replace(/ (AM|PM)/,'')}<small>${t12(x.e)}</small></div>
+     <div class="grow"><b>${esc(x.t)}</b><div class="small">${esc(x.c)}</div></div>
+     ${x.st==='Gap'?`<button class="btn sm gold" data-sub="${i}">Assign sub</button>`:`<span class="pill ${stPill[x.st]}">${x.st==='OK'?'Covered':x.st==='Sub'?'Substitute':x.st}</span>`}</div>`).join('')}</div>`;
+  if(tab==='Dashboard'){
+    const gap=ADM.today.find(x=>x.st==='Gap');
+    return `<h2 class="h">Operations</h2><span class="small" style="margin-top:-10px">Updated just now</span>
+    ${gap?`<div class="notice" style="background:var(--bad-bg);color:var(--bad)"><div><b>Needs attention</b><p>${esc(gap.t)} at ${t12(gap.s)} has no head coach. Coach Jun is on leave.</p></div></div>`:''}
+    <div class="stat">${card('Classes today',ADM.today.filter(x=>x.st!=='Rental').length,'1 rental')}${card('Pending approvals',pend.length,'<button class="btn sm ghost" data-go="Approvals" style="margin-top:6px">Review</button>')}</div>
+    <h3 class="sec">Today · Wed Dec 2</h3><div class="card">${todayList()}</div>
+    <h3 class="sec">Coaches clocked in today</h3>
+    <div class="card"><div class="list">${ADM.clocked.map(c=>`<div class="item"><div class="avatar">${c[0].split(' ')[1][0]}</div><div class="grow"><b>${c[0]}</b><div class="small">GPS time in ${c[1]} · at studio</div></div><span class="pill ok">In</span></div>`).join('')}</div></div>
+    <h3 class="sec">Coach workload this week</h3>
+    <div class="card">${[['Coach Bea',14],['Coach Rafa',11],['Coach Jun',6],['Coach Mel',9]].map(([n,v])=>`<div class="row"><span style="width:84px" class="small">${n}</span><div class="bar grow"><i style="width:${v/14*100}%"></i></div><span class="num small" style="width:56px;text-align:right">${v} sessions</span></div>`).join('')}</div>`;
+  }
+  if(tab==='Calendar'){
+    return `<h2 class="h">Master calendar</h2>
+    <div class="chips"><button class="chip" aria-pressed="true">Day</button><button class="chip">Week</button><button class="chip">Month</button></div>
+    <div class="days">${WEEK.map((w,i)=>`<button aria-pressed="${i===TODAY}" class="has">${w[0]}<b>${w[1]}</b><i></i></button>`).join('')}</div>
+    <div class="card">${todayList()}</div>
+    <p class="small" style="margin:0">Tap a class to substitute, edit this class only, cancel or restore it. Building recurring schedules stays on the website.</p>
+    <div class="btns">${ADM.today.filter(x=>x.st!=='Rental').slice(0,3).map(x=>`<button class="btn sm ghost" data-cls="${ADM.today.indexOf(x)}">${esc(x.t)}</button>`).join('')}</div>`;
+  }
+  if(tab==='Approvals'){
+    const groups=[...new Set(ADM.approvals.map(a=>a.type))];
+    return `<h2 class="h">Approvals inbox</h2><p class="small" style="margin:-6px 0 0">Everything waiting on you in one place, oldest first.</p>
+    ${groups.map(g=>`<h3 class="sec">${g}</h3>${ADM.approvals.filter(a=>a.type===g).map(a=>`<div class="card"><div class="row"><div class="grow"><b>${esc(a.who)}</b><div class="small">${esc(a.what)}</div></div>
+      ${a.status!=='Pending'?`<span class="pill ${a.status==='Approved'?'ok':'bad'}">${a.status}</span>`:''}</div>
+      ${a.status==='Pending'?`<div class="btns"><button class="btn sm" data-ok="${a.id}">${g==='Registration'?'Approve and enroll':'Approve'}</button><button class="btn sm ghost" data-no="${a.id}">Decline</button></div>`:''}</div>`).join('')}`).join('')}`;
+  }
+  if(tab==='Members'){
+    return `<h2 class="h">Members</h2>
+    <div class="field"><label for="q">Search students</label><input id="q" placeholder="Name or class" value=""></div>
+    <div class="card"><div class="list" id="stuList">${ADM.students.map(s=>`<div class="item"><div class="avatar">${s[0][0]}</div><div class="grow"><b>${esc(s[0])}</b><div class="small">${esc(s[2])}</div></div>${belt(s[1])}</div>`).join('')}</div></div>
+    <div class="btns"><button class="btn" id="annBtn">Post announcement</button><button class="btn ghost" data-go2="att">Class attendance</button></div>
+    <h3 class="sec">Recent announcements</h3>
+    <div class="card"><b>Pinned · Belt promotion test this Saturday</b><span class="small">Posted Nov 30 · visible to all families</span></div>`;
+  }
+  return moreTab();
+}
+function financeView(){
+  const tab=S.tab,pend=FIN.proofs.filter(p=>p.status==='Pending');
+  if(tab==='Overview'){
+    return `<h2 class="h">December 2026</h2>
+    <div class="stat">${card('Billed','₱148,600','42 students')}${card('Collected','₱96,300','65% of billed')}${card('Outstanding','₱52,300','<span style="color:var(--bad)">₱11,800 overdue</span>')}${card('Unbilled','₱9,600','3 plans not invoiced')}</div>
+    <div class="card"><span class="small">Collection this month</span><div class="bar"><i style="width:65%"></i></div><span class="small num">₱96,300 of ₱148,600</span></div>
+    ${pend.length?`<div class="notice ann"><div><b>${pend.length} payment proofs waiting</b><p>Oldest sent yesterday.</p></div><button class="btn sm gold" data-go="Proofs" style="margin-left:auto">Review</button></div>`:''}
+    <h3 class="sec">Total income received</h3>
+    <div class="card"><div class="list">${[['Monthly packages','₱78,400'],['Merchandise','₱8,650'],['Studio rentals','₱6,000'],['Private and extra classes','₱3,250']].map(r=>`<div class="item"><div class="grow">${r[0]}</div><b class="num">${r[1]}</b></div>`).join('')}</div></div>`;
+  }
+  if(tab==='Proofs'){
+    return `<h2 class="h">Payment proofs</h2>
+    ${FIN.proofs.map(p=>`<div class="card"><div class="row"><div class="grow"><b>${esc(p.stu)}</b><div class="small">${esc(p.desc)} · from ${esc(p.who)} · ${p.when}</div></div><b class="num">${peso(p.amt)}</b></div>
+     ${p.status==='Pending'?`<span class="pill ok" style="align-self:flex-start">Matches charge · ${peso(p.amt)} · ref ${p.ref}</span>`:''}
+     ${p.status==='Pending'?`<div class="btns"><button class="btn sm ghost" data-view="${p.id}">View screenshot</button><button class="btn sm" data-pok="${p.id}">Approve and record</button><button class="btn sm ghost" data-pno="${p.id}">Reject</button></div>`:`<span class="pill ${p.status==='Approved'?'ok':'bad'}">${p.status}</span>`}</div>`).join('')}`;
+  }
+  if(tab==='Charges'){
+    const st={Overdue:'bad',Due:'warn',Paid:'ok'};
+    const od=FIN.charges.filter(c=>c.st==='Overdue').length;
+    return `<h2 class="h">Student charges</h2>${od?`<button class="btn gold" id="bulkInv">Send invoices to all ${od} overdue</button>`:''}
+    <div class="chips"><button class="chip" aria-pressed="true">All</button><button class="chip">Overdue</button><button class="chip">Due</button><button class="chip">Paid</button></div>
+    ${FIN.charges.map((c,i)=>`<div class="card"><div class="row"><div class="grow"><b>${esc(c.stu)}</b><div class="small">${esc(c.desc)} · due ${c.due}</div></div><div style="text-align:right"><b class="num">${peso(c.bal||c.amt)}</b><br><span class="pill ${st[c.st]}">${c.st}</span></div></div>
+     ${c.st!=='Paid'?`<div class="btns"><button class="btn sm ghost" data-inv="${i}">Send invoice</button><button class="btn sm" data-rec="${i}">Record payment</button></div>`:''}</div>`).join('')}`;
+  }
+  return moreTab();
+}
+function webSheet(name){
+  sheet(`<h2 class="h">${esc(name)}</h2><p style="margin:0">This part stays on the full SHERO website, which has the room for tables and bulk edits.</p>
+   <div class="card"><span class="small">Opens in your browser</span><b>shero-portals.netlify.app/${S.role.toLowerCase()}</b></div>
+   <button class="btn" data-close>Open website</button><button class="btn ghost" data-close>Cancel</button>`);
+}
+function bindStaff(v){
+  v.querySelectorAll('[data-web]').forEach(b=>b.onclick=()=>webSheet(ADM.more[S.role][+b.dataset.web]));
+  v.querySelectorAll('[data-ok],[data-no]').forEach(b=>b.onclick=()=>{const ok='ok' in b.dataset,a=ADM.approvals.find(x=>x.id===(b.dataset.ok||b.dataset.no));
+    a.status=ok?'Approved':'Declined';render();toast(`${a.type} ${ok?'approved':'declined'} · ${a.who.split(',')[0]} notified`)});
+  v.querySelectorAll('[data-sub],[data-cls]').forEach(b=>b.onclick=()=>classSheet(+(b.dataset.sub??b.dataset.cls)));
+  v.querySelectorAll('[data-pok],[data-pno]').forEach(b=>b.onclick=()=>{const ok='pok' in b.dataset,p=FIN.proofs.find(x=>x.id===(b.dataset.pok||b.dataset.pno));
+    p.status=ok?'Approved':'Rejected';render();toast(ok?`${peso(p.amt)} recorded for ${p.stu}`:`Proof rejected · ${p.who} will be asked to resend`)});
+  v.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{const p=FIN.proofs.find(x=>x.id===b.dataset.view);
+    sheet(`<h2 class="h">Screenshot</h2><div class="proofimg"><span>GCash · Sent</span><b class="num">${peso(p.amt)}</b><span class="small">Ref ${p.ref}</span></div><p class="small" style="margin:0">Sample image</p><button class="btn ghost" data-close>Close</button>`)});
+  v.querySelectorAll('[data-inv]').forEach(b=>b.onclick=()=>{const c=FIN.charges[+b.dataset.inv];toast(`Invoice emailed to ${c.stu.split(' ')[0]}'s guardian`)});
+  v.querySelectorAll('[data-rec]').forEach(b=>b.onclick=()=>recordSheet(+b.dataset.rec));
+  v.querySelectorAll('[data-go2]').forEach(b=>b.onclick=()=>toast('Opens the class roster with Present, Absent, Late, Excused'));
+  const q=v.querySelector('#q');if(q)q.oninput=()=>{const t=q.value.toLowerCase();v.querySelectorAll('#stuList .item').forEach(it=>it.hidden=!it.textContent.toLowerCase().includes(t))};
+  const ann=v.querySelector('#annBtn');if(ann)ann.onclick=annSheet;
+  const bi=v.querySelector('#bulkInv');if(bi)bi.onclick=()=>toast('Invoices emailed to 2 families');
+}
+function classSheet(i){
+  const x=ADM.today[i];
+  sheet(`<h2 class="h">${esc(x.t)}</h2><p class="small" style="margin:0">Wed Dec 2 · ${t12(x.s)}–${t12(x.e)} · ${esc(x.c)}</p>
+   <div class="field"><label for="hc">Substitute head coach</label><select id="hc"><option>Coach Mel Ramos · free, Junior Poomsae qualified</option><option>Coach Rafa Cruz · free</option></select><span class="small">Only coaches who are free and not on leave are listed. Coach Bea is hidden because she teaches Teens & Adults then.</span></div>
+   <div class="field"><label for="why">Reason</label><input id="why" value="Coach Jun on leave"></div>
+   <button class="btn" id="go">Save substitute</button>
+   <div class="btns"><button class="btn sm ghost" id="cx">Cancel this class</button><button class="btn sm ghost" data-close>Edit this class only</button></div>`,(s,close)=>{
+    s.querySelector('#go').onclick=()=>{const v=s.querySelector('#hc').value;if(v.includes('clash'))return toast('Coach Bea is already teaching then. Pick another coach.');
+      x.c=v.split(' ·')[0]+' (sub)';x.st='Sub';close();render();toast('Substitute saved. Families see the change.')};
+    s.querySelector('#cx').onclick=()=>{x.st='Done';x.c='Cancelled';close();render();toast('Class cancelled. Families notified.')};
+  });
+}
+function recordSheet(i){
+  const c=FIN.charges[i];
+  sheet(`<h2 class="h">Record payment</h2><p class="small" style="margin:0">${esc(c.stu)} · ${esc(c.desc)}</p>
+   <div class="two"><div class="field"><label for="ra">Amount</label><input id="ra" type="number" value="${c.bal}"></div><div class="field"><label for="rm">Method</label><select id="rm"><option>GCash</option><option>Bank transfer</option><option>Cash</option></select></div></div>
+   <div class="field"><label for="rd">Date</label><input id="rd" type="date" value="2026-12-02"></div>
+   <button class="btn" id="go">Save payment</button><button class="btn ghost" data-close>Cancel</button>`,(s,close)=>{
+    s.querySelector('#go').onclick=()=>{const a=+s.querySelector('#ra').value;if(!(a>0))return toast('Enter an amount above zero');
+      c.bal=Math.max(0,c.bal-a);if(!c.bal)c.st='Paid';close();render();toast(`${peso(a)} recorded for ${c.stu}`)};
+  });
+}
+function annSheet(){
+  sheet(`<h2 class="h">Post announcement</h2>
+   <div class="field"><label for="at">Title</label><input id="at" value="No classes on Dec 25 and Jan 1"></div>
+   <div class="field"><label for="am">Message</label><textarea id="am" rows="3">The studio is closed for the holidays. Classes resume Jan 2.</textarea></div>
+   <div class="field"><label for="ai">Instagram post link (optional)</label><input id="ai" placeholder="https://instagram.com/p/…"></div>
+   <label class="row"><input type="checkbox" id="ap" checked> Pin to the top of the Member app</label>
+   <button class="btn" id="go">Post to families</button><button class="btn ghost" data-close>Cancel</button>`,(s,close)=>{
+    s.querySelector('#go').onclick=()=>{close();toast('Announcement posted to all families')}});
+}
+
+/* role switch */
+function setRole(r){S.role=r;S.signedIn=true;S.tab=ROLE[r].first;
+  document.querySelectorAll('[data-role]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.role===r));renderInventory();render()}
+document.querySelectorAll('[data-role]').forEach(b=>b.onclick=()=>setRole(b.dataset.role));
+renderInventory();
+render();
+</script>

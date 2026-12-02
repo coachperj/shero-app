@@ -1,0 +1,38 @@
+import { Navigate, Route, Routes } from 'react-router-dom';
+import { useAuth, type Role } from './lib/auth';
+import { supabaseConfigured } from './lib/supabase';
+import SignIn from './SignIn';
+import MemberPortal from './portals/member/MemberPortal';
+import CoachPortal from './portals/coach/CoachPortal';
+import AdminPortal from './portals/admin/AdminPortal';
+import FinancePortal from './portals/finance/FinancePortal';
+
+const HOME: Record<Role, string> = { member: '/member', coach: '/coach', admin: '/admin', finance: '/finance' };
+// When someone has more than one role, open the one they use most on a phone.
+const ORDER: Role[] = ['coach', 'member', 'admin', 'finance'];
+
+function Guard({ role, children }: { role: Role; children: JSX.Element }) {
+  const { session, roles, loading } = useAuth();
+  if (loading) return <div className="empty">Loading…</div>;
+  if (!session) return <Navigate to="/" replace />;
+  if (!roles.includes(role)) return <div className="empty">Your account doesn't have access to this portal. Ask SHERO admin to add it.</div>;
+  return children;
+}
+
+export default function App() {
+  const { session, roles, loading } = useAuth();
+  if (!supabaseConfigured) return <div className="empty">The app isn't connected to its database yet. Add the Supabase keys to .env.local.</div>;
+  if (loading) return <div className="empty">Loading…</div>;
+  const landing = ORDER.find(r => roles.includes(r));
+  return (
+    <Routes>
+      <Route path="/" element={session ? (landing ? <Navigate to={HOME[landing]} replace /> :
+        <div className="empty">You're signed in, but no portal is linked to this email yet. Ask SHERO admin.</div>) : <SignIn />} />
+      <Route path="/member/*" element={<Guard role="member"><MemberPortal /></Guard>} />
+      <Route path="/coach/*" element={<Guard role="coach"><CoachPortal /></Guard>} />
+      <Route path="/admin/*" element={<Guard role="admin"><AdminPortal /></Guard>} />
+      <Route path="/finance/*" element={<Guard role="finance"><FinancePortal /></Guard>} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+}
