@@ -24,7 +24,6 @@ button,input,select,textarea{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 
-  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
   border:1px dashed var(--gold);color:var(--gold-ink);background:color-mix(in srgb,var(--gold) 14%,transparent);border-radius:4px;padding:1px 5px;vertical-align:middle}
 
 
@@ -158,3 +157,4 @@ h3.sec{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(-
 .tabs a.on{color:var(--plum-2)}
 .appbar .switch{border:0;border-radius:16px;background:rgba(255,255,255,.16);color:var(--onplum);font:600 .8rem Inter,sans-serif;padding:6px 10px}
 .appbar .switch option{color:#222}
+.view,.appbar{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
