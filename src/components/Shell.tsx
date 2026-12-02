@@ -1,4 +1,5 @@
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
+import { isDarkNow, setTheme } from '../lib/theme';
 import { NavLink, Route, Routes, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth, type Role } from '../lib/auth';
@@ -22,14 +23,23 @@ function PortalSwitch({ label }: { label: string }) {
   );
 }
 
-export default function Shell({ label, tabs }: { who?: string; label: string; tabs: Tab[] }) {
+function ThemeButton() {
+  const [dark, setDark] = useState(isDarkNow);
+  const flip = () => { setTheme(dark ? 'light' : 'dark'); setDark(!dark); };
+  return <button className="iconbtn" aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Light mode' : 'Dark mode'} onClick={flip}>
+    <Icon name={dark ? 'sun' : 'moon'} size={17} /></button>;
+}
+
+// wide: Admin and Finance get a website layout (sidebar, wide content) on computers.
+export default function Shell({ label, tabs, wide }: { who?: string; label: string; tabs: Tab[]; wide?: boolean }) {
   const { session } = useAuth();
   return (
-    <div className="screen">
+    <div className={'screen' + (wide ? ' wide' : '')}>
       <header className="appbar">
         <img src="/logo-white.png" alt="SHERO" />
         <PortalSwitch label={label} />
         <div className="who">{session?.user.email}</div>
+        <ThemeButton />
         <button className="iconbtn" aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={17} /></button>
       </header>
       <main className="view">
