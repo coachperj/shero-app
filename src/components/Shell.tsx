@@ -1,19 +1,20 @@
 import type { ReactNode } from 'react';
 import { NavLink, Route, Routes, Navigate, useNavigate, useLocation } from 'react-router-dom';
-import { useAuth, type Role } from '../lib/auth';
 import { supabase } from '../lib/supabase';
+import { useAuth, type Role } from '../lib/auth';
+import Icon from './Icon';
 
-export type Tab = { path: string; label: string; element: ReactNode };
+export type Tab = { path: string; label: string; icon: string; element: ReactNode };
 
 const NAMES: Record<Role, string> = { admin: 'Admin', finance: 'Finance', coach: 'Coach', member: 'Member' };
 const SHOW: Role[] = ['admin', 'finance', 'coach', 'member'];
 
-function PortalSwitch() {
+function PortalSwitch({ label }: { label: string }) {
   const { roles } = useAuth();
   const nav = useNavigate();
   const here = useLocation().pathname.split('/')[1] as Role;
   const mine = SHOW.filter(r => roles.includes(r));
-  if (mine.length < 2) return null;
+  if (mine.length < 2) return <span className="switch" style={{ backgroundImage: 'none', paddingRight: 11 }}>{label}</span>;
   return (
     <select className="switch" aria-label="Switch portal" value={here} onChange={e => nav('/' + e.target.value)}>
       {mine.map(r => <option key={r} value={r}>{NAMES[r]}</option>)}
@@ -21,14 +22,15 @@ function PortalSwitch() {
   );
 }
 
-export default function Shell({ who, label, tabs }: { who: string; label: string; tabs: Tab[] }) {
+export default function Shell({ label, tabs }: { who?: string; label: string; tabs: Tab[] }) {
+  const { session } = useAuth();
   return (
     <div className="screen">
       <header className="appbar">
         <img src="/logo-white.png" alt="SHERO" />
-        <PortalSwitch />
-        <div className="who">{who}<br /><span style={{ opacity: .8 }}>{label}</span></div>
-        <button className="bell" aria-label="Sign out" onClick={() => supabase.auth.signOut()}>⎋</button>
+        <PortalSwitch label={label} />
+        <div className="who">{session?.user.email}</div>
+        <button className="iconbtn" aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={17} /></button>
       </header>
       <main className="view">
         <Routes>
@@ -38,12 +40,12 @@ export default function Shell({ who, label, tabs }: { who: string; label: string
       </main>
       <nav className="tabs" aria-label="Sections">
         {tabs.map(t => (
-          <NavLink key={t.path} to={t.path} className={({ isActive }) => isActive ? 'on' : ''}
-            aria-current={undefined}>{t.label}</NavLink>
+          <NavLink key={t.path} to={t.path} className={({ isActive }) => isActive ? 'on' : ''}>
+            <Icon name={t.icon} />{t.label}</NavLink>
         ))}
       </nav>
     </div>
   );
 }
 
-export const Soon = ({ what }: { what: string }) => <div className="empty">{what} is being built next.</div>;
+export const Soon = ({ what }: { what: string }) => <div className="empty">{what} is coming soon.</div>;

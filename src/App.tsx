@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth, type Role } from './lib/auth';
 import { supabaseConfigured } from './lib/supabase';
 import SignIn from './SignIn';
+import Loading from './components/Loading';
 import MemberPortal from './portals/member/MemberPortal';
 import CoachPortal from './portals/coach/CoachPortal';
 import AdminPortal from './portals/admin/AdminPortal';
@@ -13,7 +14,7 @@ const ORDER: Role[] = ['admin', 'finance', 'coach', 'member'];
 
 function Guard({ role, children }: { role: Role; children: JSX.Element }) {
   const { session, roles, loading } = useAuth();
-  if (loading) return <div className="empty">Loading…</div>;
+  if (loading) return <Loading />;
   if (!session) return <Navigate to="/" replace />;
   if (!roles.includes(role)) return <div className="empty">Your account doesn't have access to this portal. Ask SHERO admin to add it.</div>;
   return children;
@@ -22,7 +23,7 @@ function Guard({ role, children }: { role: Role; children: JSX.Element }) {
 export default function App() {
   const { session, roles, loading } = useAuth();
   if (!supabaseConfigured) return <div className="empty">The app isn't connected to its database yet. Add the Supabase keys to .env.local.</div>;
-  if (loading) return <div className="empty">Loading…</div>;
+  if (loading) return <div className="view"><Loading /></div>;
   const landing = ORDER.find(r => roles.includes(r));
   return (
     <Routes>

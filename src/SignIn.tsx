@@ -32,8 +32,9 @@ export default function SignIn() {
   return (
     <div className="signin">
       <img src="/logo-white.png" alt="SHERO" />
-      <p className="sub">Members, coaches and staff</p>
+      <p className="sub">Taekwondo studio portal</p>
       <form className="panel" onSubmit={submit}>
+        <h1>Sign in</h1>
         <button type="button" className="gbtn" onClick={google}>Continue with Google</button>
         <div className="or">or use email</div>
         <div className="field"><label htmlFor="em">Email address</label>
@@ -42,7 +43,7 @@ export default function SignIn() {
           <input id="pw" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></div>
         <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
         <button type="button" className="btn ghost" onClick={link} disabled={busy}>Email me a sign-in link</button>
-        <button type="button" className="btn ghost sm" onClick={reset}>Forgot password?</button>
+        <button type="button" className="linkbtn" onClick={reset}>Forgot password?</button>
         {msg && <p className="small" role="status" style={{ margin: 0 }}>{msg}</p>}
       </form>
     </div>

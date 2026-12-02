@@ -3,18 +3,21 @@ import { time12 } from '../../lib/format';
 
 export default function ClassList({ items, coaches }: { items: ClassItem[]; coaches: Coach[] }) {
   const name = (id: string | null) => coaches.find(c => c.id === id)?.name ?? 'No coach';
-  if (!items.length) return <div className="small">No classes.</div>;
+  if (!items.length) return <div className="empty" style={{ padding: '20px 0' }}>No classes this day.</div>;
   return <div className="list">
     {items.map(c => (
-      <div className="item" key={c.slotId} style={c.cancelled ? { opacity: .6 } : undefined}>
+      <div className={'item' + (c.cancelled ? ' off' : '')} key={c.slotId}>
         <div className="time">{time12(c.start)}<small>{time12(c.end)}</small></div>
         <div className="grow">
-          <div style={{ fontWeight: 600, textDecoration: c.cancelled ? 'line-through' : undefined }}>{c.name}</div>
-          <div className="small">{c.cancelled ? (c.reason || 'Cancelled') :
-            [name(c.head), ...c.assistants.map(name)].join(' · ')}</div>
+          <div className="title">{titleCase(c.name)}</div>
+          <div className="sub">{c.cancelled ? (c.reason ? titleCase(c.reason) : 'Cancelled') :
+            [name(c.head), ...c.assistants.map(name)].join(', ')}</div>
         </div>
-        {c.cancelled ? <span className="pill bad">Cancelled</span> : c.changed ? <span className="pill warn">Changed</span> : null}
+        {c.cancelled ? <span className="pill bad">Cancelled</span> : c.changed ? <span className="pill warn">Sub</span> : null}
       </div>
     ))}
   </div>;
 }
+
+// The Sheet stores class names in capitals; show them in a calmer case.
+export const titleCase = (s: string) => { const t = s.trim().toLowerCase(); return (t.charAt(0).toUpperCase() + t.slice(1)).replace(/\bchristmas\b/g, 'Christmas'); };

@@ -1,0 +1,22 @@
+// Line icons (24px grid, 1.8 stroke) so the tab bar reads at a glance.
+const P: Record<string, string> = {
+  home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
+  calendar: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
+  inbox: 'M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z',
+  users: 'M16 20v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 20v-1a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8',
+  more: 'M5 12h.01M12 12h.01M19 12h.01',
+  clock: 'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18M12 7v5l3 2',
+  wallet: 'M3 7h18v13H3zM3 7l3-4h12l3 4M16 13.5h2',
+  bag: 'M5 8h14l-1 13H6zM9 8V6a3 3 0 0 1 6 0v2',
+  user: 'M20 21v-1a5 5 0 0 0-5-5H9a5 5 0 0 0-5 5v1M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8',
+  chart: 'M4 20V10M10 20V4M16 20v-7M22 20H2',
+  receipt: 'M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4',
+  send: 'M22 2 11 13M22 2l-7 20-4-9-9-4z',
+  logout: 'M15 4h4a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-4M10 17l5-5-5-5M15 12H3',
+  chevron: 'M9 6l6 6-6 6',
+  left: 'M15 6l-6 6 6 6',
+};
+export default function Icon({ name, size = 22 }: { name: string; size?: number }) {
+  return <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={name === 'more' ? 3 : 1.8}
+    strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[name] ?? P.more} /></svg>;
+}
