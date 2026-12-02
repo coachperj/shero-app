@@ -5,6 +5,8 @@ import { manilaToday, peso } from '../../../lib/format';
 import { addDays, loadSchedule } from '../../../lib/schedule';
 import Loading from '../../../components/Loading';
 import ClassList from '../ClassList';
+import { findCoverage } from '../../../lib/coverage';
+import { COVER_DAYS } from '../SubConflicts';
 
 // The old Operations Dashboard: this month at a glance, plus today.
 export default function Overview() {
@@ -28,6 +30,7 @@ export default function Overview() {
       n: { leave: leave.count ?? 0, avail: avail.count ?? 0, privReq: privReq.count ?? 0, regs: regs.count ?? 0, links: links.count ?? 0, cls: cls.count ?? 0, pkgs: pkgs.count ?? 0, proofs: proofs.count ?? 0, shop: shop.count ?? 0 },
       overdue: (overdue.data ?? []).reduce((s, r) => s + Number(r.balance_php), 0) };
   });
+  const cover = useLoad('cover:' + today, () => findCoverage(today, addDays(today, COVER_DAYS)));
   if (!data) return <Loading error={error} />;
   const coaches = data.sched.coaches;
   const classes = Object.values(data.sched.days).flat().filter(c => !c.cancelled);
@@ -43,6 +46,7 @@ export default function Overview() {
   const pct = (n: number) => total ? (n / total) * 100 : 0;
   const renters = Object.entries(data.rent.reduce<Record<string, number>>((m, r) => ({ ...m, [r.client_name]: (m[r.client_name] ?? 0) + 1 }), {}));
   const attention = [
+    { n: cover.data?.alerts.length ?? 0, label: 'classes need a substitute (next 8 weeks)', to: '../coaches?t=Substitutes' },
     { n: data.n.regs, label: 'registrations to review', to: '../members?t=Registrations' },
     { n: data.n.links + data.n.cls + data.n.pkgs, label: 'family requests', to: '../members?t=Family+requests' },
     { n: data.n.leave + data.n.avail + data.n.privReq, label: 'coach requests', to: '../coaches?t=Requests' },

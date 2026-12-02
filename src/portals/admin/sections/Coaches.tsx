@@ -9,6 +9,7 @@ import SubTabs, { useSubTab } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
 import { titleCase } from '../ClassList';
+import SubConflicts from '../SubConflicts';
 
 const TABS = ['Coaches', 'Requests', 'Substitutes', 'Coach attendance', 'Payroll'];
 
@@ -27,6 +28,7 @@ export default function Coaches() {
         { label: 'Active', render: r => r.active ? <Status s="Yes" /> : <Status s="No" /> },
       ]} />}
     {t === 'Requests' && <CoachRequests />}
+    {t === 'Substitutes' && <SubConflicts />}
     {t === 'Substitutes' && <Records table="schedule_overrides" title="Subs and one-day changes" noAdd cacheKey="rec:subs"
       fields={[{ key: 'reason', label: 'Reason', full: true }]}
       filter={q => q.gte('date', addDays(manilaToday(), -30))} order={[{ col: 'date' }]}
