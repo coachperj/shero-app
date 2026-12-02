@@ -10,7 +10,7 @@ create table app_settings (
 create or replace function coach_clock(mode text, lat double precision, lng double precision, accuracy_m double precision)
 returns json language plpgsql security definer set search_path = public as $$
 declare
-  v_coach uuid;
+  v_coach text;
   s_lat double precision; s_lng double precision;
   dist double precision;
   v_open coach_time_logs%rowtype;
