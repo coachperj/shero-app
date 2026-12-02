@@ -253,3 +253,9 @@ a.card{text-decoration:none}
 .chip[aria-pressed="true"]{background:var(--plum);border-color:var(--plum);color:#fff}
 .hbar{grid-template-columns:110px 1fr 120px}
 .list > a.item{color:inherit}
+
+/* Calendar entries show the full class name (wraps instead of cutting off) */
+.ev{padding:5px 7px}
+.ev small{display:block;font-size:.68rem;color:var(--muted);font-weight:500}
+.ev b{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.ev span{white-space:normal}
