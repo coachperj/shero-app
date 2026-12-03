@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
 import { useLoad } from '../../lib/useQuery';
@@ -25,7 +26,7 @@ export default function MemberHome() {
       supabase.from('charge_balances').select('id,student_id,description,due_date,balance_php')
         .in('student_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']).gt('balance_php', 0),
       supabase.from('family_announcements').select('id,title,message,pinned,start_date,end_date,instagram_url')
-        .eq('active', true).lte('start_date', today).order('pinned', { ascending: false }).order('start_date', { ascending: false }),
+        .eq('active', true).eq('pinned', true).in('audience', ['Members', 'Everyone']).lte('start_date', today).order('pinned', { ascending: false }).order('start_date', { ascending: false }),
     ]);
     return { today, students: mine as Student[], charges: (charges ?? []) as Charge[], notices: ((notices ?? []) as Notice[]).filter(n => !n.end_date || n.end_date >= today) };
   });
@@ -34,6 +35,7 @@ export default function MemberHome() {
   const due = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
   return <>
     <h2 className="h">Home</h2>
+    {data.notices.length > 0 && <div className="small">Pinned from the <Link to="../feed">Feed</Link></div>}
     {data.notices.map(n => <div key={n.id} className="notice"><b>{n.pinned ? '📌 ' : ''}{n.title}</b><p style={{ whiteSpace: 'pre-line' }}>{n.message}</p>
       {igEmbed(n.instagram_url) && <iframe className="igframe" src={igEmbed(n.instagram_url)} title={'Instagram post: ' + n.title} loading="lazy" style={{ marginTop: 10 }} />}</div>)}
     <h3 className="sec">Payments</h3>

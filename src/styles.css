@@ -302,3 +302,21 @@ a.card{text-decoration:none}
 .calkey{display:flex;gap:14px;margin-top:8px}
 .calkey .dot{margin-right:4px}
 .linkbtn{appearance:none;border:0;background:none;padding:0;color:var(--plum-2);text-decoration:underline;font:inherit;cursor:pointer}
+/* Switch inside a merged tab */
+.seg{display:inline-flex;gap:2px;padding:3px;border-radius:10px;background:var(--line);max-width:100%;overflow-x:auto;scrollbar-width:none;align-self:flex-start}
+.seg::-webkit-scrollbar{display:none}
+.seg button{border:0;background:none;border-radius:8px;padding:6px 12px;font:inherit;font-size:.8rem;font-weight:500;color:var(--ink-2);white-space:nowrap;min-height:30px;cursor:pointer}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.seg .cnt{margin-left:6px;background:var(--gold, #e8b14a);color:#2a1a00;border-radius:999px;padding:0 6px;font-size:.7rem;font-weight:700}
+/* Feed */
+.feed{display:grid;gap:12px;max-width:640px}
+.post{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.post .pb{padding:14px 16px;display:grid;gap:6px}
+.post .pm{font-size:.75rem;color:var(--faint)}
+.post img.ph{width:100%;max-height:420px;object-fit:cover;display:block}
+.post p{margin:0;white-space:pre-line}
+/* To-dos */
+.todo{display:flex;gap:10px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line)}
+.todo:last-child{border-bottom:0}
+.todo input[type=checkbox]{width:20px;height:20px;margin-top:2px;accent-color:var(--plum);flex:none}
+.todo.done .title{text-decoration:line-through;color:var(--faint)}

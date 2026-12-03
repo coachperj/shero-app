@@ -12,12 +12,12 @@ import PayInfo from '../../components/PayInfo';
 import SubTabs, { useSubTab } from '../../components/SubTabs';
 import { ShopCatalog, OrderPage } from '../../public/Shop';
 import { useFamily, type Student } from './family';
-import { Route, Routes } from 'react-router-dom';
+import { Link, Route, Routes } from 'react-router-dom';
 import { titleCase } from '../admin/ClassList';
 import MemberCalendar from './Calendar';
 
 const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
-const pill = (s: string) => <span className={'pill ' + (/approved|paid|enrolled|confirmed|scheduled/i.test(s) ? 'ok' : /declined|cancel/i.test(s) ? 'bad' : 'warn')}>{s}</span>;
+const pill = (s: string) => <span className={'pill ' + (/approved|paid|enrolled|confirmed|scheduled/i.test(s) ? 'ok' : /declined|cancel|expired/i.test(s) ? 'bad' : 'warn')}>{s}</span>;
 const NoKids = () => <div className="empty">Student profiles will show here once SHERO links them to this email. You can ask for that under Profiles.</div>;
 
 // ── Schedule: upcoming classes, sign-ups for events and extra training, class requests ──
@@ -55,10 +55,10 @@ function Book() {
     const who = fam.data!.students.find(s => s.id === v.student) ?? fam.data!.students[0];
     const { error } = rental
       ? await supabase.from('studio_rentals').insert({ date: v.date, start_time: v.start, end_time: v.end, client_name: fam.data!.students[0]?.contact_name || fam.email, activity: v.activity || null, notes: v.notes || null, status: 'Pending', requested_by: fam.email })
-      : await supabase.from('private_classes').insert({ date: v.date, start_time: v.start, end_time: v.end, class_name: 'Private class' + (who ? ' · ' + who.name : ''), student_name: who?.name ?? null, session_type: 'Private', status: 'Pending', family_visible: false, notes: v.notes || null, created_by: fam.email });
+      : await supabase.from('private_classes').insert({ date: v.date, start_time: v.start, end_time: v.end, class_name: 'Private class' + (who ? ' · ' + who.name : ''), student_name: who?.name ?? null, student_id: who?.id ?? null, session_type: 'Private', status: 'Pending', family_visible: false, notes: v.notes || null, created_by: fam.email });
     if (error) return setMsg(error.message);
     notify({ kind: 'alert', type: 'booking' });
-    setMsg('Request sent. SHERO will confirm it and send the details.'); setV({ ...v, start: '', end: '', notes: '', activity: '' }); refresh();
+    setMsg(rental ? 'Request sent. SHERO will confirm it and send the details.' : 'Request sent. SHERO checks the time and the coach confirms, then you get the invoice. The class is booked once it is paid.'); setV({ ...v, start: '', end: '', notes: '', activity: '' }); refresh();
   }
   return <>
     <div className="card"><b>Book the studio or a coach</b>
@@ -76,11 +76,13 @@ function Book() {
       <div className="btns"><button className="btn" onClick={send}>Send request</button>{msg && <span className="small" role="status">{msg}</span>}</div>
     </div>
     {data.mine.length > 0 && <><h3 className="sec">Your bookings</h3><div className="card flush"><div className="list">{data.mine.map(b => <div className="item" key={b.id}>
-      <div className="grow"><div className="title">{b.what}</div><div className="sub">{fmt(b.date)} · {time12(b.start_time)}–{time12(b.end_time)}</div></div>{pill(b.status ?? 'Pending')}</div>)}</div></div></>}
+      <div className="grow"><div className="title">{b.what}</div><div className="sub">{fmt(b.date)} · {time12(b.start_time)}–{time12(b.end_time)}{b.status === 'Awaiting payment' ? <> · <Link to="../payments">Pay now to confirm</Link></> : ''}</div></div>{pill(STEP[b.status ?? ''] ?? b.status ?? 'Pending')}</div>)}</div></div></>}
   </>;
 }
 
 
+// Where a private class request is, in the family's words.
+const STEP: Record<string, string> = { Pending: 'Waiting for SHERO', 'Awaiting coach': 'Confirming coach', 'Declined by coach': 'Finding a coach', 'Awaiting payment': 'Pay to confirm', Scheduled: 'Confirmed', Expired: 'Expired, not paid', Declined: 'Declined' };
 type Act = { id: string; kind: 'event' | 'extra'; title: string; date: string; start: string | null; end: string | null; venue: string | null };
 function SignUps() {
   const fam = useFamily();

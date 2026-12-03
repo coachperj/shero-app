@@ -3,11 +3,13 @@ import { supabase } from '../../../lib/supabase';
 import { useLoad } from '../../../lib/useQuery';
 import { peso } from '../../../lib/format';
 import Records, { Status, type Row } from '../../../components/Records';
-import SubTabs, { useSubTab } from '../../../components/SubTabs';
+import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
 
-const TABS = ['Inventory', 'POS', 'Orders', 'Payment proofs', 'Low stock', 'Stock history'];
+const TABS = ['Inventory', 'Sales'];
+const IV = ['All items', 'Low stock', 'Stock history'], SV = ['POS', 'Orders', 'Payment proofs'];
+const ALIAS: Alias = { POS: ['Sales', 'POS'], Orders: ['Sales', 'Orders'], 'Payment proofs': ['Sales', 'Payment proofs'], 'Low stock': ['Inventory', 'Low stock'], 'Stock history': ['Inventory', 'Stock history'] };
 type Item = { sku: string; qty: number; price?: number; name?: string };
 
 // Stock left = received − sold − reserved (unpaid orders hold stock until they expire), same as the old shop.
@@ -27,14 +29,17 @@ function useStock() {
 }
 
 export default function Merch() {
-  const [t, setT] = useSubTab(TABS);
+  const [t, setT] = useSubTab(TABS, ALIAS);
+  const [iv, setIv] = useView(IV, ALIAS); const [sv, setSv] = useView(SV, ALIAS);
   const stock = useStock();
   const avail = (sku: string) => stock.data?.find(s => s.sku === sku);
   const itemsText = (items: Item[]) => (items ?? []).map(i => `${i.qty}× ${avail(i.sku)?.product ?? i.name ?? i.sku}${avail(i.sku)?.size ? ' ' + avail(i.sku)!.size : ''}`).join(', ');
   return <>
-    <div><div className="eyebrow">Merchandise</div><h2 className="h">{t}</h2></div>
+    <div><div className="eyebrow">Merchandise</div><h2 className="h">{t === 'Inventory' ? (iv === 'All items' ? 'Inventory' : iv) : sv}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} />
-    {t === 'Inventory' && <Records table="merch_inventory" idKey="sku" title="Inventory" fields={F.merch_inventory} addLabel="Stock variant"
+    {t === 'Inventory' && <Views views={IV} cur={iv} set={setIv} />}
+    {t === 'Sales' && <Views views={SV} cur={sv} set={setSv} />}
+    {t === 'Inventory' && iv === 'All items' && <Records table="merch_inventory" idKey="sku" title="Inventory" fields={F.merch_inventory} addLabel="Stock variant"
       defaults={{ active: true, stock_added: 0, low_stock: 2 }} order={[{ col: 'product' }, { col: 'size' }]} cacheKey="rec:inv"
       search={r => [r.sku, r.product, r.variant, r.color, r.size].join(' ')}
       afterSave={() => stock.refresh()}
@@ -56,8 +61,8 @@ export default function Merch() {
         { label: 'Sold', render: r => avail(r.sku)?.sold ?? '', className: 'num' },
         { label: 'Selling', render: r => r.active ? <Status s="Yes" /> : <Status s="No" /> },
       ]} />}
-    {t === 'POS' && (stock.data ? <POS stock={stock.data} onDone={() => stock.refresh()} /> : <Loading />)}
-    {t === 'Orders' && <Records table="merch_orders" title="Orders" fields={F.merch_orders} noAdd order={[{ col: 'created_at', asc: false }]} cacheKey="rec:orders"
+    {t === 'Sales' && sv === 'POS' && (stock.data ? <POS stock={stock.data} onDone={() => stock.refresh()} /> : <Loading />)}
+    {t === 'Sales' && sv === 'Orders' && <Records table="merch_orders" title="Orders" fields={F.merch_orders} noAdd order={[{ col: 'created_at', asc: false }]} cacheKey="rec:orders"
       afterSave={() => stock.refresh()} search={r => [r.name, r.email, r.status, r.legacy_id].join(' ')}
       columns={[
         { label: 'Date', render: r => String(r.created_at).slice(0, 10), className: 'nowrap' },
@@ -67,7 +72,7 @@ export default function Merch() {
         { label: 'Fulfilment', render: r => r.fulfillment },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
-    {t === 'Payment proofs' && <Records table="merch_orders" title="Shop payments to check" noAdd fields={F.merch_orders} cacheKey="rec:mproofs"
+    {t === 'Sales' && sv === 'Payment proofs' && <Records table="merch_orders" title="Shop payments to check" noAdd fields={F.merch_orders} cacheKey="rec:mproofs"
       filter={q => q.eq('status', 'For verification')} order={[{ col: 'created_at' }]} empty="No shop payments waiting for checking."
       actions={(r, reload) => <>
         <button className="btn sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Paid' }).eq('id', r.id); reload(); stock.refresh(); }}>Confirm paid</button>
@@ -79,14 +84,14 @@ export default function Merch() {
         { label: 'Reference', render: r => r.payment_reference },
         { label: 'Paid on', render: r => r.payment_date, className: 'nowrap' },
       ]} />}
-    {t === 'Low stock' && (stock.data ? <div className="card flush tblwrap">{(() => {
+    {t === 'Inventory' && iv === 'Low stock' && (stock.data ? <div className="card flush tblwrap">{(() => {
       const low = stock.data.filter(s => s.active && s.available <= s.low_stock);
       return low.length === 0 ? <div className="empty">Everything is above its low-stock level.</div> :
         <table className="tbl"><thead><tr><th>Product</th><th>Variant</th><th>Available</th><th>Alert at</th></tr></thead><tbody>
           {low.map(s => <tr key={s.sku}><td><b>{s.product}</b></td><td>{[s.variant, s.color, s.size].filter(Boolean).join(' · ')}</td>
             <td className="num" style={{ color: 'var(--bad)' }}><b>{s.available}</b></td><td className="num">{s.low_stock}</td></tr>)}</tbody></table>;
     })()}</div> : <Loading />)}
-    {t === 'Stock history' && <Records table="merch_stock_moves" title="Stock received and removed" noAdd fields={[{ key: 'reason', label: 'Reason', full: true }]}
+    {t === 'Inventory' && iv === 'Stock history' && <Records table="merch_stock_moves" title="Stock received and removed" noAdd fields={[{ key: 'reason', label: 'Reason', full: true }]}
       order={[{ col: 'created_at', asc: false }]} empty="No stock changes recorded yet."
       columns={[
         { label: 'When', render: r => new Date(r.created_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }), className: 'nowrap' },

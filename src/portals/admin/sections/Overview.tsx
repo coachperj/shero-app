@@ -20,7 +20,7 @@ export default function Overview() {
       supabase.from('private_classes').select('date,session_type,status,head_coach_id,assistant_coach_ids').gte('date', start).lte('date', end).in('status', ['Scheduled', 'Completed']),
       supabase.from('studio_rentals').select('client_name,date,status,total_php,paid_php').gte('date', start).lte('date', end).in('status', ['Confirmed', 'Completed']),
       supabase.from('coach_time_logs').select('coach_id,time_in,time_out').eq('date', today),
-      cnt('leave_requests', 'status', ['Pending']), cnt('availability_rules', 'approval_status', ['Pending']), cnt('private_classes', 'status', ['Pending']),
+      cnt('leave_requests', 'status', ['Pending']), cnt('availability_rules', 'approval_status', ['Pending']), cnt('private_classes', 'status', ['Pending', 'Declined by coach']),
       cnt('registration_requests', 'status', ['Pending', 'Processing']), cnt('family_link_requests', 'status', ['Pending']),
       cnt('family_class_requests', 'status', ['Pending']), cnt('family_package_requests', 'status', ['Pending']),
       cnt('payment_proofs', 'status', ['Pending']), cnt('merch_orders', 'status', ['For verification']),
@@ -47,10 +47,11 @@ export default function Overview() {
   const renters = Object.entries(data.rent.reduce<Record<string, number>>((m, r) => ({ ...m, [r.client_name]: (m[r.client_name] ?? 0) + 1 }), {}));
   const attention = [
     { n: cover.data?.alerts.length ?? 0, label: 'classes need a substitute (next 8 weeks)', to: '../coaches?t=Substitutes' },
-    { n: data.n.regs, label: 'registrations to review', to: '../members?t=Registrations' },
-    { n: data.n.links + data.n.cls + data.n.pkgs, label: 'family requests', to: '../members?t=Family+requests' },
-    { n: data.n.leave + data.n.avail + data.n.privReq, label: 'coach requests', to: '../coaches?t=Requests' },
-    { n: data.n.shop, label: 'shop payments to check', to: '../merch?t=Payment+proofs' },
+    { n: data.n.regs, label: 'registrations to review', to: '../members?t=Requests&v=Registrations' },
+    { n: data.n.links + data.n.cls + data.n.pkgs, label: 'family requests', to: '../members?t=Requests&v=Family+requests' },
+    { n: data.n.privReq, label: 'private class requests', to: '../schedule?t=Bookings&v=Private+classes' },
+    { n: data.n.leave + data.n.avail, label: 'coach leave and availability requests', to: '../coaches?t=Requests' },
+    { n: data.n.shop, label: 'shop payments to check', to: '../merch?t=Sales&v=Payment+proofs' },
     { n: data.n.proofs, label: 'tuition proofs (Finance)', to: '/finance' },
   ];
   return <>

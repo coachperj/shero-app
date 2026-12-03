@@ -1,0 +1,111 @@
+import { useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
+import { supabase } from '../../../lib/supabase';
+import { notify, sendEmail } from '../../../lib/notify';
+import { useLoad } from '../../../lib/useQuery';
+import { manilaToday } from '../../../lib/format';
+import { useLookups, slotLabel } from '../../../lib/lookups';
+import Records, { Status } from '../../../components/Records';
+import SubTabs, { useSubTab } from '../../../components/SubTabs';
+import Loading from '../../../components/Loading';
+import Dialog from '../../../components/Dialog';
+import { PostCard, type Post } from '../../../components/Feed';
+import { F } from '../fields';
+
+const TABS = ['Posts', 'Email blast'];
+
+// One place for news: posts show in the Feed of the members, coaches or everyone; email blasts go to the families you tick.
+export default function FeedAdmin() {
+  const [t, setT] = useSubTab(TABS, { Announcements: ['Posts'], 'Email blasts': ['Email blast'] });
+  const [preview, setPreview] = useState<Post | null>(null);
+  return <>
+    <div><div className="eyebrow">Feed</div><h2 className="h">{t}</h2></div>
+    <SubTabs tabs={TABS} cur={t} set={setT} />
+    {t === 'Posts' && <>
+      <Records table="family_announcements" title="Posts" fields={F.family_announcements} addLabel="New post" cacheKey="rec:posts"
+        defaults={{ active: true, pinned: false, audience: 'Everyone', start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }]}
+        search={r => [r.title, r.message, r.audience].join(' ')}
+        beforeSave={async (r, isNew) => isNew ? { ...r, created_by: (await supabase.auth.getUser()).data.user?.email } : r}
+        actions={r => r.active ? <>
+          <button className="btn ghost sm" onClick={() => setPreview(r as Post)}>Preview</button>
+          <button className="btn ghost sm" onClick={async () => {
+            const roles = r.audience === 'Coaches' ? ['coach'] : r.audience === 'Members' ? ['member'] : ['member', 'coach'];
+            const x = await notify({ kind: 'push', roles, title: r.title, body: String(r.message).slice(0, 140), url: r.audience === 'Coaches' ? '/coach/feed' : '/member/feed' });
+            alert(x.pushed != null ? `Sent to ${x.pushed} phones with notifications on.` : (x.reason ?? 'Could not send.'));
+          }}>Notify phones</button>
+          {r.audience !== 'Coaches' && <Link className="btn ghost sm" to={`?t=Email+blast&subject=${encodeURIComponent(r.title)}&body=${encodeURIComponent(r.message)}`}>Email it</Link>}</> : null}
+        columns={[
+          { label: 'Date', render: r => r.start_date, className: 'nowrap' },
+          { label: 'Post', render: r => <div style={{ minWidth: 220 }}><b>{r.pinned ? '📌 ' : ''}{r.title}</b><div className="muted">{String(r.message).slice(0, 90)}</div></div> },
+          { label: 'For', render: r => r.audience },
+          { label: 'Status', render: r => r.active ? <Status s={r.end_date && r.end_date < manilaToday() ? 'Ended' : 'Active'} /> : <Status s="Hidden" /> },
+        ]} />
+      {preview && <Dialog title="How it looks in the Feed" onClose={() => setPreview(null)}><PostCard n={preview} showAudience /></Dialog>}
+    </>}
+    {t === 'Email blast' && <EmailBlasts />}
+  </>;
+}
+
+// Search or filter students, tick who gets it, then send the branded email (everyone BCC).
+function EmailBlasts() {
+  const [sp] = useSearchParams();
+  const L = useLookups();
+  const { data } = useLoad('blast', async () => {
+    const [r, b] = await Promise.all([supabase.from('student_roster').select('student_id,slot_id,end_date'), supabase.from('billing_plans').select('student_id,package_id,active')]);
+    return { roster: r.data ?? [], plans: b.data ?? [] };
+  });
+  const [cls, setCls] = useState(''); const [pkg, setPkg] = useState(''); const [find, setFind] = useState('');
+  const [sel, setSel] = useState<string[]>([]);
+  const [subject, setSubject] = useState(sp.get('subject') ?? ''); const [body, setBody] = useState(sp.get('body') ?? '');
+  const [note, setNote] = useState('');
+  const [heading, setHeading] = useState(''); const [ctaLabel, setCtaLabel] = useState(''); const [ctaUrl, setCtaUrl] = useState('');
+  const today = manilaToday();
+  const rows = useMemo(() => {
+    if (!L.data || !data) return [];
+    return L.data.students.filter(s => s.active).map(s => ({
+      s, classes: data.roster.filter(r => r.student_id === s.id && (!r.end_date || r.end_date >= today)).map(r => r.slot_id),
+      pkgs: data.plans.filter(p => p.student_id === s.id && p.active).map(p => p.package_id),
+    })).filter(x => (!cls || x.classes.includes(cls)) && (!pkg || x.pkgs.includes(pkg))
+      && (!find.trim() || (x.s.name + ' ' + [...x.s.guardian_emails, ...x.s.student_emails].join(' ')).toLowerCase().includes(find.trim().toLowerCase())));
+  }, [L.data, data, cls, pkg, today, find]);
+  if (!L.data || !data) return <Loading />;
+  const emails = [...new Set(L.data.students.filter(s => sel.includes(s.id)).flatMap(s => [...s.guardian_emails, ...s.student_emails]).map(e => e.toLowerCase()))];
+  const send = async () => { setNote('Sending…'); const r = await sendEmail(emails, subject, body, { heading: heading || subject, ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }); setNote(r === 'sent' ? `Sent to ${emails.length} contacts.` : r === 'opened' ? 'Opened in your email app.' : r); };
+  const open = () => { location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; };
+  return <>
+    <div className="card">
+      <b>Recipients</b>
+      <div className="toolbar">
+        <input className="search" type="search" placeholder="Search students or emails" value={find} onChange={e => setFind(e.target.value)} aria-label="Search students" />
+        <select className="search" value={cls} onChange={e => setCls(e.target.value)} aria-label="Class"><option value="">All classes</option>
+          {L.data.slots.filter(s => s.active).map(s => <option key={s.id} value={s.id}>{slotLabel(s)}</option>)}</select>
+        <select className="search" value={pkg} onChange={e => setPkg(e.target.value)} aria-label="Package"><option value="">All packages</option>
+          {L.data.packages.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+        <button className="btn ghost sm" onClick={() => setSel([...new Set([...sel, ...rows.map(x => x.s.id)])])}>Tick all shown</button>
+        <button className="btn ghost sm" onClick={() => setSel([])}>Clear</button>
+      </div>
+      <div className="small">{sel.length} students ticked · {emails.length} email contacts{sel.length ? ' · ticked students stay ticked when you search' : ''}</div>
+      <div className="tblwrap"><table className="tbl"><thead><tr><th /><th>Student</th><th>Classes</th><th>Emails</th></tr></thead><tbody>
+        {rows.length === 0 && <tr><td colSpan={4} className="muted">No students match.</td></tr>}
+        {rows.map(x => <tr key={x.s.id}><td><input type="checkbox" checked={sel.includes(x.s.id)} aria-label={'Select ' + x.s.name}
+          onChange={e => setSel(e.target.checked ? [...sel, x.s.id] : sel.filter(i => i !== x.s.id))} /></td>
+          <td>{x.s.name}</td><td className="muted">{x.classes.map(c => L.data!.slots.find(s => s.id === c)?.class_name).filter(Boolean).join(', ')}</td>
+          <td className="muted">{[...x.s.guardian_emails, ...x.s.student_emails].join(', ')}</td></tr>)}
+      </tbody></table></div>
+    </div>
+    <div className="card">
+      <b>Message</b>
+      <div className="field"><label htmlFor="bs">Subject</label><input id="bs" value={subject} onChange={e => setSubject(e.target.value)} /></div>
+      <div className="field"><label htmlFor="bh">Headline in the email (optional, the subject is used if blank)</label><input id="bh" value={heading} onChange={e => setHeading(e.target.value)} placeholder="e.g. Belt testing is on Dec 14!" /></div>
+      <div className="field"><label htmlFor="bb">Message</label><textarea id="bb" rows={6} value={body} onChange={e => setBody(e.target.value)} /></div>
+      <div className="form">
+        <div className="field"><label htmlFor="bcl">Button text (optional)</label><input id="bcl" value={ctaLabel} onChange={e => setCtaLabel(e.target.value)} placeholder="e.g. Sign up now" /></div>
+        <div className="field"><label htmlFor="bcu">Button link</label><input id="bcu" type="url" value={ctaUrl} onChange={e => setCtaUrl(e.target.value)} placeholder="https://…" /></div>
+      </div>
+      <div className="small">"Send from SHERO" sends the branded email: SHERO header and logo, your headline, message and button, and the studio footer.</div>
+      <div className="btns"><button className="btn" disabled={!emails.length || !subject} onClick={send}>Send from SHERO</button><button className="btn ghost" disabled={!emails.length} onClick={open}>Open in my email app</button>{note && <span className="small" role="status">{note}</span>}
+        <button className="btn ghost" disabled={!emails.length} onClick={() => navigator.clipboard.writeText(emails.join(', '))}>Copy emails</button></div>
+      <div className="small">Everyone is sent as BCC, so families don't see each other's addresses.</div>
+    </div>
+  </>;
+}

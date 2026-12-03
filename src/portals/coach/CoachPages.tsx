@@ -32,7 +32,7 @@ export function CoachCalendar() {
     if (!me?.id) return null;
     const [sched, pv, ev, ls] = await Promise.all([
       loadSchedule(from, to),
-      supabase.from('private_classes').select('id,date,start_time,end_time,class_name,session_type,status,student_name,head_coach_id,assistant_coach_ids').gte('date', from).lte('date', to).neq('status', 'Cancelled'),
+      supabase.from('private_classes').select('id,date,start_time,end_time,class_name,session_type,status,student_name,head_coach_id,assistant_coach_ids').gte('date', from).lte('date', to).in('status', ['Scheduled', 'Completed', 'Awaiting coach', 'Awaiting payment']),
       supabase.from('special_events').select('id,title,start_date,end_date,start_time,end_time,venue,participating_coach_ids,status').lte('start_date', to).neq('status', 'Cancelled'),
       supabase.from('class_lessons').select('slot_id,period_start,cadence,title,plan').order('period_start', { ascending: false }),
     ]);

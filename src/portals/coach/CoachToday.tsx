@@ -5,7 +5,10 @@ import { useLoad } from '../../lib/useQuery';
 import { manilaToday } from '../../lib/format';
 import Loading from '../../components/Loading';
 import { loadSchedule } from '../../lib/schedule';
-import ClassList from '../admin/ClassList';
+import ClassList, { titleCase } from '../admin/ClassList';
+import { notify } from '../../lib/notify';
+import { addDays } from '../../lib/schedule';
+import { time12 } from '../../lib/format';
 
 type Log = { id: string; time_in: string | null; time_out: string | null };
 
@@ -22,6 +25,7 @@ export default function CoachToday() {
       .eq('coach_id', coach.id).eq('date', manilaToday()).is('time_out', null).limit(1);
     return { coach, open: (logs?.[0] ?? null) as Log | null, sched };
   });
+  const coachId = data?.coach?.id ?? '';
 
   async function clock() {
     if (!data?.coach) return;
@@ -50,11 +54,96 @@ export default function CoachToday() {
       <button className={'btn ' + (data.open ? 'out' : '')} disabled={busy} onClick={clock}>{busy ? 'Checking location…' : data.open ? 'Time out' : 'Time in'}</button>
       <div className="gps" role="status">{msg || 'Uses your location. You need to be within 100 m of the studio.'}</div>
     </div>
+    {coachId && <NeedsAction coachId={coachId} />}
     {data.sched && (() => {
       const mine = (data.sched.days[manilaToday()] ?? []).filter(c => c.head === data.coach!.id || c.assistants.includes(data.coach!.id));
       return <><h3 className="sec">Your classes today</h3>
         <div className="card flush">{mine.length ? <ClassList items={mine} coaches={data.sched.coaches} /> :
           <div className="empty" style={{ padding: '20px 0' }}>No classes for you today.</div>}</div></>;
     })()}
+    {coachId && <Todos coachId={coachId} email={email} />}
+  </>;
+}
+
+type Todo = { id: string; title: string; notes: string | null; due_date: string | null; coach_ids: string[]; done_by: string[]; created_by: string | null };
+const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
+
+// What needs this coach: private classes to confirm, classes they are covering, and to-dos due.
+function NeedsAction({ coachId }: { coachId: string }) {
+  const today = manilaToday();
+  const { data, refresh } = useLoad('coach-needs:' + coachId, async () => {
+    const [pv, cover, td] = await Promise.all([
+      supabase.from('private_classes').select('id,class_name,date,start_time,end_time,notes,rate_php').eq('head_coach_id', coachId).eq('status', 'Awaiting coach').order('date'),
+      supabase.from('schedule_overrides').select('date,slot_id,reason,edit_name,head_coach_id,assistant_coach_ids').eq('status', 'Scheduled').gte('date', today).lte('date', addDays(today, 14)).like('reason', 'Sub for%'),
+      supabase.from('coach_todos').select('id,title,due_date,done_by').contains('coach_ids', [coachId]).lte('due_date', addDays(today, 2)),
+    ]);
+    const { data: slots } = await supabase.from('class_slots').select('id,class_name,start_time');
+    const covering = (cover.data ?? []).filter(o => o.head_coach_id === coachId || (o.assistant_coach_ids ?? []).includes(coachId))
+      .map(o => ({ ...o, slot: (slots ?? []).find(s => s.id === o.slot_id) }));
+    return { priv: pv.data ?? [], covering, due: (td.data ?? []).filter(t => t.due_date && !(t.done_by ?? []).includes(coachId)) };
+  });
+  const [busy, setBusy] = useState('');
+  if (!data) return null;
+  async function respond(id: string, accept: boolean) {
+    if (!accept && !confirm('Decline this private class? Admin will pick another coach.')) return;
+    setBusy(id);
+    const { data: r, error } = await supabase.rpc('private_respond', { p_id: id, p_accept: accept });
+    if (error) { setBusy(''); return alert(error.message); }
+    if (accept && r?.charge_id) await notify({ kind: 'private-invoice', id: r.charge_id });
+    if (!accept) notify({ kind: 'alert', type: 'private-declined' });
+    setBusy(''); refresh();
+  }
+  const n = data.priv.length + data.covering.length + data.due.length;
+  return <>
+    <h3 className="sec">Needs action {n ? <span className="pill warn">{n}</span> : null}</h3>
+    <div className="card flush">{n === 0 ? <div className="empty" style={{ padding: '20px 0' }}>All clear. Nothing needs you right now.</div> : <div className="list">
+      {data.priv.map(p => <div className="item" key={p.id} style={{ flexWrap: 'wrap' }}>
+        <div className="grow"><div className="title">Confirm private class · {p.class_name}</div>
+          <div className="sub">{day(p.date)} · {time12(p.start_time)}–{time12(p.end_time)}{p.notes ? ' · ' + p.notes : ''}</div></div>
+        <div className="btns"><button className="btn sm" disabled={busy === p.id} onClick={() => respond(p.id, true)}>Accept</button>
+          <button className="btn ghost sm" disabled={busy === p.id} onClick={() => respond(p.id, false)}>Decline</button></div></div>)}
+      {data.covering.map(o => <div className="item" key={o.date + o.slot_id}>
+        <div className="grow"><div className="title">You are covering · {titleCase(o.edit_name || o.slot?.class_name || 'Class')}</div>
+          <div className="sub">{day(o.date)}{o.slot ? ' · ' + time12(o.slot.start_time) : ''}{o.reason ? ' · ' + o.reason : ''}</div></div><span className="pill n">Sub</span></div>)}
+      {data.due.map(t => <div className="item" key={t.id}>
+        <div className="grow"><div className="title">{t.title}</div><div className="sub">{t.due_date! < today ? 'Overdue · was due ' : 'Due '}{day(t.due_date!)}</div></div>
+        <span className={'pill ' + (t.due_date! < today ? 'bad' : 'warn')}>To-do</span></div>)}
+    </div>}</div>
+  </>;
+}
+
+// To-dos from admin plus the coach's own. Each coach ticks off their own copy.
+function Todos({ coachId, email }: { coachId: string; email: string }) {
+  const { data, refresh } = useLoad('coach-todos:' + coachId, async () =>
+    ((await supabase.from('coach_todos').select('*').contains('coach_ids', [coachId]).order('due_date', { ascending: true, nullsFirst: false }).order('created_at', { ascending: false })).data ?? []) as Todo[]);
+  const [title, setTitle] = useState(''); const [due, setDue] = useState('');
+  const [showDone, setShowDone] = useState(false);
+  if (!data) return null;
+  const done = (t: Todo) => t.done_by.includes(coachId);
+  async function add() {
+    if (!title.trim()) return;
+    const { error } = await supabase.from('coach_todos').insert({ title: title.trim(), due_date: due || null, coach_ids: [coachId], created_by: email });
+    if (error) return alert(error.message);
+    setTitle(''); setDue(''); refresh();
+  }
+  async function toggle(t: Todo) { const { error } = await supabase.rpc('todo_toggle', { p_id: t.id }); if (error) alert(error.message); refresh(); }
+  async function remove(t: Todo) { if (!confirm('Remove this to-do?')) return; await supabase.from('coach_todos').delete().eq('id', t.id); refresh(); }
+  const open = data.filter(t => !done(t)), closed = data.filter(done);
+  return <>
+    <h3 className="sec">To-do list</h3>
+    <div className="card">
+      <div className="toolbar" style={{ margin: 0 }}>
+        <input className="search grow" style={{ flex: 1, minWidth: 0 }} placeholder="Add a to-do" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} aria-label="New to-do" />
+        <input className="search" type="date" value={due} onChange={e => setDue(e.target.value)} aria-label="Due date" style={{ width: 150 }} />
+        <button className="btn sm" onClick={add} disabled={!title.trim()}>Add</button></div>
+      {open.length === 0 && <div className="small">Nothing on your list.</div>}
+      {[...open, ...(showDone ? closed : [])].map(t => <div key={t.id} className={'todo' + (done(t) ? ' done' : '')}>
+        <input type="checkbox" checked={done(t)} onChange={() => toggle(t)} aria-label={'Done: ' + t.title} />
+        <div className="grow"><div className="title">{t.title}</div>
+          <div className="sub small">{[t.due_date ? 'Due ' + day(t.due_date) : '', t.created_by?.toLowerCase() === email ? 'Your own' : 'From admin', t.notes ?? ''].filter(Boolean).join(' · ')}</div></div>
+        {t.created_by?.toLowerCase() === email && t.coach_ids.length === 1 && <button className="btn ghost sm" onClick={() => remove(t)} aria-label={'Remove ' + t.title}>Remove</button>}
+      </div>)}
+      {closed.length > 0 && <button className="linkbtn" onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide done' : `Show ${closed.length} done`}</button>}
+    </div>
   </>;
 }

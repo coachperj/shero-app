@@ -1,22 +1,33 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { supabase } from '../../../lib/supabase';
-import { notify, sendEmail } from '../../../lib/notify';
 import { useLoad } from '../../../lib/useQuery';
 import { beltColor, manilaToday, peso } from '../../../lib/format';
 import { useLookups, slotLabel } from '../../../lib/lookups';
 import Records, { studentName, Status, type Row } from '../../../components/Records';
-import SubTabs, { useSubTab } from '../../../components/SubTabs';
+import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
 
-const TABS = ['Students', 'Registrations', 'Family requests', 'Announcements', 'Roster', 'Attendance', 'Notes', 'Email blasts', 'Packages', 'Bookings'];
+const TABS = ['Students', 'Requests', 'Attendance', 'Packages'];
+const SVIEWS = ['Profiles', 'Class roster', 'Notes'], RVIEWS = ['Registrations', 'Family requests'];
+// Old tab names still open the right place (links in notifications and the overview).
+const ALIAS: Alias = { Roster: ['Students', 'Class roster'], Notes: ['Students', 'Notes'], Registrations: ['Requests', 'Registrations'], 'Family requests': ['Requests', 'Family requests'] };
 
 export default function Members() {
-  const [t, setT] = useSubTab(TABS);
+  const [t, setT] = useSubTab(TABS, ALIAS);
+  const [sv, setSv] = useView(SVIEWS, ALIAS);
+  const [rv, setRv] = useView(RVIEWS, ALIAS);
+  const pend = useLoad('mem-pending', async () => {
+    const c = (tb: string, col: string, v: string[]) => supabase.from(tb).select('*', { count: 'exact', head: true }).in(col, v).then(r => r.count ?? 0);
+    const [a, b, c2, d] = await Promise.all([c('registration_requests', 'status', ['Pending', 'Processing']), c('family_link_requests', 'status', ['Pending']), c('family_class_requests', 'status', ['Pending']), c('family_package_requests', 'status', ['Pending'])]);
+    return { Registrations: a, 'Family requests': b + c2 + d };
+  });
   return <>
-    <div><div className="eyebrow">Members</div><h2 className="h">{t}</h2></div>
+    <div><div className="eyebrow">Members</div><h2 className="h">{t === 'Students' ? sv === 'Profiles' ? 'Students' : sv : t === 'Requests' ? rv : t}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} />
-    {t === 'Students' && <Records table="students" title="Student profiles" fields={F.students} addLabel="Student" cacheKey="rec:students"
+    {t === 'Students' && <Views views={SVIEWS} cur={sv} set={setSv} />}
+    {t === 'Requests' && <Views views={RVIEWS} cur={rv} set={setRv} counts={pend.data ?? undefined} />}
+    {t === 'Students' && sv === 'Profiles' && <Records table="students" title="Student profiles" fields={F.students} addLabel="Student" cacheKey="rec:students"
       defaults={{ active: true, guardian_emails: [], student_emails: [] }} order={[{ col: 'name' }]}
       search={r => r.name + (r.guardian_emails ?? []).join(' ')}
       columns={[
@@ -25,7 +36,7 @@ export default function Members() {
         { label: 'Guardian emails', render: r => <span className="muted">{(r.guardian_emails ?? []).join(', ')}</span> },
         { label: 'Active', render: r => r.active ? <Status s="Yes" /> : <Status s="No" /> },
       ]} />}
-    {t === 'Registrations' && <Records table="registration_requests" title="Registrations" fields={F.registration_requests} noAdd
+    {t === 'Requests' && rv === 'Registrations' && <Records table="registration_requests" title="Registrations" fields={F.registration_requests} noAdd
       order={[{ col: 'submitted_at', asc: false }]} empty="No registrations yet. New sign-ups from the registration form land here."
       search={r => [r.first_name, r.last_name, r.email, r.package, r.status].join(' ')}
       actions={(r, reload) => r.status === 'Pending' || r.status === 'Processing' ? <>
@@ -39,21 +50,8 @@ export default function Members() {
         { label: 'Classes', render: r => <span className="muted">{(r.preferred_class_labels ?? []).join(', ')}</span> },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
-    {t === 'Family requests' && <FamilyRequests />}
-    {t === 'Announcements' && <Records table="family_announcements" title="Announcements to families" fields={F.family_announcements} addLabel="Announcement"
-      defaults={{ active: true, pinned: false, start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }]}
-      actions={r => r.active ? <button className="btn ghost sm" onClick={async () => {
-        const x = await notify({ kind: 'push', roles: ['member'], title: r.title, body: String(r.message).slice(0, 140), url: '/member/home' });
-        alert(x.pushed != null ? `Sent to ${x.pushed} phones with notifications on.` : (x.reason ?? 'Could not send.'));
-      }}>Notify families</button> : null}
-      columns={[
-        { label: 'From', render: r => r.start_date, className: 'nowrap' },
-        { label: 'Title', render: r => <b>{r.pinned ? '📌 ' : ''}{r.title}</b> },
-        { label: 'Message', render: r => <span className="muted">{String(r.message).slice(0, 90)}</span> },
-        { label: 'Until', render: r => r.end_date ?? '', className: 'nowrap' },
-        { label: 'Status', render: r => r.active ? <Status s="Active" /> : <Status s="No" /> },
-      ]} />}
-    {t === 'Roster' && <Records table="student_roster" title="Class roster" fields={F.student_roster} addLabel="Add to class"
+    {t === 'Requests' && rv === 'Family requests' && <FamilyRequests />}
+    {t === 'Students' && sv === 'Class roster' && <Records table="student_roster" title="Class roster" fields={F.student_roster} addLabel="Add to class"
       defaults={{ start_date: manilaToday() }} order={[{ col: 'start_date', asc: false }]}
       search={(r, L) => studentName(L, r.student_id) + slotLabel(L.slots.find(s => s.id === r.slot_id))}
       columns={[
@@ -63,7 +61,7 @@ export default function Members() {
         { label: 'Until', render: r => r.end_date ?? 'Ongoing', className: 'nowrap' },
       ]} />}
     {t === 'Attendance' && <StudentAttendance />}
-    {t === 'Notes' && <Records table="student_notes" title="Student and class notes" fields={F.student_notes} addLabel="Note"
+    {t === 'Students' && sv === 'Notes' && <Records table="student_notes" title="Student and class notes" fields={F.student_notes} addLabel="Note"
       defaults={{ target_type: 'Student', date: manilaToday() }} order={[{ col: 'date', asc: false }]}
       search={(r, L) => r.note + studentName(L, r.target_id)}
       columns={[
@@ -72,19 +70,6 @@ export default function Members() {
         { label: 'Note', render: r => r.note },
         { label: 'By', render: r => <span className="muted">{r.author}</span> },
       ]} beforeSave={async (r, isNew) => isNew ? { ...r, author: (await supabase.auth.getUser()).data.user?.email } : r} />}
-    {t === 'Email blasts' && <EmailBlasts />}
-    {t === 'Bookings' && <Records table="class_bookings" title="Class bookings" noAdd cacheKey="rec:bookings" order={[{ col: 'date', asc: false }]}
-      fields={[{ key: 'status', label: 'Status', type: 'select', options: ['Booked', 'Cancelled', 'No-show'] }]}
-      empty="No class bookings yet. Families book from the calendar in the Member portal."
-      search={r => [r.student_id, r.status, r.date].join(' ')}
-      columns={[
-        { label: 'Class date', render: r => r.date, className: 'nowrap' },
-        { label: 'Student', render: (r, L) => studentName(L, r.student_id) },
-        { label: 'Class', render: (r, L) => slotLabel(L.slots.find(s => s.id === r.slot_id)) },
-        { label: 'Paid by', render: r => r.covered_by ? 'Package' : r.charge_id ? 'Invoice' : '' },
-        { label: 'Booked by', render: r => <span className="muted">{r.booked_by}</span> },
-        { label: 'Status', render: r => <Status s={r.status} /> },
-      ]} />}
     {t === 'Packages' && <Records table="packages" idKey="id" title="Packages" addLabel="Package" cacheKey="rec:packages" defaults={{ active: true }}
       order={[{ col: 'name' }]} search={r => [r.id, r.name, r.cadence].join(' ')}
       fields={[
@@ -218,62 +203,3 @@ function StudentAttendance() {
   </>;
 }
 
-// Pick families by class or package, then open an email to all of them (BCC) in your own mail app.
-function EmailBlasts() {
-  const L = useLookups();
-  const { data } = useLoad('blast', async () => {
-    const [r, b] = await Promise.all([supabase.from('student_roster').select('student_id,slot_id,end_date'), supabase.from('billing_plans').select('student_id,package_id,active')]);
-    return { roster: r.data ?? [], plans: b.data ?? [] };
-  });
-  const [cls, setCls] = useState(''); const [pkg, setPkg] = useState('');
-  const [sel, setSel] = useState<string[]>([]);
-  const [subject, setSubject] = useState(''); const [body, setBody] = useState('');
-  const [note, setNote] = useState('');
-  const [heading, setHeading] = useState(''); const [ctaLabel, setCtaLabel] = useState(''); const [ctaUrl, setCtaUrl] = useState('');
-  const today = manilaToday();
-  const rows = useMemo(() => {
-    if (!L.data || !data) return [];
-    return L.data.students.filter(s => s.active).map(s => ({
-      s, classes: data.roster.filter(r => r.student_id === s.id && (!r.end_date || r.end_date >= today)).map(r => r.slot_id),
-      pkgs: data.plans.filter(p => p.student_id === s.id && p.active).map(p => p.package_id),
-    })).filter(x => (!cls || x.classes.includes(cls)) && (!pkg || x.pkgs.includes(pkg)));
-  }, [L.data, data, cls, pkg, today]);
-  if (!L.data || !data) return <Loading />;
-  const emails = [...new Set(rows.filter(x => sel.includes(x.s.id)).flatMap(x => [...x.s.guardian_emails, ...x.s.student_emails]).map(e => e.toLowerCase()))];
-  const send = async () => { setNote('Sending…'); const r = await sendEmail(emails, subject, body, { heading: heading || subject, ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }); setNote(r === 'sent' ? `Sent to ${emails.length} contacts.` : r === 'opened' ? 'Opened in your email app.' : r); };
-  const open = () => { location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; };
-  return <>
-    <div className="card">
-      <b>Recipients</b>
-      <div className="toolbar">
-        <select className="search" value={cls} onChange={e => setCls(e.target.value)} aria-label="Class"><option value="">All classes</option>
-          {L.data.slots.filter(s => s.active).map(s => <option key={s.id} value={s.id}>{slotLabel(s)}</option>)}</select>
-        <select className="search" value={pkg} onChange={e => setPkg(e.target.value)} aria-label="Package"><option value="">All packages</option>
-          {L.data.packages.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
-        <button className="btn ghost sm" onClick={() => setSel(rows.map(x => x.s.id))}>Select all matching</button>
-        <button className="btn ghost sm" onClick={() => setSel([])}>Clear</button>
-      </div>
-      <div className="small">{sel.length} students selected · {emails.length} unique email contacts</div>
-      <div className="tblwrap"><table className="tbl"><thead><tr><th /><th>Student</th><th>Classes</th><th>Emails</th></tr></thead><tbody>
-        {rows.map(x => <tr key={x.s.id}><td><input type="checkbox" checked={sel.includes(x.s.id)} aria-label={'Select ' + x.s.name}
-          onChange={e => setSel(e.target.checked ? [...sel, x.s.id] : sel.filter(i => i !== x.s.id))} /></td>
-          <td>{x.s.name}</td><td className="muted">{x.classes.map(c => L.data!.slots.find(s => s.id === c)?.class_name).filter(Boolean).join(', ')}</td>
-          <td className="muted">{[...x.s.guardian_emails, ...x.s.student_emails].join(', ')}</td></tr>)}
-      </tbody></table></div>
-    </div>
-    <div className="card">
-      <b>Message</b>
-      <div className="field"><label htmlFor="bs">Subject</label><input id="bs" value={subject} onChange={e => setSubject(e.target.value)} /></div>
-      <div className="field"><label htmlFor="bh">Headline in the email (optional, the subject is used if blank)</label><input id="bh" value={heading} onChange={e => setHeading(e.target.value)} placeholder="e.g. Belt testing is on Dec 14!" /></div>
-      <div className="field"><label htmlFor="bb">Message</label><textarea id="bb" rows={6} value={body} onChange={e => setBody(e.target.value)} /></div>
-      <div className="form">
-        <div className="field"><label htmlFor="bcl">Button text (optional)</label><input id="bcl" value={ctaLabel} onChange={e => setCtaLabel(e.target.value)} placeholder="e.g. Sign up now" /></div>
-        <div className="field"><label htmlFor="bcu">Button link</label><input id="bcu" type="url" value={ctaUrl} onChange={e => setCtaUrl(e.target.value)} placeholder="https://…" /></div>
-      </div>
-      <div className="small">"Send from SHERO" sends the branded email: SHERO header and logo, your headline, message and button, and the studio footer.</div>
-      <div className="btns"><button className="btn" disabled={!emails.length || !subject} onClick={send}>Send from SHERO</button><button className="btn ghost" disabled={!emails.length} onClick={open}>Open in my email app</button>{note && <span className="small" role="status">{note}</span>}
-        <button className="btn ghost" disabled={!emails.length} onClick={() => navigator.clipboard.writeText(emails.join(', '))}>Copy emails</button></div>
-      <div className="small">Everyone is sent as BCC, so families don't see each other's addresses.</div>
-    </div>
-  </>;
-}

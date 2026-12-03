@@ -4,23 +4,36 @@ import { useLoad } from '../../../lib/useQuery';
 import { manilaToday, peso, time12 } from '../../../lib/format';
 import { addDays, loadSchedule, weekday, type ClassItem } from '../../../lib/schedule';
 import { useLookups, DAY, slotLabel, type Lookups } from '../../../lib/lookups';
-import Records, { EditRecord, FieldInput, coachName, coachNames, Status, type Row } from '../../../components/Records';
-import SubTabs, { useSubTab } from '../../../components/SubTabs';
+import Records, { EditRecord, FieldInput, coachName, coachNames, studentName, Status, type Row } from '../../../components/Records';
+import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
+import { notify } from '../../../lib/notify';
 import Dialog from '../../../components/Dialog';
 import Loading from '../../../components/Loading';
 import Icon from '../../../components/Icon';
 import { F } from '../fields';
 import { titleCase } from '../ClassList';
 
-const TABS = ['Calendar', 'Classes', 'Special classes', 'Privates & extra training', 'Studio rentals', 'Events', 'Lessons', 'Training'];
+const TABS = ['Calendar', 'Classes', 'Bookings', 'Events', 'Training'];
+const CV = ['Regular', 'Special'], BV = ['Private classes', 'Studio rentals', 'Class bookings'], TV = ['Lesson plans', 'Programs'];
+const ALIAS: Alias = { 'Special classes': ['Classes', 'Special'], 'Privates & extra training': ['Bookings', 'Private classes'], 'Studio rentals': ['Bookings', 'Studio rentals'],
+  Lessons: ['Training', 'Lesson plans'] };
 
 export default function Schedule() {
-  const [t, setT] = useSubTab(TABS);
+  const [t, setT] = useSubTab(TABS, ALIAS);
+  const [cv, setCv] = useView(CV, ALIAS); const [bv, setBv] = useView(BV, ALIAS); const [tv, setTv] = useView(TV, ALIAS);
+  const pend = useLoad('sched-pending', async () => {
+    const c = (tb: string, col: string, v: string[]) => supabase.from(tb).select('*', { count: 'exact', head: true }).in(col, v).then(r => r.count ?? 0);
+    const [a, b] = await Promise.all([c('private_classes', 'status', ['Pending']), c('studio_rentals', 'status', ['Pending'])]);
+    return { 'Private classes': a, 'Studio rentals': b };
+  });
   return <>
-    <div><div className="eyebrow">Schedule</div><h2 className="h">{t === 'Calendar' ? 'Master calendar' : t}</h2></div>
+    <div><div className="eyebrow">Schedule</div><h2 className="h">{t === 'Calendar' ? 'Master calendar' : t === 'Classes' ? cv + ' classes' : t === 'Bookings' ? bv : t === 'Training' ? tv : t}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} />
+    {t === 'Classes' && <Views views={CV} cur={cv} set={setCv} />}
+    {t === 'Bookings' && <Views views={BV} cur={bv} set={setBv} counts={pend.data ?? undefined} />}
+    {t === 'Training' && <Views views={TV} cur={tv} set={setTv} />}
     {t === 'Calendar' && <MasterCalendar />}
-    {t === 'Special classes' && <Records table="class_slots" title="Special classes" fields={F.class_slots} addLabel="Special class" cacheKey="rec:special"
+    {t === 'Classes' && cv === 'Special' && <Records table="class_slots" title="Special classes" fields={F.class_slots} addLabel="Special class" cacheKey="rec:special"
       filter={q => q.eq('is_special', true)} empty="No special classes yet."
       defaults={{ active: true, is_special: true, family_enrollment: false, location_type: 'Outside', assistant_coach_ids: [], head_rate_php: 1800, assistant_rate_php: 1200 }}
       order={[{ col: 'day_of_week' }, { col: 'start_time' }]}
@@ -34,7 +47,7 @@ export default function Schedule() {
         { label: 'Coach pay', render: r => `Head ${peso(r.head_rate_php ?? 0)} · Asst ${peso(r.assistant_rate_php ?? 0)}` },
         { label: 'Status', render: r => r.active ? <Status s="Active" /> : <Status s="Inactive" /> },
       ]} />}
-    {t === 'Classes' && <Records table="class_slots" title="Weekly classes" fields={F.class_slots} addLabel="Recurring class" filter={q => q.eq('is_special', false)}
+    {t === 'Classes' && cv === 'Regular' && <Records table="class_slots" title="Weekly classes" fields={F.class_slots} addLabel="Recurring class" filter={q => q.eq('is_special', false)}
       defaults={{ active: true, location_type: 'Inside', assistant_coach_ids: [] }} order={[{ col: 'day_of_week' }, { col: 'start_time' }]}
       search={(r, L) => r.class_name + coachName(L, r.head_coach_id)}
       columns={[
@@ -45,19 +58,22 @@ export default function Schedule() {
         { label: 'Assistants', render: (r, L) => coachNames(L, r.assistant_coach_ids) },
         { label: 'Status', render: r => r.active ? <Status s="Active" /> : <Status s="Inactive" /> },
       ]} />}
-    {t === 'Privates & extra training' && <Records table="private_classes" title="Private and extra training" fields={F.private_classes} addLabel="Private class"
+    {t === 'Bookings' && bv === 'Private classes' && <Records table="private_classes" title="Private classes and extra training" fields={F.private_classes} addLabel="Private class" cacheKey="rec:privates"
       defaults={{ session_type: 'Private', status: 'Scheduled', location_type: 'Inside', assistant_coach_ids: [], date: manilaToday() }}
       order={[{ col: 'date', asc: false }, { col: 'start_time' }]}
       search={(r, L) => r.class_name + r.student_name + coachName(L, r.head_coach_id) + r.status}
+      actions={(r, reload) => r.status === 'Pending' || r.status === 'Declined by coach' ? <PrivateApprove r={r} done={() => { reload(); pend.refresh(); }} />
+        : r.status === 'Awaiting coach' ? <span className="small">Waiting for the coach</span>
+        : r.status === 'Awaiting payment' ? <span className="small">Invoice sent</span> : null}
       columns={[
         { label: 'Date', render: r => r.date, className: 'nowrap' },
         { label: 'Time', render: r => `${time12(r.start_time)}–${time12(r.end_time)}`, className: 'nowrap' },
-        { label: 'Title', render: r => r.class_name },
-        { label: 'Type', render: r => r.session_type },
+        { label: 'Title', render: (r, L) => <>{r.class_name}<div className="muted">{studentName(L, r.student_id) || r.student_name}{r.created_by ? ' · asked by ' + r.created_by : ''}</div></> },
         { label: 'Coach', render: (r, L) => coachName(L, r.head_coach_id) },
+        { label: 'Price', render: r => r.rate_php != null ? peso(r.rate_php) : '', className: 'num' },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
-    {t === 'Studio rentals' && <Records table="studio_rentals" title="Studio rentals" fields={F.studio_rentals} addLabel="Rental"
+    {t === 'Bookings' && bv === 'Studio rentals' && <Records table="studio_rentals" title="Studio rentals" fields={F.studio_rentals} addLabel="Rental"
       defaults={{ status: 'Confirmed', date: manilaToday() }} order={[{ col: 'date', asc: false }]}
       columns={[
         { label: 'Date', render: r => r.date, className: 'nowrap' },
@@ -66,6 +82,18 @@ export default function Schedule() {
         { label: 'Activity', render: r => r.activity },
         { label: 'Total', render: r => r.total_php != null ? `₱${Number(r.total_php).toLocaleString()}` : '', className: 'num' },
         { label: 'Paid', render: r => `₱${Number(r.paid_php ?? 0).toLocaleString()}`, className: 'num' },
+        { label: 'Status', render: r => <Status s={r.status} /> },
+      ]} />}
+    {t === 'Bookings' && bv === 'Class bookings' && <Records table="class_bookings" title="Class bookings" noAdd cacheKey="rec:bookings" order={[{ col: 'date', asc: false }]}
+      fields={[{ key: 'status', label: 'Status', type: 'select', options: ['Booked', 'Cancelled', 'No-show'] }]}
+      empty="No class bookings yet. Families book from the calendar in the Member portal."
+      search={r => [r.student_id, r.status, r.date].join(' ')}
+      columns={[
+        { label: 'Class date', render: r => r.date, className: 'nowrap' },
+        { label: 'Student', render: (r, L) => studentName(L, r.student_id) },
+        { label: 'Class', render: (r, L) => slotLabel(L.slots.find(s => s.id === r.slot_id)) },
+        { label: 'Paid by', render: r => r.covered_by ? 'Package' : r.charge_id ? 'Invoice' : '' },
+        { label: 'Booked by', render: r => <span className="muted">{r.booked_by}</span> },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
     {t === 'Events' && <Records table="special_events" title="Events and blackouts" fields={F.special_events} addLabel="Event"
@@ -77,7 +105,7 @@ export default function Schedule() {
         { label: 'Coaches', render: (r, L) => coachNames(L, r.participating_coach_ids) },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
-    {t === 'Lessons' && <Records table="class_lessons" title="Lesson plans" fields={F.class_lessons} addLabel="Lesson plan"
+    {t === 'Training' && tv === 'Lesson plans' && <Records table="class_lessons" title="Lesson plans" fields={F.class_lessons} addLabel="Lesson plan"
       defaults={{ cadence: 'Weekly', period_start: manilaToday() }} order={[{ col: 'period_start', asc: false }]}
       columns={[
         { label: 'Starting', render: r => r.period_start, className: 'nowrap' },
@@ -85,7 +113,7 @@ export default function Schedule() {
         { label: 'Title', render: r => r.title },
         { label: 'Cadence', render: r => r.cadence },
       ]} />}
-    {t === 'Training' && <Records table="training_programs" title="Training programs" fields={F.training_programs} addLabel="Program"
+    {t === 'Training' && tv === 'Programs' && <Records table="training_programs" title="Training programs" fields={F.training_programs} addLabel="Program"
       defaults={{ status: 'Active', month: manilaToday().slice(0, 7) }} order={[{ col: 'month', asc: false }]}
       columns={[
         { label: 'Month', render: r => r.month },
@@ -113,7 +141,7 @@ function MasterCalendar() {
   const { data, error, refresh } = useLoad(`mcal:${range.from}:${range.to}`, async () => {
     const [sched, priv, rent, ev] = await Promise.all([
       loadSchedule(range.from, range.to),
-      supabase.from('private_classes').select('*').gte('date', range.from).lte('date', range.to),
+      supabase.from('private_classes').select('*').gte('date', range.from).lte('date', range.to).not('status', 'in', '(Declined,"Declined by coach",Expired)'),
       supabase.from('studio_rentals').select('*').gte('date', range.from).lte('date', range.to),
       supabase.from('special_events').select('*').lte('start_date', range.to).or(`end_date.gte.${range.from},start_date.gte.${range.from}`),
     ]);
@@ -234,3 +262,48 @@ function ClassDialog({ c, L, onClose, onSaved }: { c: ClassItem; L: Lookups; onC
     {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
   </Dialog>;
 }
+
+// Step 1 of a private class: admin checks the time, picks the coach, student and price. The coach confirms next, then the family pays.
+export function PrivateApprove({ r, done }: { r: Row; done: () => void }) {
+  const L = useLookups();
+  const [open, setOpen] = useState(false);
+  const [v, setV] = useState<Row>({ head_coach_id: r.head_coach_id ?? '', student_id: r.student_id ?? '', rate_php: r.rate_php ?? '' });
+  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const busyQ = useLoad(open ? `busy:${r.date}` : 'busy:none', async () => open ? (await supabase.rpc('busy_times', { p_from: r.date, p_to: r.date })).data ?? [] : []);
+  async function approve() {
+    if (!v.head_coach_id) return setMsg('Pick the coach.');
+    if (Number(v.rate_php) > 0 && !v.student_id) return setMsg('Pick the student so the invoice goes to the right family.');
+    setBusy(true); setMsg('');
+    const { data, error } = await supabase.rpc('private_approve', { p_id: r.id, p_coach: v.head_coach_id, p_student: v.student_id || null, p_price: Number(v.rate_php) || 0 });
+    if (error) { setBusy(false); return setMsg(error.message); }
+    const c = L.data?.coaches.find(x => x.id === v.head_coach_id);
+    if (data?.status === 'Awaiting coach' && data.coach_email) notify({ kind: 'push', emails: [data.coach_email], title: 'Private class to confirm', body: `${r.class_name} · ${r.date} ${time12(r.start_time)}`, url: '/coach/today' });
+    if (data?.charge_id) notify({ kind: 'invoice', id: data.charge_id, to: famEmail(L.data, v.student_id, r.created_by) });
+    setBusy(false); setOpen(false); done();
+    alert(data?.status === 'Scheduled' ? 'Approved. It is on the calendar.' : data?.status === 'Awaiting payment' ? 'Approved. The invoice was sent to the family.' : `Approved. ${c?.name ?? 'The coach'} will confirm next, then the invoice goes out.`);
+  }
+  async function decline() {
+    if (!confirm('Decline this request?')) return;
+    const { error } = await supabase.from('private_classes').update({ status: 'Declined' }).eq('id', r.id);
+    if (error) return alert(error.message); done();
+  }
+  if (!open) return <><button className="btn sm" onClick={() => setOpen(true)}>Review</button><button className="btn ghost sm" onClick={decline}>Decline</button></>;
+  if (!L.data) return null;
+  const set = (k: string, x: any) => setV(o => ({ ...o, [k]: x }));
+  return <Dialog title="Approve private class" onClose={() => setOpen(false)}
+    footer={<><span className="grow" /><button className="btn ghost" onClick={() => setOpen(false)}>Cancel</button><button className="btn" disabled={busy} onClick={approve}>{busy ? 'Saving…' : 'Approve'}</button></>}>
+    <div className="notice"><b>{r.class_name}</b><p>{r.date} · {time12(r.start_time)}–{time12(r.end_time)}{r.notes ? ' · ' + r.notes : ''}</p>
+      <p className="small">{(busyQ.data ?? []).length ? 'Already booked that day: ' + (busyQ.data as Row[]).map(b => `${time12(b.start_time)}–${time12(b.end_time)} ${b.kind}`).join(', ') : 'Nothing else is booked in the studio that day.'}</p></div>
+    <div className="form">
+      <FieldInput f={{ key: 'head_coach_id', label: 'Coach', type: 'coach', required: true }} v={v} set={set} L={L.data} />
+      <FieldInput f={{ key: 'student_id', label: 'Student (gets the invoice)', type: 'student' }} v={v} set={set} L={L.data} />
+      <FieldInput f={{ key: 'rate_php', label: 'Price (₱). Leave 0 for free extra training', type: 'number' }} v={v} set={set} L={L.data} />
+    </div>
+    <div className="small">Next: the coach accepts, the family gets the invoice, and the class is confirmed once paid. Unpaid classes expire 2 days before the date.</div>
+    {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
+  </Dialog>;
+}
+const famEmail = (L: Lookups | null | undefined, sid: string, fallback?: string) => {
+  const s = L?.students.find(x => x.id === sid);
+  return (s?.guardian_emails?.[0] ?? s?.student_emails?.[0] ?? fallback ?? '') as string;
+};

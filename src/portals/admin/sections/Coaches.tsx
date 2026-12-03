@@ -6,19 +6,24 @@ import { manilaToday, peso, time12 } from '../../../lib/format';
 import { addDays, loadSchedule } from '../../../lib/schedule';
 import { useLookups, type CoachL } from '../../../lib/lookups';
 import Records, { coachName, coachNames, Status, type Row } from '../../../components/Records';
-import SubTabs, { useSubTab } from '../../../components/SubTabs';
+import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
+import { PrivateApprove } from './Schedule';
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
 import { titleCase } from '../ClassList';
 import SubConflicts from '../SubConflicts';
 
-const TABS = ['Coaches', 'Requests', 'Substitutes', 'Coach attendance', 'Payroll'];
+const TABS = ['Coaches', 'Requests', 'Substitutes', 'To-dos', 'Attendance & payroll'];
+const AV = ['Attendance', 'Payroll'];
+const ALIAS: Alias = { 'Coach attendance': ['Attendance & payroll', 'Attendance'], Payroll: ['Attendance & payroll', 'Payroll'] };
 
 export default function Coaches() {
-  const [t, setT] = useSubTab(TABS);
+  const [t, setT] = useSubTab(TABS, ALIAS);
+  const [av, setAv] = useView(AV, ALIAS);
   return <>
-    <div><div className="eyebrow">Coaches</div><h2 className="h">{t === 'Coaches' ? 'Coaches & scheduling' : t}</h2></div>
+    <div><div className="eyebrow">Coaches</div><h2 className="h">{t === 'Coaches' ? 'Coaches & scheduling' : t === 'Attendance & payroll' ? av : t}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} />
+    {t === 'Attendance & payroll' && <Views views={AV} cur={av} set={setAv} />}
     {t === 'Coaches' && <Records table="coaches" title="Coach profiles" fields={F.coaches} addLabel="Coach" cacheKey="rec:coaches"
       defaults={{ active: true, pay_basis: 'per_session', qualifications: ['Sparring', 'Beginners', 'Poomsae'] }} order={[{ col: 'name' }]}
       columns={[
@@ -42,8 +47,27 @@ export default function Coaches() {
         { label: 'Status', render: r => <Status s={r.status} /> },
         { label: 'Reason', render: r => <span className="muted">{r.reason}</span> },
       ]} />}
-    {t === 'Coach attendance' && <CoachAttendance />}
-    {t === 'Payroll' && <Payroll />}
+    {t === 'To-dos' && <Records table="coach_todos" title="Coach to-dos" addLabel="To-do" cacheKey="rec:todos" order={[{ col: 'created_at', asc: false }]}
+      fields={[
+        { key: 'title', label: 'To-do', required: true, full: true },
+        { key: 'notes', label: 'Details', type: 'textarea' },
+        { key: 'due_date', label: 'Due date', type: 'date' },
+        { key: 'coach_ids', label: 'For these coaches (each ticks it off for themselves)', type: 'coaches', required: true },
+      ]}
+      defaults={{ coach_ids: [], done_by: [] }}
+      beforeSave={async (r, isNew) => isNew ? { ...r, created_by: (await supabase.auth.getUser()).data.user?.email } : r}
+      search={(r, L) => r.title + coachNames(L, r.coach_ids)}
+      empty="No to-dos yet. Add one and pick the coaches it's for. Coaches can add their own too."
+      columns={[
+        { label: 'To-do', render: r => <><b>{r.title}</b>{r.notes ? <div className="muted">{String(r.notes).slice(0, 80)}</div> : null}</> },
+        { label: 'Due', render: r => r.due_date ?? '', className: 'nowrap' },
+        { label: 'For', render: (r, L) => coachNames(L, r.coach_ids) },
+        { label: 'Done', render: (r, L) => { const d = (r.coach_ids ?? []).filter((c: string) => (r.done_by ?? []).includes(c));
+          return <span title={coachNames(L, d)}><Status s={d.length === (r.coach_ids ?? []).length ? 'Completed' : `${d.length} of ${(r.coach_ids ?? []).length}`} /></span>; } },
+        { label: 'Added by', render: r => <span className="muted">{r.created_by}</span> },
+      ]} />}
+    {t === 'Attendance & payroll' && av === 'Attendance' && <CoachAttendance />}
+    {t === 'Attendance & payroll' && av === 'Payroll' && <Payroll />}
   </>;
 }
 
@@ -85,9 +109,8 @@ function CoachRequests() {
         { label: 'Approval', render: r => <Status s={r.approval_status} /> },
       ]} />
     <Records table="private_classes" title="Private class requests" noAdd fields={F.private_classes} cacheKey="rec:privreq"
-      filter={q => q.eq('status', 'Pending')} order={[{ col: 'date' }]} empty="No pending private class requests."
-      actions={(r, reload) => <><button className="btn sm" onClick={() => decide('private_classes', r.id, 'Scheduled')(reload)}>Approve</button>
-        <button className="btn ghost sm" onClick={() => decide('private_classes', r.id, 'Cancelled')(reload)}>Decline</button></>}
+      filter={q => q.in('status', ['Pending', 'Declined by coach'])} order={[{ col: 'date' }]} empty="No private class requests waiting for you."
+      actions={(r, reload) => <PrivateApprove r={r} done={reload} />}
       columns={[
         { label: 'Date', render: r => r.date, className: 'nowrap' },
         { label: 'Time', render: r => `${time12(r.start_time)}–${time12(r.end_time)}`, className: 'nowrap' },

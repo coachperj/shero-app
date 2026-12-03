@@ -172,6 +172,7 @@ Deno.serve(async req => {
         return json(await push(to, String(b.title), String(b.body), b.url));
       }
       case 'booking-invoice': // family: the invoice for a class they just booked
+      case 'private-invoice': // coach (or staff): the invoice after the coach accepts a private class
       case 'invoice': { // staff: email an invoice and record it
         const { data: c } = await db.from('charge_balances').select('*').eq('id', b.id).single();
         const { data: s } = await db.from('students').select('name,guardian_emails,student_emails').eq('id', c?.student_id).single();
@@ -179,7 +180,13 @@ Deno.serve(async req => {
           const mine = [...(s?.guardian_emails ?? []), ...(s?.student_emails ?? [])].some((e: string) => e.toLowerCase() === email);
           if (!c || !mine || !String(c.legacy_id ?? '').startsWith('booking-') || c.invoice_sent_at) return json({ ok: false, reason: 'not-allowed' }, 403);
           b.to = email;
-          await push(await roleEmails(['admin']), 'New class booking', `${s?.name} · ${c.description}`, '/admin/members?t=Bookings');
+          await push(await roleEmails(['admin']), 'New class booking', `${s?.name} · ${c.description}`, '/admin/schedule?t=Bookings&v=Class+bookings');
+        } else if (b.kind === 'private-invoice') {
+          const { data: pc } = await db.from('private_classes').select('head_coach_id,created_by').eq('charge_id', b.id).maybeSingle();
+          const { data: me } = email ? await db.from('coaches').select('id').ilike('email', email).maybeSingle() : { data: null };
+          if (!c || !pc || !(staff || (me && me.id === pc.head_coach_id)) || c.invoice_sent_at) return json({ ok: false, reason: 'not-allowed' }, 403);
+          b.to = s?.guardian_emails?.[0] ?? s?.student_emails?.[0] ?? pc.created_by;
+          await push(await roleEmails(['admin']), 'Coach accepted a private class', `${s?.name} · ${c.description}`, '/admin/schedule?t=Bookings&v=Private+classes');
         } else if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const text = `Hi,\n\nHere is SHERO's invoice for ${s?.name}.\n\nCharge: ${c.description}\nDue date: ${c.due_date}\nAmount: ${peso(c.amount_php)}\nBalance: ${peso(c.balance_php)}\n\nTo pay, open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.\n\nThank you,\nSHERO`;
         const r = await sendEmail([b.to], `SHERO invoice · ${c.description}`, text, false, { heading: `Invoice for ${s?.name}`, cta: { label: 'Pay in the app', url: `${APP}/member/payments` } });
@@ -210,10 +217,11 @@ Deno.serve(async req => {
         if (!email) return json({ ok: false, reason: 'sign-in' }, 401);
         const A: Record<string, [string[], string, string, string]> = {
           proof: [['finance'], 'Payment screenshot to check', 'A family sent a payment screenshot.', '/finance/proofs'],
-          'class-booking': [['admin'], 'New class booking', 'A family booked a class on their package.', '/admin/members?t=Bookings'],
+          'class-booking': [['admin'], 'New class booking', 'A family booked a class on their package.', '/admin/schedule?t=Bookings&v=Class+bookings'],
           'family-request': [['admin'], 'New family request', 'A family sent a class or package request.', '/admin/members?t=Family%20requests'],
           'coach-request': [['admin'], 'New coach request', 'A coach sent a leave, availability or private class request.', '/admin/coaches?t=Requests'],
-          booking: [['admin'], 'New booking request', 'A member asked to book the studio or a private class.', '/admin/schedule?t=Calendar'],
+          booking: [['admin'], 'New booking request', 'A member asked to book the studio or a private class.', '/admin/schedule?t=Bookings'],
+          'private-declined': [['admin'], 'Coach declined a private class', 'Pick another coach for the private class request.', '/admin/schedule?t=Bookings&v=Private+classes'],
         };
         const a = A[b.type]; if (!a) return json({ ok: false }, 400);
         return json(await push(await roleEmails(a[0]), a[1], a[2], a[3]));
