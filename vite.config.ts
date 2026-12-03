@@ -7,7 +7,8 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      workbox: { importScripts: ['push-sw.js'], navigateFallbackDenylist: [/^\/functions/] },
+      injectRegister: false,
+      workbox: { importScripts: ['push-sw.js'], skipWaiting: true, clientsClaim: true, cleanupOutdatedCaches: true, navigateFallbackDenylist: [/^\/functions/] },
       manifest: {
         name: 'SHERO',
         short_name: 'SHERO',
