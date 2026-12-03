@@ -38,7 +38,7 @@ export default function MemberHome() {
       {igEmbed(n.instagram_url) && <iframe className="igframe" src={igEmbed(n.instagram_url)} title={'Instagram post: ' + n.title} loading="lazy" style={{ marginTop: 10 }} />}</div>)}
     <h3 className="sec">Payments</h3>
     <div className="card flush">
-      {data.students.length === 0 ? <div className="empty" style={{ padding: '20px 0' }}>Your children's profiles will show here once they're linked to this email.</div> :
+      {data.students.length === 0 ? <div className="empty" style={{ padding: '20px 0' }}>Student profiles will show here once they're linked to this email.</div> :
       <div className="list">{data.students.map(s => {
         const open = data.charges.filter(c => c.student_id === s.id);
         const overdue = open.filter(c => c.due_date < data.today).reduce((n, c) => n + Number(c.balance_php), 0);

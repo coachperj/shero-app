@@ -18,7 +18,7 @@ import MemberCalendar from './Calendar';
 
 const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
 const pill = (s: string) => <span className={'pill ' + (/approved|paid|enrolled|confirmed|scheduled/i.test(s) ? 'ok' : /declined|cancel/i.test(s) ? 'bad' : 'warn')}>{s}</span>;
-const NoKids = () => <div className="empty">Your children's profiles will show here once SHERO links them to this email. You can ask for that under Profiles.</div>;
+const NoKids = () => <div className="empty">Student profiles will show here once SHERO links them to this email. You can ask for that under Profiles.</div>;
 
 // ── Schedule: upcoming classes, sign-ups for events and extra training, class requests ──
 const STABS = ['Calendar', 'Events', 'Private & rentals', 'Join a class'];
@@ -226,7 +226,7 @@ export function MemberShop() {
   </Routes>;
 }
 
-// ── Profiles: student details, package change, link another child ──
+// ── Profiles: student details, package change, link another student ──
 export function MemberProfiles() {
   const fam = useFamily();
   const { data, refresh } = useLoad('member-prof:' + fam.email, async () => {
@@ -258,7 +258,7 @@ export function MemberProfiles() {
         <div className="btns">{req ? <span className="pill warn">Package change requested</span> : <button className="btn ghost sm" onClick={() => setPkgFor(s)}>Change package</button>}</div>
       </div>;
     })}
-    <div className="card"><b>Another child to add?</b><div className="small">Ask SHERO to link another student to this email.</div>
+    <div className="card"><b>Another student to add?</b><div className="small">Ask SHERO to link another student to this email.</div>
       <div className="btns"><button className="btn ghost sm" onClick={() => setLink(true)}>Ask to link a student</button></div>
       {data.links.map(l => <div key={l.id} className="row"><span className="grow small">{l.student_name}</span>{pill(l.status)}</div>)}</div>
     <div className="small">To update details like contacts or emergency info, message SHERO.</div>

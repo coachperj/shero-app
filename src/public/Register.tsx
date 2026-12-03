@@ -70,7 +70,7 @@ export default function Register() {
         {F('birth_date', 'Birthday', 'date')}
         <div className="field"><label htmlFor="r-belt">Current belt</label><select id="r-belt" value={v.belt} onChange={set('belt')}>{BELTS.map(b => <option key={b}>{b}</option>)}</select></div>
       </div>
-      <b>Parent or guardian</b>
+      <b>Parent or guardian (adult students: your own details)</b>
       <div className="form">
         {F('contact', 'Name')}
         <div className="field"><label htmlFor="r-rel">Relationship to student</label><select id="r-rel" value={v.relationship} onChange={set('relationship')}><option>Parent</option><option>Guardian</option><option>Self (adult student)</option></select></div>

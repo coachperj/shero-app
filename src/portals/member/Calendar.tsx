@@ -16,7 +16,7 @@ const nextMonth = (m: string, n: number) => { const d = new Date(m + 'T00:00:00Z
 const lastDay = (m: string) => addDays(nextMonth(m, 1), -1);
 const nowTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date());
 
-// The studio's classes as a month calendar. Tap a day, then book a class for your child.
+// The studio's classes as a month calendar. Tap a day, then book a class for a student.
 export default function MemberCalendar() {
   const fam = useFamily();
   const today = manilaToday();
@@ -63,13 +63,13 @@ export default function MemberCalendar() {
           const cs = classes(d).filter(c => !c.cancelled);
           const ours = classes(d).some(c => { const m = mine(c); return m.regular.length || m.booked.length; });
           return <button key={d} className={'calday' + (d === day ? ' on' : '') + (d === today ? ' today' : '') + (d < today ? ' past' : '')}
-            aria-pressed={d === day} aria-label={`${d}, ${cs.length} classes${ours ? ', your child has a class' : ''}`} onClick={() => { setDay(d); setNote(''); }}>
+            aria-pressed={d === day} aria-label={`${d}, ${cs.length} classes${ours ? ', you have a class' : ''}`} onClick={() => { setDay(d); setNote(''); }}>
             <span>{Number(d.slice(8))}</span>
             <i className="dots">{cs.length > 0 && <b className={ours ? 'mine' : ''} />}{cs.length > 3 && <b />}</i>
           </button>;
         })}
       </div>
-      <div className="small calkey"><span><b className="dot" /> Classes</span><span><b className="dot mine" /> Your child's class</span></div>
+      <div className="small calkey"><span><b className="dot" /> Classes</span><span><b className="dot mine" /> Your class</span></div>
     </div>
     <h3 className="sec">{new Date(day + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}</h3>
     {note && <div className="small" role="status">{note}</div>}
@@ -90,7 +90,7 @@ export default function MemberCalendar() {
           {c.cancelled && c.reason && <div className="small" style={{ flexBasis: '100%' }}>{titleCase(c.reason)}</div>}
         </div>;
       })}</div></div>}
-    {kids.length === 0 && <div className="small">To book, SHERO first needs to link your child to this email. You can ask under Profiles.</div>}
+    {kids.length === 0 && <div className="small">To book, SHERO first needs to link your student profile to this email. You can ask under Profiles.</div>}
     {book && <BookDialog c={book} kids={kids} taken={[...mine(book).booked.map(b => b.student_id), ...mine(book).regular.map(k => k.id)]} onClose={() => setBook(null)}
       onDone={msg => { setBook(null); setNote(msg); refresh(); }} />}
   </>;
@@ -114,7 +114,7 @@ function BookDialog({ c, kids, taken, onClose, onDone }: { c: ClassItem; kids: S
   }
   return <Dialog title="Book a class" onClose={onClose} footer={<><button className="btn ghost" onClick={onClose}>Back</button><button className="btn" disabled={busy || !sid} onClick={go}>{busy ? 'Booking…' : q && !q.covered ? `Book and get invoice (${peso(q.price)})` : 'Book'}</button></>}>
     <div><b>{titleCase(c.name)}</b><div className="small">{new Date(c.date + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })} · {time12(c.start)}–{time12(c.end)}</div></div>
-    {free.length === 0 ? <div className="small">Everyone in your family is already in this class.</div> : <>
+    {free.length === 0 ? <div className="small">Everyone on this account is already in this class.</div> : <>
       {free.length > 1 && <div className="field"><label htmlFor="bk-kid">Who is joining?</label>
         <select id="bk-kid" value={sid} onChange={e => setSid(e.target.value)}>{free.map(k => <option key={k.id} value={k.id}>{k.name}</option>)}</select></div>}
       {!q ? <Loading /> : q.covered
