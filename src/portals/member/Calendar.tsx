@@ -52,7 +52,7 @@ export default function MemberCalendar() {
   }
   const label = new Date(month + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
   return <>
-    <div className="card cal">
+    <div className="card mcal">
       <div className="row"><button className="btn ghost sm icon" aria-label="Previous month" disabled={month <= monthStart(today)} onClick={() => setMonth(nextMonth(month, -1))}>‹</button>
         <b className="grow" style={{ textAlign: 'center' }}>{label}</b>
         <button className="btn ghost sm icon" aria-label="Next month" onClick={() => setMonth(nextMonth(month, 1))}>›</button></div>

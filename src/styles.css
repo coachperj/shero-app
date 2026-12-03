@@ -286,7 +286,7 @@ a.card{text-decoration:none}
 .qr figcaption{font-size:.82rem;font-weight:600}
 .qr a{display:block;width:100%;max-width:220px}
 .product input.nameprint{flex:none;height:auto;min-height:0;padding:8px 10px;font-size:.85rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;width:100%}
-.cal{padding:12px}
+.mcal{padding:12px;width:100%;max-width:560px}
 .calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
 .calwd{text-align:center;font-size:.72rem;color:var(--muted);font-weight:600;padding:2px 0}
 .calday{appearance:none;border:1px solid transparent;background:var(--soft);border-radius:10px;min-height:46px;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ink);font:inherit;font-size:.9rem;cursor:pointer}
