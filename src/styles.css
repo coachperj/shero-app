@@ -280,3 +280,9 @@ a.card{text-decoration:none}
 .igframe{width:100%;max-width:440px;aspect-ratio:4/5.4;border:0;border-radius:12px;background:var(--soft)}
 .iconbtn.plain{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
 .btn.onplum{text-decoration:none}
+.qrgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin-top:8px}
+.qr{margin:0;display:flex;flex-direction:column;align-items:center;gap:6px}
+.qr img{width:100%;max-width:220px;aspect-ratio:1;object-fit:contain;background:#fff;border-radius:12px;border:1px solid var(--line);padding:6px}
+.qr figcaption{font-size:.82rem;font-weight:600}
+.qr a{display:block;width:100%;max-width:220px}
+.product input.nameprint{flex:none;height:auto;min-height:0;padding:8px 10px;font-size:.85rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;width:100%}

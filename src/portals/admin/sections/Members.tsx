@@ -2,14 +2,14 @@ import { useMemo, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { notify, sendEmail } from '../../../lib/notify';
 import { useLoad } from '../../../lib/useQuery';
-import { beltColor, manilaToday } from '../../../lib/format';
+import { beltColor, manilaToday, peso } from '../../../lib/format';
 import { useLookups, slotLabel } from '../../../lib/lookups';
 import Records, { studentName, Status, type Row } from '../../../components/Records';
 import SubTabs, { useSubTab } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
 
-const TABS = ['Students', 'Registrations', 'Family requests', 'Announcements', 'Roster', 'Attendance', 'Notes', 'Email blasts'];
+const TABS = ['Students', 'Registrations', 'Family requests', 'Announcements', 'Roster', 'Attendance', 'Notes', 'Email blasts', 'Packages'];
 
 export default function Members() {
   const [t, setT] = useSubTab(TABS);
@@ -73,6 +73,24 @@ export default function Members() {
         { label: 'By', render: r => <span className="muted">{r.author}</span> },
       ]} beforeSave={async (r, isNew) => isNew ? { ...r, author: (await supabase.auth.getUser()).data.user?.email } : r} />}
     {t === 'Email blasts' && <EmailBlasts />}
+    {t === 'Packages' && <Records table="packages" idKey="id" title="Packages" addLabel="Package" cacheKey="rec:packages" defaults={{ active: true }}
+      order={[{ col: 'name' }]} search={r => [r.id, r.name, r.cadence].join(' ')}
+      fields={[
+        { key: 'id', label: 'Short code (no spaces, cannot change later)', required: true },
+        { key: 'name', label: 'Name', required: true, full: true },
+        { key: 'price_php', label: 'Price (₱)', type: 'number', required: true },
+        { key: 'cadence', label: 'Billing (e.g. Monthly, Per session)' },
+        { key: 'sessions_included', label: 'Sessions included (for the 3, 1 and 0 sessions-left emails)', type: 'number' },
+        { key: 'details', label: 'Details shown on the registration form', type: 'textarea', full: true },
+        { key: 'active', label: 'Offered', type: 'bool' },
+      ]}
+      columns={[
+        { label: 'Package', render: r => <b>{r.name}</b> },
+        { label: 'Price', render: r => peso(r.price_php), className: 'num' },
+        { label: 'Billing', render: r => r.cadence },
+        { label: 'Sessions', render: r => r.sessions_included ?? '', className: 'num' },
+        { label: 'Offered', render: r => <Status s={r.active ? 'Yes' : 'No'} /> },
+      ]} />}
   </>;
 }
 
@@ -198,6 +216,8 @@ function EmailBlasts() {
   const [cls, setCls] = useState(''); const [pkg, setPkg] = useState('');
   const [sel, setSel] = useState<string[]>([]);
   const [subject, setSubject] = useState(''); const [body, setBody] = useState('');
+  const [note, setNote] = useState('');
+  const [heading, setHeading] = useState(''); const [ctaLabel, setCtaLabel] = useState(''); const [ctaUrl, setCtaUrl] = useState('');
   const today = manilaToday();
   const rows = useMemo(() => {
     if (!L.data || !data) return [];
@@ -208,8 +228,7 @@ function EmailBlasts() {
   }, [L.data, data, cls, pkg, today]);
   if (!L.data || !data) return <Loading />;
   const emails = [...new Set(rows.filter(x => sel.includes(x.s.id)).flatMap(x => [...x.s.guardian_emails, ...x.s.student_emails]).map(e => e.toLowerCase()))];
-  const [note, setNote] = useState('');
-  const send = async () => { setNote('Sending…'); const r = await sendEmail(emails, subject, body); setNote(r === 'sent' ? `Sent to ${emails.length} contacts.` : r === 'opened' ? 'Opened in your email app.' : r); };
+  const send = async () => { setNote('Sending…'); const r = await sendEmail(emails, subject, body, { heading: heading || subject, ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }); setNote(r === 'sent' ? `Sent to ${emails.length} contacts.` : r === 'opened' ? 'Opened in your email app.' : r); };
   const open = () => { location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; };
   return <>
     <div className="card">
@@ -233,10 +252,16 @@ function EmailBlasts() {
     <div className="card">
       <b>Message</b>
       <div className="field"><label htmlFor="bs">Subject</label><input id="bs" value={subject} onChange={e => setSubject(e.target.value)} /></div>
+      <div className="field"><label htmlFor="bh">Headline in the email (optional, the subject is used if blank)</label><input id="bh" value={heading} onChange={e => setHeading(e.target.value)} placeholder="e.g. Belt testing is on Dec 14!" /></div>
       <div className="field"><label htmlFor="bb">Message</label><textarea id="bb" rows={6} value={body} onChange={e => setBody(e.target.value)} /></div>
+      <div className="form">
+        <div className="field"><label htmlFor="bcl">Button text (optional)</label><input id="bcl" value={ctaLabel} onChange={e => setCtaLabel(e.target.value)} placeholder="e.g. Sign up now" /></div>
+        <div className="field"><label htmlFor="bcu">Button link</label><input id="bcu" type="url" value={ctaUrl} onChange={e => setCtaUrl(e.target.value)} placeholder="https://…" /></div>
+      </div>
+      <div className="small">"Send from SHERO" sends the branded email: SHERO header and logo, your headline, message and button, and the studio footer.</div>
       <div className="btns"><button className="btn" disabled={!emails.length || !subject} onClick={send}>Send from SHERO</button><button className="btn ghost" disabled={!emails.length} onClick={open}>Open in my email app</button>{note && <span className="small" role="status">{note}</span>}
         <button className="btn ghost" disabled={!emails.length} onClick={() => navigator.clipboard.writeText(emails.join(', '))}>Copy emails</button></div>
-      <div className="small">Opens your email app with everyone in BCC, so families don't see each other's addresses. Sending straight from SHERO comes once an email sender is connected.</div>
+      <div className="small">Everyone is sent as BCC, so families don't see each other's addresses.</div>
     </div>
   </>;
 }

@@ -10,8 +10,8 @@ export async function notify(body: Record<string, unknown>): Promise<Result> {
 }
 
 // Sends an email from SHERO. Until the email sender is set up, it opens the email in your own app instead.
-export async function sendEmail(to: string[], subject: string, text: string): Promise<'sent' | 'opened' | string> {
-  const r = await notify({ kind: 'email', to, subject, text });
+export async function sendEmail(to: string[], subject: string, text: string, extra: { heading?: string; ctaLabel?: string; ctaUrl?: string } = {}): Promise<'sent' | 'opened' | string> {
+  const r = await notify({ kind: 'email', to, subject, text, ...extra });
   if (r.ok) return 'sent';
   if (r.reason === 'no-email-sender' || /fetch|network|Failed to send/i.test(r.reason ?? '')) {
     const one = to.length === 1;

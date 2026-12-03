@@ -103,37 +103,45 @@ function POS({ stock, onDone }: { stock: Row[]; onDone: () => void }) {
   const [cart, setCart] = useState<Record<string, number>>({});
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [ref, setRef] = useState('');
   const [method, setMethod] = useState('Cash'); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const { data: coaches } = useLoad('pos-coaches', async () => (await supabase.from('coach_names').select('name').eq('active', true).order('name')).data ?? []);
   const items = Object.entries(cart).filter(([, q]) => q > 0).map(([sku, qty]) => { const s = stock.find(x => x.sku === sku)!; return { sku, qty, price: Number(s.price_php), name: s.product }; });
   const total = items.reduce((n, i) => n + i.qty * i.price, 0);
   async function sell() {
     if (!items.length) return setMsg('Add at least one item.');
-    for (const i of items) if (i.qty > (stock.find(s => s.sku === i.sku)?.available ?? 0)) return setMsg(`Not enough ${i.name} in stock.`);
+    for (const i of items) { const s = stock.find(x => x.sku === i.sku); if (!s?.preorder && i.qty > (s?.available ?? 0)) return setMsg(`Not enough ${i.name} in stock.`); }
+    const later = method === 'Pay later', free = method === 'Free / staff';
+    if ((later || free) && !name.trim()) return setMsg('Enter who is taking the items.');
     setBusy(true);
-    const { error } = await supabase.from('merch_orders').insert({ name: name || 'Walk-in', email: email || 'walk-in@shero.local', fulfillment: 'Pickup', items, total_php: total,
-      status: 'Completed', payment_reference: `${method}${ref ? ' · ' + ref : ''}`, payment_date: new Date().toISOString().slice(0, 10) });
+    const today = new Date().toISOString().slice(0, 10);
+    const { error } = await supabase.from('merch_orders').insert({ name: name || 'Walk-in', email: email || 'walk-in@shero.local', fulfillment: 'Pickup', items, total_php: free ? 0 : total,
+      status: later ? 'Awaiting payment' : 'Completed', expires_at: null,
+      ledger_status: free ? 'No charge' : null, notes: free ? `Free / staff. Value ${peso(total)}.${ref ? ' ' + ref : ''}` : later ? `Pay later.${ref ? ' ' + ref : ''}` : null,
+      payment_reference: later || free ? null : `${method}${ref ? ' · ' + ref : ''}`, payment_date: later || free ? null : today });
     setBusy(false);
     if (error) return setMsg(error.message);
-    setCart({}); setName(''); setEmail(''); setRef(''); setMsg(`Sold for ${peso(total)}.`); onDone();
+    setCart({}); setName(''); setEmail(''); setRef('');
+    setMsg(later ? `Recorded. ${name} owes ${peso(total)}; it shows in Orders as Awaiting payment.` : free ? `Recorded as free (value ${peso(total)}).` : `Sold for ${peso(total)}.`); onDone();
   }
   return <div className="grid2">
     <div className="card flush"><div className="list">{stock.filter(s => s.active).map(s =>
-      <div className="item" key={s.sku}><div className="grow"><div className="title">{s.product}</div><div className="sub">{[s.color, s.size].filter(Boolean).join(' · ')} · {s.available} left</div></div>
+      <div className="item" key={s.sku}><div className="grow"><div className="title">{s.product}</div><div className="sub">{[s.color, s.size].filter(Boolean).join(' · ')} · {s.preorder ? 'Pre-order' : s.available + ' left'}</div></div>
         <div className="amt">{peso(s.price_php)}</div>
         <div className="btns"><button className="btn ghost sm icon" aria-label="Less" onClick={() => setCart(c => ({ ...c, [s.sku]: Math.max(0, (c[s.sku] ?? 0) - 1) }))}>−</button>
           <b className="num" style={{ minWidth: 18, textAlign: 'center', alignSelf: 'center' }}>{cart[s.sku] ?? 0}</b>
-          <button className="btn ghost sm icon" aria-label="More" disabled={(cart[s.sku] ?? 0) >= s.available} onClick={() => setCart(c => ({ ...c, [s.sku]: (c[s.sku] ?? 0) + 1 }))}>+</button></div>
+          <button className="btn ghost sm icon" aria-label="More" disabled={!s.preorder && (cart[s.sku] ?? 0) >= s.available} onClick={() => setCart(c => ({ ...c, [s.sku]: (c[s.sku] ?? 0) + 1 }))}>+</button></div>
       </div>)}</div></div>
     <div className="card">
       <b>Sale</b>
       {items.map(i => <div className="row" key={i.sku}><span className="grow">{i.qty}× {i.name}</span><span className="num">{peso(i.qty * i.price)}</span></div>)}
       <div className="row"><b className="grow">Total</b><b className="num">{peso(total)}</b></div>
       <div className="form">
-        <div className="field"><label htmlFor="pn">Customer name</label><input id="pn" value={name} onChange={e => setName(e.target.value)} placeholder="Walk-in" /></div>
+        <div className="field"><label htmlFor="pn">Customer name</label><input id="pn" list="pos-coaches" value={name} onChange={e => setName(e.target.value)} placeholder="Walk-in, or pick a coach" />
+          <datalist id="pos-coaches">{(coaches ?? []).map(c => <option key={c.name} value={'Coach ' + c.name} />)}</datalist></div>
         <div className="field"><label htmlFor="pe">Email (for receipt)</label><input id="pe" type="email" value={email} onChange={e => setEmail(e.target.value)} /></div>
-        <div className="field"><label htmlFor="pm">Paid by</label><select id="pm" value={method} onChange={e => setMethod(e.target.value)}><option>Cash</option><option>GCash</option><option>Bank transfer</option><option>Card</option></select></div>
-        <div className="field"><label htmlFor="pr">Reference</label><input id="pr" value={ref} onChange={e => setRef(e.target.value)} /></div>
+        <div className="field"><label htmlFor="pm">Paid by</label><select id="pm" value={method} onChange={e => setMethod(e.target.value)}><option>Cash</option><option>GCash</option><option>Bank transfer</option><option>Card</option><option>Pay later</option><option>Free / staff</option></select></div>
+        <div className="field"><label htmlFor="pr">{method === 'Pay later' || method === 'Free / staff' ? 'Note' : 'Reference'}</label><input id="pr" value={ref} onChange={e => setRef(e.target.value)} /></div>
       </div>
-      <button className="btn" onClick={sell} disabled={busy}>Complete sale</button>
+      <button className="btn" onClick={sell} disabled={busy}>{method === 'Pay later' ? 'Record, pay later' : method === 'Free / staff' ? 'Record as free' : 'Complete sale'}</button>
       {msg && <div className="small" role="status">{msg}</div>}
     </div>
   </div>;

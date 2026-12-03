@@ -13,14 +13,31 @@ const FROM = Deno.env.get('EMAIL_FROM') ?? `SHERO <${GMAIL_USER ?? 'no-reply@she
 const REPLY_TO = Deno.env.get('EMAIL_REPLY_TO') ?? 'info@shero.com.ph';
 const gmail = GMAIL_USER && GMAIL_PASS ? nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: GMAIL_USER, pass: GMAIL_PASS.replace(/\s/g, '') } }) : null;
 const APP = Deno.env.get('APP_URL') ?? 'https://shero-app.coachperj.workers.dev';
-const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-key' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 const peso = (n: number) => '₱' + Number(n).toLocaleString('en-PH', { maximumFractionDigits: 2 });
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
-async function sendEmail(to: string[], subject: string, text: string, bcc = false) {
+type Cta = { label: string; url: string };
+// SHERO-branded email: plum header with the logo, white card, optional button, simple footer.
+function branded(heading: string, text: string, cta?: Cta, hero?: string) {
+  const body = esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#6d3a70">$1</a>').split(/\n{2,}/).map(p => `<p style="margin:0 0 14px">${p.replace(/\n/g, '<br>')}</p>`).join('');
+  return `<!doctype html><html><body style="margin:0;background:#f4f1f5;font-family:Inter,Segoe UI,Arial,sans-serif;color:#231c25">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1f5;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden">
+<tr><td style="background:#3f2141;padding:22px 28px"><img src="${APP}/logo-white.png" alt="SHERO" height="30" style="display:block;height:30px"></td></tr>
+${hero ? `<tr><td style="background:#3f2141;padding:0 28px 26px;color:#fff;font-size:40px;line-height:1">${hero}</td></tr>` : ''}
+<tr><td style="padding:28px 28px 8px"><h1 style="margin:0 0 16px;font-size:22px;line-height:1.25;color:#3f2141">${esc(heading)}</h1>
+<div style="font-size:15px;line-height:1.6;color:#3a3140">${body}</div>
+${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 18px"><tr><td style="background:#3f2141;border-radius:10px"><a href="${cta.url}" style="display:inline-block;padding:12px 22px;color:#fff;text-decoration:none;font-weight:600;font-size:15px">${esc(cta.label)}</a></td></tr></table>` : ''}
+</td></tr>
+<tr><td style="padding:18px 28px 26px;border-top:1px solid #eee7ef;font-size:12px;color:#8a7f8d;line-height:1.5">SHERO Taekwondo · BGC, Taguig<br>Questions? Just reply to this email.</td></tr>
+</table></td></tr></table></body></html>`;
+}
+
+async function sendEmail(to: string[], subject: string, text: string, bcc = false, opts: { heading?: string; cta?: Cta; hero?: string } = {}) {
   if (!gmail && !RESEND) return { ok: false, reason: 'no-email-sender' };
-  const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#222">${esc(text).replace(/\n/g, '<br>')}</div>`;
+  const html = branded(opts.heading ?? subject, text, opts.cta, opts.hero);
   let sent = 0;
   for (let i = 0; i < to.length; i += 49) {
     const chunk = to.slice(i, i + 49);
@@ -64,10 +81,70 @@ async function roleEmails(roles: string[]) {
   return [...new Set((data ?? []).map(r => r.email.toLowerCase()))];
 }
 
+// Sends a message once: returns false if this key was already sent.
+async function once(key: string) {
+  const { error } = await db.from('notification_log').insert({ key });
+  return !error;
+}
+const manila = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+
+// Every morning: birthdays, SHERO anniversaries, and sessions left in a package.
+async function daily() {
+  const today = manila(); const md = today.slice(5); const year = Number(today.slice(0, 4));
+  const { data: students } = await db.from('students').select('id,name,birth_date,guardian_emails,student_emails').eq('active', true);
+  const [{ data: roster }, { data: plans }, { data: pkgs }] = await Promise.all([
+    db.from('student_roster').select('student_id,start_date'),
+    db.from('billing_plans').select('id,student_id,package_id,description,first_due,last_due,active'),
+    db.from('packages').select('id,name,sessions_included'),
+  ]);
+  const out = { birthdays: 0, anniversaries: 0, sessions: 0 };
+  for (const s of students ?? []) {
+    const to = [...new Set([...(s.guardian_emails ?? []), ...(s.student_emails ?? [])].map((e: string) => e.toLowerCase()))];
+    if (!to.length) continue;
+    const first = String(s.name).split(' ')[0];
+    if (s.birth_date && String(s.birth_date).slice(5) === md && await once(`bday:${s.id}:${year}`)) {
+      await sendEmail(to, `Happy birthday, ${first}! 🎂`, `Everyone at SHERO is wishing ${first} the happiest birthday!\n\nWe're so proud of how hard ${first} trains. Have a wonderful day, and we'll see you on the mat.\n\nWith love,\nThe SHERO coaches`, false, { heading: `Happy birthday, ${first}!`, hero: '🎂🎉' });
+      await push(to, `Happy birthday, ${first}! 🎂`, 'From all of us at SHERO.', '/member/home'); out.birthdays++;
+    }
+    const starts = [...(roster ?? []).filter(r => r.student_id === s.id).map(r => r.start_date), ...(plans ?? []).filter(p => p.student_id === s.id).map(p => p.first_due)].filter(Boolean).sort();
+    const since = starts[0] as string | undefined;
+    if (since && since.slice(5) === md && year > Number(since.slice(0, 4)) && await once(`anniv:${s.id}:${year}`)) {
+      const n = year - Number(since.slice(0, 4));
+      await sendEmail(to, `Happy ${n}-year SHERO anniversary, ${first}!`, `${n} year${n > 1 ? 's' : ''} ago today, ${first} started training at SHERO.\n\nThank you for being part of our community. Here's to many more kicks, belts and medals together!\n\nThe SHERO team`, false, { heading: `${n} year${n > 1 ? 's' : ''} with SHERO!`, hero: '🥋✨' });
+      await push(to, `Happy SHERO anniversary, ${first}!`, `${n} year${n > 1 ? 's' : ''} of training with us.`, '/member/home'); out.anniversaries++;
+    }
+  }
+  // Sessions left: count classes attended since the plan's latest billing date.
+  for (const p of (plans ?? []).filter(p => p.active && (!p.last_due || p.last_due >= today))) {
+    const inc = (pkgs ?? []).find(k => k.id === p.package_id)?.sessions_included;
+    if (!inc) continue;
+    const { data: ch } = await db.from('student_charges').select('due_date').eq('billing_plan_id', p.id).lte('due_date', today).order('due_date', { ascending: false }).limit(1);
+    const from = ch?.[0]?.due_date ?? p.first_due;
+    if (!from || from > today) continue;
+    const { count } = await db.from('student_attendance').select('id', { count: 'exact', head: true }).eq('student_id', p.student_id).gte('date', from).lte('date', today).in('status', ['Present', 'Late']);
+    const left = inc - (count ?? 0);
+    if (![3, 1, 0].includes(left) || !await once(`sess:${p.id}:${from}:${left}`)) continue;
+    const s = (students ?? []).find(x => x.id === p.student_id); if (!s) continue;
+    const to = [...new Set([...(s.guardian_emails ?? []), ...(s.student_emails ?? [])].map((e: string) => e.toLowerCase()))];
+    if (!to.length) continue;
+    const first = String(s.name).split(' ')[0];
+    const what = left === 0 ? `${first} has used all ${inc} sessions` : `${first} has ${left} session${left > 1 ? 's' : ''} left`;
+    await sendEmail(to, `${what} · ${p.description}`, `${what} in ${p.description}.\n\n${left === 0 ? 'Renew now so training continues without a break.' : 'Plan ahead and renew so training continues without a break.'}\n\nSee you on the mat,\nSHERO`, false,
+      { heading: left === 0 ? 'Time to renew' : `${left} session${left > 1 ? 's' : ''} left`, cta: { label: 'Renew in the app', url: `${APP}/member/profiles` } });
+    await push(to, left === 0 ? 'Package used up' : `${left} session${left > 1 ? 's' : ''} left`, `${what} in ${p.description}.`, '/member/profiles'); out.sessions++;
+  }
+  return { ok: true, ...out };
+}
+
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
     const b = await req.json();
+    if (b.kind === 'daily') {
+      const { data: k } = await db.from('server_secrets').select('value').eq('key', 'cron').maybeSingle();
+      if (!k || req.headers.get('x-cron-key') !== k.value) return json({ ok: false }, 403);
+      return json(await daily());
+    }
     if (b.kind === 'push-key') return json({ publicKey: (await vapid()).publicKey });
 
     const token = req.headers.get('Authorization')?.replace('Bearer ', '') ?? '';
@@ -80,12 +157,13 @@ Deno.serve(async req => {
     switch (b.kind) {
       case 'test': { // staff: check that sending works, to their own email
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
-        return json(await sendEmail([email], 'SHERO app test email', 'This is a test from the SHERO app. Emails are working.'));
+        return json(await sendEmail([email], 'SHERO app test email', 'This is a test from the SHERO app. Emails are working, and this is how they look.', false, { heading: 'Emails are working!', cta: { label: 'Open the SHERO app', url: APP } }));
       }
       case 'email': { // staff: invoices, blasts, anything
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const to = (b.to as string[]).filter(x => /@/.test(x));
-        return json(await sendEmail(to, String(b.subject), String(b.text), to.length > 1 && b.bcc !== false));
+        return json(await sendEmail(to, String(b.subject), String(b.text), to.length > 1 && b.bcc !== false,
+          { heading: b.heading ? String(b.heading) : undefined, cta: b.ctaLabel && b.ctaUrl ? { label: String(b.ctaLabel), url: String(b.ctaUrl) } : undefined }));
       }
       case 'push': { // staff: announcements, schedule changes
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
@@ -96,8 +174,8 @@ Deno.serve(async req => {
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const { data: c } = await db.from('charge_balances').select('*').eq('id', b.id).single();
         const { data: s } = await db.from('students').select('name').eq('id', c.student_id).single();
-        const text = `Hi,\n\nHere is SHERO's invoice for ${s?.name}.\n\nCharge: ${c.description}\nDue date: ${c.due_date}\nAmount: ${peso(c.amount_php)}\nBalance: ${peso(c.balance_php)}\n\nTo pay, sign in to the SHERO app, open Payments, and upload your payment screenshot for this invoice:\n${APP}/member/payments\n\nThank you,\nSHERO`;
-        const r = await sendEmail([b.to], `SHERO invoice · ${c.description}`, text);
+        const text = `Hi,\n\nHere is SHERO's invoice for ${s?.name}.\n\nCharge: ${c.description}\nDue date: ${c.due_date}\nAmount: ${peso(c.amount_php)}\nBalance: ${peso(c.balance_php)}\n\nTo pay, open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.\n\nThank you,\nSHERO`;
+        const r = await sendEmail([b.to], `SHERO invoice · ${c.description}`, text, false, { heading: `Invoice for ${s?.name}`, cta: { label: 'Pay in the app', url: `${APP}/member/payments` } });
         if (r.ok) await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: b.to }).eq('id', b.id);
         await push([b.to], 'New SHERO invoice', `${c.description} · ${peso(c.balance_php)} due ${c.due_date}`, '/member/payments');
         return json(r);
@@ -106,8 +184,8 @@ Deno.serve(async req => {
         const { data: o } = await db.from('merch_orders').select('*').eq('id', b.id).single();
         if (!o || (o.invoice_status?.startsWith('Sent') && !staff)) return json({ ok: false, reason: 'already-sent' });
         const lines = (o.items as { qty: number; name: string; price: number }[]).map(i => `${i.qty}× ${i.name} · ${peso(i.qty * i.price)}`).join('\n');
-        const text = `Hi ${o.name},\n\nThank you for your SHERO order.\n\n${lines}\nTotal: ${peso(o.total_php)}\nFulfilment: ${o.fulfillment}\n\nPlease pay within 3 days and send your payment screenshot here:\n${APP}/shop/order/${o.id}\n\nThank you,\nSHERO`;
-        const r = await sendEmail([o.email], 'Your SHERO order', text);
+        const text = `Hi ${o.name},\n\nThank you for your SHERO order.\n\n${lines}\nTotal: ${peso(o.total_php)}\nFulfilment: ${o.fulfillment}\n\nPlease pay within 3 days, then send your payment screenshot using the button below.\n\nThank you,\nSHERO`;
+        const r = await sendEmail([o.email], 'Your SHERO order', text, false, { heading: 'Thank you for your order!', cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` } });
         if (r.ok) await db.from('merch_orders').update({ invoice_status: 'Sent ' + new Date().toISOString().slice(0, 10) }).eq('id', o.id);
         if (!staff) await push(await roleEmails(['admin']), 'New shop order', `${o.name} · ${peso(o.total_php)}`, '/admin/merch?t=Orders');
         return json(r);
@@ -116,7 +194,7 @@ Deno.serve(async req => {
         const { data: g } = await db.from('registration_requests').select('*').eq('id', b.id).single();
         if (!g || g.receipt_email_status) return json({ ok: false, reason: 'already-sent' });
         const text = `Hi,\n\nWe received the SHERO registration for ${[g.first_name, g.last_name].filter(Boolean).join(' ')}.\nPackage: ${g.package ?? ''}\nPreferred start: ${g.preferred_start ?? ''}\n\nWe'll email you once your enrolment is confirmed.\n\nThank you,\nSHERO`;
-        const r = await sendEmail([g.email], 'SHERO registration received', text);
+        const r = await sendEmail([g.email], 'SHERO registration received', text, false, { heading: 'Welcome to SHERO!', hero: '🥋' });
         await db.from('registration_requests').update({ receipt_email_status: r.ok ? 'Sent' : 'Not sent' }).eq('id', g.id);
         await push(await roleEmails(['admin']), 'New registration', [g.first_name, g.last_name].filter(Boolean).join(' '), '/admin/members?t=Registrations');
         return json(r);
@@ -127,6 +205,7 @@ Deno.serve(async req => {
           proof: [['finance'], 'Payment screenshot to check', 'A family sent a payment screenshot.', '/finance/proofs'],
           'family-request': [['admin'], 'New family request', 'A family sent a class or package request.', '/admin/members?t=Family%20requests'],
           'coach-request': [['admin'], 'New coach request', 'A coach sent a leave, availability or private class request.', '/admin/coaches?t=Requests'],
+          booking: [['admin'], 'New booking request', 'A member asked to book the studio or a private class.', '/admin/schedule?t=Calendar'],
         };
         const a = A[b.type]; if (!a) return json({ ok: false }, 400);
         return json(await push(await roleEmails(a[0]), a[1], a[2], a[3]));

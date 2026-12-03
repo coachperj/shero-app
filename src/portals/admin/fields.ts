@@ -130,6 +130,8 @@ export const F: Record<string, Field[]> = {
     { key: 'price_php', label: 'Price (₱)', type: 'number', required: true },
     { key: 'stock_added', label: 'Total stock received', type: 'number' },
     { key: 'low_stock', label: 'Low-stock alert at', type: 'number' },
+    { key: 'preorder', label: 'Pre-order (sell without stock)', type: 'bool' },
+    { key: 'personalize_php', label: 'Name printing add-on (₱, blank = not offered)', type: 'number' },
     { key: 'active', label: 'Selling', type: 'bool' },
   ],
   merch_orders: [

@@ -378,7 +378,7 @@ function MerchFinance() {
       {r.status === 'For verification' && <>
         <button className="btn sm" onClick={async () => { await postMerch(r); reload(); }}>Confirm deposit</button>
         <button className="btn ghost sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Awaiting payment', proof_path: null }).eq('id', r.id); reload(); }}>Decline proof</button></>}
-      {['Paid', 'Completed', 'Ready for pickup', 'Shipped'].includes(r.status) && r.ledger_status !== 'Posted' &&
+      {['Paid', 'Completed', 'Ready for pickup', 'Shipped'].includes(r.status) && r.ledger_status !== 'Posted' && r.ledger_status !== 'No charge' &&
         <button className="btn ghost sm" onClick={async () => { await postMerch(r); reload(); }}>Post to ledger</button>}
     </>}
     columns={[

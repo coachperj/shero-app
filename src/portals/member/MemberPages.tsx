@@ -8,6 +8,7 @@ import { DAY } from '../../lib/lookups';
 import { notify } from '../../lib/notify';
 import Loading from '../../components/Loading';
 import Dialog from '../../components/Dialog';
+import PayInfo from '../../components/PayInfo';
 import SubTabs, { useSubTab } from '../../components/SubTabs';
 import { ShopCatalog, OrderPage } from '../../public/Shop';
 import { useFamily, type Student } from './family';
@@ -15,15 +16,79 @@ import { Route, Routes } from 'react-router-dom';
 import { titleCase } from '../admin/ClassList';
 
 const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
-const pill = (s: string) => <span className={'pill ' + (/approved|paid|enrolled/i.test(s) ? 'ok' : /declined|cancel/i.test(s) ? 'bad' : 'warn')}>{s}</span>;
+const pill = (s: string) => <span className={'pill ' + (/approved|paid|enrolled|confirmed|scheduled/i.test(s) ? 'ok' : /declined|cancel/i.test(s) ? 'bad' : 'warn')}>{s}</span>;
 const NoKids = () => <div className="empty">Your children's profiles will show here once SHERO links them to this email. You can ask for that under Profiles.</div>;
 
 // ── Schedule: upcoming classes, sign-ups for events and extra training, class requests ──
-const STABS = ['Classes', 'Sign-ups', 'Requests'];
+const STABS = ['My classes', 'Timetable', 'Book', 'Sign-ups', 'Requests'];
 export function MemberSchedule() {
   const [t, setT] = useSubTab(STABS);
   return <><h2 className="h">Schedule</h2><SubTabs tabs={STABS} cur={t} set={setT} />
-    {t === 'Classes' && <Upcoming />}{t === 'Sign-ups' && <SignUps />}{t === 'Requests' && <ClassRequests />}</>;
+    {t === 'My classes' && <Upcoming />}{t === 'Timetable' && <Timetable />}{t === 'Book' && <Book />}{t === 'Sign-ups' && <SignUps />}{t === 'Requests' && <ClassRequests />}</>;
+}
+
+// The studio's full weekly class timetable.
+function Timetable() {
+  const { data, error } = useLoad('member-timetable', async () =>
+    (await supabase.from('class_slots').select('id,day_of_week,class_name,start_time,end_time,registration_label').eq('active', true).order('day_of_week').order('start_time')).data ?? []);
+  if (!data) return <Loading error={error} />;
+  const days = [1, 2, 3, 4, 5, 6, 0].map(d => ({ d, rows: data.filter(s => s.day_of_week === d) })).filter(x => x.rows.length);
+  return <>{days.map(({ d, rows }) => <div key={d}><h3 className="sec">{DAY[d]}</h3>
+    <div className="card flush"><div className="list">{rows.map(s => <div className="item" key={s.id}>
+      <div className="grow"><div className="title">{s.registration_label || titleCase(s.class_name)}</div><div className="sub">{time12(s.start_time)}–{time12(s.end_time)}</div></div>
+    </div>)}</div></div></div>)}
+    <div className="small">Want to join one of these? Use Requests. For extra training, a private class or renting the studio, use Book.</div></>;
+}
+
+// Members ask for a private class or a studio rental. SHERO confirms it and sends the invoice.
+function Book() {
+  const fam = useFamily();
+  const today = manilaToday();
+  const [v, setV] = useState({ kind: 'Private class', date: '', start: '', end: '', student: '', activity: '', notes: '' });
+  const [msg, setMsg] = useState('');
+  const { data, error, refresh } = useLoad('member-book:' + fam.email + v.date, async () => {
+    const [r, p, busy] = await Promise.all([
+      supabase.from('studio_rentals').select('id,date,start_time,end_time,activity,status').eq('requested_by', fam.email).gte('date', today).order('date'),
+      supabase.from('private_classes').select('id,date,start_time,end_time,class_name,status').eq('created_by', fam.email).gte('date', today).order('date'),
+      v.date ? supabase.rpc('busy_times', { p_from: v.date, p_to: v.date }) : Promise.resolve({ data: [] }),
+    ]);
+    const mine = [...(r.data ?? []).map(x => ({ ...x, what: 'Studio rental' + (x.activity ? ': ' + x.activity : '') })), ...(p.data ?? []).map(x => ({ ...x, what: x.class_name }))]
+      .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
+    return { mine, busy: (busy.data ?? []) as { start_time: string; end_time: string; kind: string }[] };
+  });
+  if (!fam.data || !data) return <Loading error={fam.error || error} />;
+  const rental = v.kind === 'Studio rental';
+  async function send() {
+    setMsg('');
+    if (!v.date || !v.start || !v.end) return setMsg('Choose the date and times.');
+    if (v.end <= v.start) return setMsg('The end time must be after the start time.');
+    if (data!.busy.some(b => v.start < b.end_time.slice(0, 5) && v.end > b.start_time.slice(0, 5))) return setMsg('The studio is already booked at that time. Try another time.');
+    const who = fam.data!.students.find(s => s.id === v.student) ?? fam.data!.students[0];
+    const { error } = rental
+      ? await supabase.from('studio_rentals').insert({ date: v.date, start_time: v.start, end_time: v.end, client_name: fam.data!.students[0]?.contact_name || fam.email, activity: v.activity || null, notes: v.notes || null, status: 'Pending', requested_by: fam.email })
+      : await supabase.from('private_classes').insert({ date: v.date, start_time: v.start, end_time: v.end, class_name: 'Private class' + (who ? ' · ' + who.name : ''), student_name: who?.name ?? null, session_type: 'Private', status: 'Pending', family_visible: false, notes: v.notes || null, created_by: fam.email });
+    if (error) return setMsg(error.message);
+    notify({ kind: 'alert', type: 'booking' });
+    setMsg('Request sent. SHERO will confirm it and send the details.'); setV({ ...v, start: '', end: '', notes: '', activity: '' }); refresh();
+  }
+  return <>
+    <div className="card"><b>Book the studio or a coach</b>
+      <div className="small">For extra training and events, see Sign-ups.</div>
+      <div className="btns" role="group" style={{ margin: "10px 0" }}>{['Private class', 'Studio rental'].map(k => <button key={k} className={'btn sm' + (v.kind === k ? '' : ' ghost')} aria-pressed={v.kind === k} onClick={() => setV({ ...v, kind: k })}>{k}</button>)}</div>
+      <div className="form">
+        {!rental && fam.data.students.length > 0 && <div className="field"><label htmlFor="bk-s">Student</label><select id="bk-s" value={v.student} onChange={e => setV({ ...v, student: e.target.value })}>{fam.data.students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>}
+        {rental && <div className="field"><label htmlFor="bk-a">What is it for?</label><input id="bk-a" value={v.activity} onChange={e => setV({ ...v, activity: e.target.value })} placeholder="e.g. Birthday party, dance practice" /></div>}
+        <div className="field"><label htmlFor="bk-d">Date</label><input id="bk-d" type="date" min={today} value={v.date} onChange={e => setV({ ...v, date: e.target.value })} /></div>
+        <div className="field"><label htmlFor="bk-st">From</label><input id="bk-st" type="time" step={1800} value={v.start} onChange={e => setV({ ...v, start: e.target.value })} /></div>
+        <div className="field"><label htmlFor="bk-en">To</label><input id="bk-en" type="time" step={1800} value={v.end} onChange={e => setV({ ...v, end: e.target.value })} /></div>
+        <div className="field"><label htmlFor="bk-n">Notes (optional)</label><input id="bk-n" value={v.notes} onChange={e => setV({ ...v, notes: e.target.value })} placeholder={rental ? 'Number of people, equipment' : 'Preferred coach, goals'} /></div>
+      </div>
+      {v.date && <div className="small">{data.busy.length ? 'Already booked that day: ' + data.busy.map(b => `${time12(b.start_time)}–${time12(b.end_time)}`).join(', ') + '. Regular classes are in the Timetable.' : 'No rentals or private classes booked that day yet. Regular classes are in the Timetable.'}</div>}
+      <div className="btns"><button className="btn" onClick={send}>Send request</button>{msg && <span className="small" role="status">{msg}</span>}</div>
+    </div>
+    {data.mine.length > 0 && <><h3 className="sec">Your bookings</h3><div className="card flush"><div className="list">{data.mine.map(b => <div className="item" key={b.id}>
+      <div className="grow"><div className="title">{b.what}</div><div className="sub">{fmt(b.date)} · {time12(b.start_time)}–{time12(b.end_time)}</div></div>{pill(b.status ?? 'Pending')}</div>)}</div></div></>}
+  </>;
 }
 
 function Upcoming() {
@@ -148,7 +213,6 @@ export function MemberPayments() {
 }
 
 function PayDialog({ c, uid, email, onClose, onDone }: { c: Record<string, any>; uid: string; email: string; onClose: () => void; onDone: () => void }) {
-  const { data: info } = useLoad('payinfo', async () => (await supabase.rpc('payment_info')).data as string ?? '');
   const [file, setFile] = useState<File | null>(null); const [amt, setAmt] = useState(String(c.balance_php));
   const [ref, setRef] = useState(''); const [date, setDate] = useState(manilaToday()); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   async function send() {
@@ -165,7 +229,7 @@ function PayDialog({ c, uid, email, onClose, onDone }: { c: Record<string, any>;
   }
   return <Dialog title="Pay invoice" onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send screenshot'}</button></>}>
     <div className="small">{c.description} · balance {peso(c.balance_php)}</div>
-    {info && <div className="notice"><b>How to pay</b><p style={{ whiteSpace: 'pre-line' }}>{info}</p></div>}
+    <PayInfo />
     <div className="form">
       <div className="field full"><label htmlFor="p-f">Payment screenshot</label><input id="p-f" type="file" accept="image/*,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div>
       <div className="field"><label htmlFor="p-a">Amount paid (₱)</label><input id="p-a" type="number" inputMode="decimal" value={amt} onChange={e => setAmt(e.target.value)} /></div>
