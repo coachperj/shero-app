@@ -5,6 +5,7 @@ import Members from './sections/Members';
 import Coaches from './sections/Coaches';
 import Merch from './sections/Merch';
 import TeamAccess from './TeamAccess';
+import Settings from './Settings';
 
 // Same sections as the old Operations Admin.
 export default function AdminPortal() {
@@ -14,6 +15,6 @@ export default function AdminPortal() {
     { path: 'members', label: 'Members', icon: 'users', element: <Members /> },
     { path: 'coaches', label: 'Coaches', icon: 'clock', element: <Coaches /> },
     { path: 'merch', label: 'Shop', icon: 'bag', element: <Merch /> },
-    { path: 'access', label: 'Access', icon: 'shield', element: <TeamAccess /> },
+    { path: 'access', label: 'Access', icon: 'shield', element: <><TeamAccess /><Settings /></> },
   ]} />;
 }

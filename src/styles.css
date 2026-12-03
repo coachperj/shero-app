@@ -261,3 +261,22 @@ a.card{text-decoration:none}
 .ev span{white-space:normal}
 .thumb{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--soft);flex:none}
 .thumb.lg{width:72px;height:72px}
+.badge-dot{position:absolute;top:7px;right:7px;width:7px;height:7px;border-radius:50%;background:var(--gold)}
+/* Choice cards (registration packages and classes) */
+.pickgrid:has(.pick){grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px;border:0;padding:0}
+.pick{display:flex;flex-direction:column;gap:2px;border:1px solid var(--line);border-radius:12px;padding:12px 14px;cursor:pointer;background:var(--card)}
+.pick input{position:absolute;opacity:0;pointer-events:none}
+.pick b{font-size:.92rem} .pick span{font-size:.82rem;color:var(--ink-2)} .pick small{font-size:.76rem;color:var(--muted)}
+.pick.on{border-color:var(--plum-2);box-shadow:inset 0 0 0 1px var(--plum-2);background:var(--soft)}
+.pick:focus-within{outline:2px solid var(--plum-2);outline-offset:2px}
+/* Shop */
+.shopgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:12px}
+.product{gap:8px;padding:12px}
+.product img,.product .ph{width:100%;aspect-ratio:1;object-fit:cover;border-radius:10px;background:var(--soft)}
+.product select{min-height:40px;width:100%}
+.cartbar{position:sticky;bottom:12px;flex-direction:row;align-items:center;gap:10px;z-index:5}
+.screen.public .view{max-width:860px;margin:0 auto;width:100%;padding-bottom:40px}
+.btn.onplum{background:rgba(255,255,255,.12);color:#fff}
+.igframe{width:100%;max-width:440px;aspect-ratio:4/5.4;border:0;border-radius:12px;background:var(--soft)}
+.iconbtn.plain{background:var(--card);color:var(--ink);box-shadow:var(--shadow)}
+.btn.onplum{text-decoration:none}

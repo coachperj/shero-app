@@ -18,7 +18,7 @@ export async function loadSchedule(from: string, to: string) {
     supabase.from('class_slots').select('id,day_of_week,class_name,start_time,end_time,head_coach_id,assistant_coach_ids,location_type').eq('active', true),
     supabase.from('schedule_overrides').select('date,slot_id,status,head_coach_id,assistant_coach_ids,team_override,reason,edit_name,edit_start,edit_end,edit_location')
       .gte('date', from).lte('date', to),
-    supabase.from('coaches').select('id,name,color').eq('active', true),
+    supabase.from('coach_names').select('id,name,color').eq('active', true),
   ]);
   const err = slots.error || overrides.error || coaches.error;
   if (err) throw new Error(err.message);

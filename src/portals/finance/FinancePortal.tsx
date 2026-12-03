@@ -11,6 +11,7 @@ import Dialog from '../../components/Dialog';
 import Loading from '../../components/Loading';
 import Icon from '../../components/Icon';
 import { Payroll } from '../admin/sections/Coaches';
+import { notify } from '../../lib/notify';
 
 // Same sections as the old Finance portal.
 export default function FinancePortal() {
@@ -148,17 +149,24 @@ function SendInvoice({ c, onClose }: { c: Row; onClose: () => void }) {
   const s = L.data?.students.find(x => x.id === c.student_id);
   const emails = [...(s?.guardian_emails ?? []), ...(s?.student_emails ?? [])];
   const [to, setTo] = useState(emails[0] ?? '');
+  const [msg, setMsg] = useState('');
   async function go() {
+    setMsg('Sending…');
+    const r = await notify({ kind: 'invoice', id: c.id, to });
+    if (r.ok) { setMsg(''); return onClose(); }
+    if (r.reason !== 'no-email-sender') return setMsg(r.reason ?? 'Could not send.');
+    // No email sender yet: open the invoice in your own email app and record it.
     const body = `Student: ${s?.name}\nCharge: ${c.description}\nDue date: ${c.due_date}\nAmount: ${peso(c.amount_php)}\nBalance: ${peso(c.balance_php)}\n\nSign in to the SHERO app, open Payments, and upload your payment screenshot for this invoice:\n${location.origin}/member/payments`;
     await supabase.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: to }).eq('id', c.id);
     location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent('SHERO invoice · ' + c.description)}&body=${encodeURIComponent(body)}`;
     onClose();
   }
-  return <Dialog title="Send invoice" onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={!to} onClick={go}>Open email</button></>}>
+  return <Dialog title="Send invoice" onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={!to} onClick={go}>Send invoice</button></>}>
     <div className="small">{s?.name} · {c.description} · balance {peso(c.balance_php)}</div>
     {emails.length === 0 ? <div className="notice change"><p>This student has no guardian email. Add one under Admin → Members → Students.</p></div> :
       <div className="field"><label htmlFor="inv-to">Send to</label><select id="inv-to" value={to} onChange={e => setTo(e.target.value)}>{emails.map(e => <option key={e}>{e}</option>)}</select></div>}
-    <div className="small">Opens your email app with the invoice written for you. Automatic sending comes once an email sender is connected.</div>
+    <div className="small">Emails the invoice from SHERO and notifies the family in the app. If the email sender isn't set up yet, it opens in your own email app instead.</div>
+    {msg && <div className="small" role="status">{msg}</div>}
   </Dialog>;
 }
 
@@ -360,8 +368,11 @@ function MerchFinance() {
     actions={(r, reload) => <>
       {r.proof_path && <button className="btn ghost sm" onClick={() => openProof(r.proof_path)}>Proof</button>}
       {['Awaiting payment', 'For verification'].includes(r.status) && <button className="btn ghost sm" onClick={async () => {
-        await supabase.from('merch_orders').update({ invoice_status: 'Sent ' + manilaToday() }).eq('id', r.id);
-        location.href = `mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent('SHERO shop order')}&body=${encodeURIComponent(`Hi ${r.name},\n\nYour order: ${items(r)}\nTotal: ${peso(r.total_php)}\n\nPlease pay and send your payment screenshot so we can prepare your order.\n\nThank you,\nSHERO`)}`;
+        const x = await notify({ kind: 'order', id: r.id });
+        if (!x.ok && x.reason === 'no-email-sender') {
+          await supabase.from('merch_orders').update({ invoice_status: 'Sent ' + manilaToday() }).eq('id', r.id);
+          location.href = `mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent('SHERO shop order')}&body=${encodeURIComponent(`Hi ${r.name},\n\nYour order: ${items(r)}\nTotal: ${peso(r.total_php)}\n\nPlease pay and send your payment screenshot here:\n${location.origin}/shop/order/${r.id}\n\nThank you,\nSHERO`)}`;
+        } else if (!x.ok) alert(x.reason);
         reload();
       }}>Resend invoice</button>}
       {r.status === 'For verification' && <>

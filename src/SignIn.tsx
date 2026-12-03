@@ -52,6 +52,7 @@ export default function SignIn() {
         <button type="button" className="linkbtn" onClick={reset}>Forgot password?</button>
         {msg && <p className="small" role="status" style={{ margin: 0 }}>{msg}</p>}
       </form>
+      <p className="small" style={{ textAlign: 'center' }}>New to SHERO? <a href="/register">Register here</a> · <a href="/shop">Visit the shop</a></p>
       <p className="foot">SHERO Taekwondo</p>
     </div>
   );

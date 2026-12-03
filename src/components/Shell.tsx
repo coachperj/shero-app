@@ -4,6 +4,8 @@ import { NavLink, Route, Routes, Navigate, useNavigate, useLocation } from 'reac
 import { supabase } from '../lib/supabase';
 import { useAuth, type Role } from '../lib/auth';
 import Icon from './Icon';
+import { enablePush, pushIsOn, pushSupported } from '../lib/notify';
+import { useEffect } from 'react';
 
 export type Tab = { path: string; label: string; icon: string; element: ReactNode };
 
@@ -30,6 +32,21 @@ function ThemeButton() {
     <Icon name={dark ? 'sun' : 'moon'} size={17} /></button>;
 }
 
+// Bell: turns on push notifications for this device.
+function PushButton() {
+  const { session } = useAuth();
+  const [on, setOn] = useState(false);
+  useEffect(() => { pushIsOn().then(setOn); }, []);
+  if (!pushSupported() && !/iPhone|iPad/.test(navigator.userAgent)) return null;
+  const go = async () => {
+    if (on) return alert('Notifications are on for this device.');
+    try { await enablePush(session?.user.email ?? ''); setOn(true); alert('Notifications are on. You\'ll get SHERO updates on this device.'); }
+    catch (e) { alert(e instanceof Error ? e.message : 'Could not turn on notifications.'); }
+  };
+  return <button className="iconbtn" aria-label={on ? 'Notifications are on' : 'Turn on notifications'} title={on ? 'Notifications on' : 'Turn on notifications'} onClick={go}
+    style={on ? undefined : { position: 'relative' }}><Icon name="bell" size={17} />{!on && <i className="badge-dot" aria-hidden="true" />}</button>;
+}
+
 // wide: Admin and Finance get a website layout (sidebar, wide content) on computers.
 export default function Shell({ label, tabs, wide }: { who?: string; label: string; tabs: Tab[]; wide?: boolean }) {
   const { session } = useAuth();
@@ -39,6 +56,7 @@ export default function Shell({ label, tabs, wide }: { who?: string; label: stri
         <img src="/logo-white.png" alt="SHERO" />
         <PortalSwitch label={label} />
         <div className="who">{session?.user.email}</div>
+        <PushButton />
         <ThemeButton />
         <button className="iconbtn" aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={17} /></button>
       </header>
@@ -50,7 +68,7 @@ export default function Shell({ label, tabs, wide }: { who?: string; label: stri
       </main>
       <nav className="tabs" aria-label="Sections">
         {tabs.map(t => (
-          <NavLink key={t.path} to={t.path} className={({ isActive }) => isActive ? 'on' : ''}>
+          <NavLink key={t.path} to={t.path.replace('/*', '')} className={({ isActive }) => isActive ? 'on' : ''}>
             <Icon name={t.icon} />{t.label}</NavLink>
         ))}
       </nav>

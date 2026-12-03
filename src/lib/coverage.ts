@@ -1,3 +1,4 @@
+import { notify } from './notify';
 import { supabase } from './supabase';
 import { addDays, loadSchedule, weekday, type ClassItem } from './schedule';
 
@@ -71,6 +72,12 @@ export async function findCoverage(from: string, to: string) {
 export async function assignSub(cls: ClassItem, outId: string, inId: string, reason: string) {
   const head = cls.head === outId ? inId : cls.head;
   const assistants = (cls.head === outId ? cls.assistants : cls.assistants.map(a => a === outId ? inId : a)).filter(a => a !== head);
-  return supabase.from('schedule_overrides').upsert({ date: cls.date, slot_id: cls.slotId, status: 'Scheduled', team_override: true,
+  const res = await supabase.from('schedule_overrides').upsert({ date: cls.date, slot_id: cls.slotId, status: 'Scheduled', team_override: true,
     head_coach_id: head, assistant_coach_ids: assistants, reason, updated_at: new Date().toISOString() }, { onConflict: 'date,slot_id' });
+  if (!res.error) {
+    // Tell the covering coach on their phone.
+    const { data: c } = await supabase.from('coaches').select('email').eq('id', inId).maybeSingle();
+    if (c?.email) notify({ kind: 'push', emails: [c.email], title: 'You are covering a class', body: `${cls.name} · ${cls.date} ${cls.start.slice(0, 5)}`, url: '/coach/calendar' });
+  }
+  return res;
 }

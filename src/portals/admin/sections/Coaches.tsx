@@ -1,3 +1,4 @@
+import { notify } from '../../../lib/notify';
 import { useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useLoad } from '../../../lib/useQuery';
@@ -53,6 +54,13 @@ function CoachRequests() {
   const decide = (table: string, id: string, status: string, col = 'status') => async (reload: () => void) => {
     const patch: Row = { [col]: status }; if (table === 'leave_requests') patch.reviewed_at = new Date().toISOString();
     const { error } = await supabase.from(table).update(patch).eq('id', id); if (error) alert(error.message); reload();
+    if (!error) { // let the coach know on their phone
+      const { data: r } = await supabase.from(table).select('*').eq('id', id).maybeSingle();
+      const { data: c } = r?.coach_id || r?.head_coach_id ? await supabase.from('coaches').select('email').eq('id', r.coach_id ?? r.head_coach_id).maybeSingle() : { data: null };
+      const to = [c?.email, r?.created_by].filter(Boolean) as string[];
+      const what = table === 'leave_requests' ? 'leave' : table === 'availability_rules' ? 'schedule preference' : 'private class';
+      if (to.length) notify({ kind: 'push', emails: [...new Set(to)], title: `Your ${what} request`, body: `${status === 'Scheduled' ? 'Approved' : status}`, url: '/coach/requests' });
+    }
   };
   return <>
     <Records table="leave_requests" title="Leave" fields={F.leave_requests} addLabel="Leave" defaults={{ status: 'Approved', start_date: manilaToday(), end_date: manilaToday() }}

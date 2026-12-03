@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
+import { notify, sendEmail } from '../../../lib/notify';
 import { useLoad } from '../../../lib/useQuery';
 import { beltColor, manilaToday } from '../../../lib/format';
 import { useLookups, slotLabel } from '../../../lib/lookups';
@@ -41,6 +42,10 @@ export default function Members() {
     {t === 'Family requests' && <FamilyRequests />}
     {t === 'Announcements' && <Records table="family_announcements" title="Announcements to families" fields={F.family_announcements} addLabel="Announcement"
       defaults={{ active: true, pinned: false, start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }]}
+      actions={r => r.active ? <button className="btn ghost sm" onClick={async () => {
+        const x = await notify({ kind: 'push', roles: ['member'], title: r.title, body: String(r.message).slice(0, 140), url: '/member/home' });
+        alert(x.pushed != null ? `Sent to ${x.pushed} phones with notifications on.` : (x.reason ?? 'Could not send.'));
+      }}>Notify families</button> : null}
       columns={[
         { label: 'From', render: r => r.start_date, className: 'nowrap' },
         { label: 'Title', render: r => <b>{r.pinned ? '📌 ' : ''}{r.title}</b> },
@@ -203,6 +208,8 @@ function EmailBlasts() {
   }, [L.data, data, cls, pkg, today]);
   if (!L.data || !data) return <Loading />;
   const emails = [...new Set(rows.filter(x => sel.includes(x.s.id)).flatMap(x => [...x.s.guardian_emails, ...x.s.student_emails]).map(e => e.toLowerCase()))];
+  const [note, setNote] = useState('');
+  const send = async () => { setNote('Sending…'); const r = await sendEmail(emails, subject, body); setNote(r === 'sent' ? `Sent to ${emails.length} contacts.` : r === 'opened' ? 'Opened in your email app.' : r); };
   const open = () => { location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; };
   return <>
     <div className="card">
@@ -227,7 +234,7 @@ function EmailBlasts() {
       <b>Message</b>
       <div className="field"><label htmlFor="bs">Subject</label><input id="bs" value={subject} onChange={e => setSubject(e.target.value)} /></div>
       <div className="field"><label htmlFor="bb">Message</label><textarea id="bb" rows={6} value={body} onChange={e => setBody(e.target.value)} /></div>
-      <div className="btns"><button className="btn" disabled={!emails.length} onClick={open}>Open in my email app</button>
+      <div className="btns"><button className="btn" disabled={!emails.length || !subject} onClick={send}>Send from SHERO</button><button className="btn ghost" disabled={!emails.length} onClick={open}>Open in my email app</button>{note && <span className="small" role="status">{note}</span>}
         <button className="btn ghost" disabled={!emails.length} onClick={() => navigator.clipboard.writeText(emails.join(', '))}>Copy emails</button></div>
       <div className="small">Opens your email app with everyone in BCC, so families don't see each other's addresses. Sending straight from SHERO comes once an email sender is connected.</div>
     </div>

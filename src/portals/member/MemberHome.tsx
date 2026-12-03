@@ -6,7 +6,10 @@ import Loading from '../../components/Loading';
 
 type Student = { id: string; name: string; belt: string | null };
 type Charge = { id: string; student_id: string; description: string; due_date: string; balance_php: number };
-type Notice = { id: string; title: string; message: string; pinned: boolean; start_date: string };
+type Notice = { id: string; title: string; message: string; pinned: boolean; start_date: string; end_date: string | null; instagram_url: string | null };
+
+// Instagram post links become an embedded post.
+const igEmbed = (u: string | null) => { const m = u?.match(/instagram\.com\/(?:[\w.]+\/)?(p|reel|tv)\/([\w-]+)/); return m ? `https://www.instagram.com/${m[1]}/${m[2]}/embed/` : ''; };
 
 export default function MemberHome() {
   const { session } = useAuth();
@@ -14,23 +17,25 @@ export default function MemberHome() {
   const { data, error } = useLoad('member-home:' + email, async () => {
     const today = manilaToday();
     const { data: students, error: e1 } = await supabase.from('students')
-      .select('id,name,belt').contains('guardian_emails', [email]).eq('active', true);
+      .select('id,name,belt,guardian_emails,student_emails').eq('active', true);
     if (e1) throw e1;
-    const ids = (students ?? []).map(s => s.id);
+    const mine = (students ?? []).filter(s => [...s.guardian_emails, ...s.student_emails].some((e: string) => e.toLowerCase() === email));
+    const ids = mine.map(s => s.id);
     const [{ data: charges }, { data: notices }] = await Promise.all([
       supabase.from('charge_balances').select('id,student_id,description,due_date,balance_php')
         .in('student_id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']).gt('balance_php', 0),
-      supabase.from('family_announcements').select('id,title,message,pinned,start_date')
+      supabase.from('family_announcements').select('id,title,message,pinned,start_date,end_date,instagram_url')
         .eq('active', true).lte('start_date', today).order('pinned', { ascending: false }).order('start_date', { ascending: false }),
     ]);
-    return { today, students: (students ?? []) as Student[], charges: (charges ?? []) as Charge[], notices: (notices ?? []) as Notice[] };
+    return { today, students: mine as Student[], charges: (charges ?? []) as Charge[], notices: ((notices ?? []) as Notice[]).filter(n => !n.end_date || n.end_date >= today) };
   });
 
   if (!data) return <Loading error={error} />;
   const due = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
   return <>
     <h2 className="h">Home</h2>
-    {data.notices.map(n => <div key={n.id} className="notice"><b>{n.title}</b><p>{n.message}</p></div>)}
+    {data.notices.map(n => <div key={n.id} className="notice"><b>{n.pinned ? '📌 ' : ''}{n.title}</b><p style={{ whiteSpace: 'pre-line' }}>{n.message}</p>
+      {igEmbed(n.instagram_url) && <iframe className="igframe" src={igEmbed(n.instagram_url)} title={'Instagram post: ' + n.title} loading="lazy" style={{ marginTop: 10 }} />}</div>)}
     <h3 className="sec">Payments</h3>
     <div className="card flush">
       {data.students.length === 0 ? <div className="empty" style={{ padding: '20px 0' }}>Your children's profiles will show here once they're linked to this email.</div> :

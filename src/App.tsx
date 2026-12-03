@@ -9,6 +9,9 @@ import MemberPortal from './portals/member/MemberPortal';
 import CoachPortal from './portals/coach/CoachPortal';
 import AdminPortal from './portals/admin/AdminPortal';
 import FinancePortal from './portals/finance/FinancePortal';
+import Register from './public/Register';
+import PublicShop, { OrderPage } from './public/Shop';
+import { useLocation } from 'react-router-dom';
 
 const HOME: Record<Role, string> = { member: '/member', coach: '/coach', admin: '/admin', finance: '/finance' };
 // When someone has more than one role, open the highest one; the switcher in the top bar moves between them.
@@ -25,6 +28,11 @@ function Guard({ role, children }: { role: Role; children: JSX.Element }) {
 export default function App() {
   const { session, roles, loading } = useAuth();
   const [askPw, setAskPw] = useState(cameFromEmailLink);
+  const path = useLocation().pathname;
+  // Public pages work without signing in.
+  if (path === '/register') return <Register />;
+  if (path === '/shop') return <PublicShop />;
+  if (path.startsWith('/shop/order/')) return <Routes><Route path="/shop/order/:id" element={<OrderPage />} /></Routes>;
   if (!supabaseConfigured) return <div className="empty">The app isn't connected to its database yet. Add the Supabase keys to .env.local.</div>;
   if (loading) return <div className="view"><Loading /></div>;
   if (session && askPw) return <SetPassword onDone={() => setAskPw(false)} />;
