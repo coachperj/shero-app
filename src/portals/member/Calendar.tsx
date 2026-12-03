@@ -42,7 +42,7 @@ export default function MemberCalendar() {
     return [...Array(first).fill(null), ...Array.from({ length: n }, (_, i) => month.slice(0, 8) + String(i + 1).padStart(2, '0'))];
   }, [month]);
   if (!fam.data || !data) return <Loading error={fam.error || error} />;
-  const classes = (d: string) => (data.days[d] ?? []).slice().sort((a, b) => a.start.localeCompare(b.start));
+  const classes = (d: string) => (data.days[d] ?? []).filter(c => !c.special).sort((a, b) => a.start.localeCompare(b.start));
   const list = classes(day);
   const started = (c: ClassItem) => c.date < today || (c.date === today && c.start.slice(0, 5) <= nowTime());
   async function cancel(b: Booking) {

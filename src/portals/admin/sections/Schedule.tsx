@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useLoad } from '../../../lib/useQuery';
-import { manilaToday, time12 } from '../../../lib/format';
+import { manilaToday, peso, time12 } from '../../../lib/format';
 import { addDays, loadSchedule, weekday, type ClassItem } from '../../../lib/schedule';
 import { useLookups, DAY, slotLabel, type Lookups } from '../../../lib/lookups';
 import Records, { EditRecord, FieldInput, coachName, coachNames, Status, type Row } from '../../../components/Records';
@@ -12,7 +12,7 @@ import Icon from '../../../components/Icon';
 import { F } from '../fields';
 import { titleCase } from '../ClassList';
 
-const TABS = ['Calendar', 'Classes', 'Privates & extra training', 'Studio rentals', 'Events', 'Lessons', 'Training'];
+const TABS = ['Calendar', 'Classes', 'Special classes', 'Privates & extra training', 'Studio rentals', 'Events', 'Lessons', 'Training'];
 
 export default function Schedule() {
   const [t, setT] = useSubTab(TABS);
@@ -20,7 +20,21 @@ export default function Schedule() {
     <div><div className="eyebrow">Schedule</div><h2 className="h">{t === 'Calendar' ? 'Master calendar' : t}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} />
     {t === 'Calendar' && <MasterCalendar />}
-    {t === 'Classes' && <Records table="class_slots" title="Weekly classes" fields={F.class_slots} addLabel="Recurring class"
+    {t === 'Special classes' && <Records table="class_slots" title="Special classes" fields={F.class_slots} addLabel="Special class" cacheKey="rec:special"
+      filter={q => q.eq('is_special', true)} empty="No special classes yet."
+      defaults={{ active: true, is_special: true, family_enrollment: false, location_type: 'Outside', assistant_coach_ids: [], head_rate_php: 1800, assistant_rate_php: 1200 }}
+      order={[{ col: 'day_of_week' }, { col: 'start_time' }]}
+      search={(r, L) => r.class_name + coachName(L, r.head_coach_id)}
+      columns={[
+        { label: 'Day', render: r => DAY[r.day_of_week], className: 'nowrap' },
+        { label: 'Time', render: r => `${time12(r.start_time)}–${time12(r.end_time)}`, className: 'nowrap' },
+        { label: 'Class', render: r => <>{titleCase(r.class_name)}{r.external_venue ? <div className="muted">{r.external_venue}</div> : null}</> },
+        { label: 'Head', render: (r, L) => coachName(L, r.head_coach_id) },
+        { label: 'Assistants', render: (r, L) => coachNames(L, r.assistant_coach_ids) },
+        { label: 'Coach pay', render: r => `Head ${peso(r.head_rate_php ?? 0)} · Asst ${peso(r.assistant_rate_php ?? 0)}` },
+        { label: 'Status', render: r => r.active ? <Status s="Active" /> : <Status s="Inactive" /> },
+      ]} />}
+    {t === 'Classes' && <Records table="class_slots" title="Weekly classes" fields={F.class_slots} addLabel="Recurring class" filter={q => q.eq('is_special', false)}
       defaults={{ active: true, location_type: 'Inside', assistant_coach_ids: [] }} order={[{ col: 'day_of_week' }, { col: 'start_time' }]}
       search={(r, L) => r.class_name + coachName(L, r.head_coach_id)}
       columns={[

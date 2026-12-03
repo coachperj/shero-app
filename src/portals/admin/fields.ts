@@ -13,7 +13,10 @@ export const F: Record<string, Field[]> = {
     { key: 'assistant_coach_ids', label: 'Assistant coaches', type: 'coaches' },
     { key: 'external_venue', label: 'Outside venue' },
     { key: 'registration_label', label: 'Label on registration form' },
-    { key: 'family_enrollment', label: 'Families can sign up from the Member portal', type: 'bool', full: true },
+    { key: 'family_enrollment', label: 'Members can sign up from the Member portal', type: 'bool', full: true },
+    { key: 'is_special', label: 'Special class (paid at its own coach rates below)', type: 'bool', full: true },
+    { key: 'head_rate_php', label: 'Special class: head coach pay per class (₱)', type: 'number' },
+    { key: 'assistant_rate_php', label: 'Special class: assistant pay per class (₱)', type: 'number' },
     { key: 'active', label: 'Active', type: 'bool' },
   ],
   private_classes: [

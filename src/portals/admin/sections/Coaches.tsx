@@ -163,10 +163,11 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   const timedIn = new Set(data.logs.map(l => l.date + l.coach_id));
   const mins = (a: string, b: string) => { const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - h1 * 60 - m1; };
   const rows = L.data.coaches.filter(c => c.active).map(c => {
-    let regular = 0, pay = 0, priv = 0, extra = 0, act = 0;
+    let regular = 0, pay = 0, priv = 0, extra = 0, act = 0, special = 0, specialPay = 0;
     for (const [d, list] of Object.entries(data.sched.days)) for (const k of list) {
       if (k.cancelled || !(k.head === c.id || k.assistants.includes(c.id))) continue;
       if (!worked.has(d + k.slotId + c.id) && !timedIn.has(d + c.id)) continue;
+      if (k.special) { special++; specialPay += Number((k.head === c.id ? k.headRate : k.assistantRate) ?? 0); continue; }
       regular++;
       if (c.pay_basis === 'hourly_tiered') { const m = mins(k.start, k.end); pay += Number(c.first_hour_rate_php ?? 0) + Math.max(0, Math.ceil((m - 60) / 60)) * Number(c.next_hour_rate_php ?? 0); }
       else if (c.pay_basis !== 'monthly') pay += Number(c.rate_per_session_php ?? 0);
@@ -174,14 +175,14 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
     for (const p of data.priv) if (p.head_coach_id === c.id || (p.assistant_coach_ids ?? []).includes(c.id)) {
       if (String(p.session_type).toLowerCase().startsWith('extra')) extra++; else priv++; act += Number(p.coach_rate_php ?? 0);
     }
-    const total = c.pay_basis === 'monthly' ? (fullMonth ? Number(c.monthly_rate_php ?? 0) + act : null) : pay + act;
-    return { c, regular, priv, extra, total, saved: data.runs.find(r => r.coach_id === c.id) };
+    const total = c.pay_basis === 'monthly' ? (fullMonth ? Number(c.monthly_rate_php ?? 0) + act + specialPay : null) : pay + act + specialPay;
+    return { c, regular, special, specialPay, priv, extra, total, saved: data.runs.find(r => r.coach_id === c.id) };
   });
   async function save() {
     const pay = rows.filter(r => r.total != null);
     if (pay.some(r => r.saved?.status === 'Approved')) return alert('Some coaches already have approved payroll for this period.');
     for (const r of pay) {
-      const row = { period_start: start, period_end: end, coach_id: r.c.id, regular_sessions: r.regular, private_sessions: r.priv, extra_sessions: r.extra,
+      const row = { period_start: start, period_end: end, coach_id: r.c.id, regular_sessions: r.regular, private_sessions: r.priv, extra_sessions: r.extra, special_sessions: r.special, special_php: r.specialPay,
         pay_basis: r.c.pay_basis, rate_php: r.c.pay_basis === 'monthly' ? r.c.monthly_rate_php : r.c.rate_per_session_php ?? r.c.first_hour_rate_php, total_php: r.total, status: 'Draft' };
       const { error } = r.saved ? await supabase.from('payroll_runs').update(row).eq('id', r.saved.id) : await supabase.from('payroll_runs').insert(row);
       if (error) return alert(error.message);
@@ -198,10 +199,10 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
       {!readOnly && <><button className="btn ghost sm" onClick={save}>Save as draft</button>
       <button className="btn sm" disabled={!data.runs.length} onClick={approve}>Approve</button></>}
     </div>
-    <div className="card flush tblwrap"><table className="tbl"><thead><tr><th>Coach</th><th>Basis</th><th>Classes</th><th>Private</th><th>Extra</th><th>Total</th><th>Saved</th></tr></thead>
+    <div className="card flush tblwrap"><table className="tbl"><thead><tr><th>Coach</th><th>Basis</th><th>Classes</th><th>Special classes</th><th>Special pay</th><th>Private</th><th>Extra</th><th>Total</th><th>Saved</th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.c.id}><td><b><i className="dot" style={{ background: r.c.color ?? '#ccc' }} />{r.c.name}</b></td><td className="muted">{payText(r.c)}</td>
-        <td className="num">{r.regular}</td><td className="num">{r.priv}</td><td className="num">{r.extra}</td>
+        <td className="num">{r.regular}</td><td className="num">{r.special}</td><td className="num">{r.specialPay ? peso(r.specialPay) : ''}</td><td className="num">{r.priv}</td><td className="num">{r.extra}</td>
         <td className="num"><b>{r.total == null ? 'Full month only' : peso(r.total)}</b></td><td><Status s={r.saved?.status} /></td></tr>)}</tbody></table></div>
-    <div className="small">Classes count when the coach is marked Present, Late or Substitute in Coach attendance, or timed in by GPS that day. Privates and extra training count when marked Completed.</div>
+    <div className="small">Classes count when the coach is marked Present, Late or Substitute in Coach attendance, or timed in by GPS that day. Privates and extra training count when marked Completed. Special classes (like Pebble Brook) are paid at their own head and assistant rates, on top of a monthly coach's pay.</div>
   </>;
 }
