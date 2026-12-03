@@ -90,6 +90,9 @@ const manila = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' 
 
 // Every morning: birthdays, SHERO anniversaries, and sessions left in a package.
 async function daily() {
+  // Families only get automatic emails once SHERO switches them on (Admin → Access).
+  const { data: flag } = await db.from('app_settings').select('value').eq('key', 'auto_emails').maybeSingle();
+  if (flag?.value !== 'on') return { ok: true, skipped: 'automatic emails are off' };
   const today = manila(); const md = today.slice(5); const year = Number(today.slice(0, 4));
   const { data: students } = await db.from('students').select('id,name,birth_date,guardian_emails,student_emails').eq('active', true);
   const [{ data: roster }, { data: plans }, { data: pkgs }] = await Promise.all([
@@ -114,15 +117,13 @@ async function daily() {
       await push(to, `Happy SHERO anniversary, ${first}!`, `${n} year${n > 1 ? 's' : ''} of training with us.`, '/member/home'); out.anniversaries++;
     }
   }
-  // Sessions left: count classes attended since the plan's latest billing date.
-  for (const p of (plans ?? []).filter(p => p.active && (!p.last_due || p.last_due >= today))) {
-    const inc = (pkgs ?? []).find(k => k.id === p.package_id)?.sessions_included;
-    if (!inc) continue;
-    const { data: ch } = await db.from('student_charges').select('due_date').eq('billing_plan_id', p.id).lte('due_date', today).order('due_date', { ascending: false }).limit(1);
-    const from = ch?.[0]?.due_date ?? p.first_due;
-    if (!from || from > today) continue;
-    const { count } = await db.from('student_attendance').select('id', { count: 'exact', head: true }).eq('student_id', p.student_id).gte('date', from).lte('date', today).in('status', ['Present', 'Late']);
-    const left = inc - (count ?? 0);
+  // Sessions left in the plan's current period (classes attended plus classes booked on the package).
+  for (const p of (plans ?? []).filter(p => p.active && (!p.first_due || p.first_due <= today))) {
+    if (!(pkgs ?? []).find(k => k.id === p.package_id)?.sessions_included) continue;
+    const { data: u } = await db.rpc('plan_usage', { p_plan: p.id, p_date: today });
+    const use = (u ?? [])[0] as { period_start: string; included: number; used: number } | undefined;
+    if (!use || use.used === 0) continue; // nothing used yet in this period, e.g. an old pass
+    const inc = use.included, left = inc - use.used, from = use.period_start;
     if (![3, 1, 0].includes(left) || !await once(`sess:${p.id}:${from}:${left}`)) continue;
     const s = (students ?? []).find(x => x.id === p.student_id); if (!s) continue;
     const to = [...new Set([...(s.guardian_emails ?? []), ...(s.student_emails ?? [])].map((e: string) => e.toLowerCase()))];
@@ -170,10 +171,16 @@ Deno.serve(async req => {
         const to = [...(b.emails ?? []), ...(b.roles ? await roleEmails(b.roles) : [])];
         return json(await push(to, String(b.title), String(b.body), b.url));
       }
+      case 'booking-invoice': // family: the invoice for a class they just booked
       case 'invoice': { // staff: email an invoice and record it
-        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const { data: c } = await db.from('charge_balances').select('*').eq('id', b.id).single();
-        const { data: s } = await db.from('students').select('name').eq('id', c.student_id).single();
+        const { data: s } = await db.from('students').select('name,guardian_emails,student_emails').eq('id', c?.student_id).single();
+        if (b.kind === 'booking-invoice') {
+          const mine = [...(s?.guardian_emails ?? []), ...(s?.student_emails ?? [])].some((e: string) => e.toLowerCase() === email);
+          if (!c || !mine || !String(c.legacy_id ?? '').startsWith('booking-') || c.invoice_sent_at) return json({ ok: false, reason: 'not-allowed' }, 403);
+          b.to = email;
+          await push(await roleEmails(['admin']), 'New class booking', `${s?.name} · ${c.description}`, '/admin/members?t=Bookings');
+        } else if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const text = `Hi,\n\nHere is SHERO's invoice for ${s?.name}.\n\nCharge: ${c.description}\nDue date: ${c.due_date}\nAmount: ${peso(c.amount_php)}\nBalance: ${peso(c.balance_php)}\n\nTo pay, open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.\n\nThank you,\nSHERO`;
         const r = await sendEmail([b.to], `SHERO invoice · ${c.description}`, text, false, { heading: `Invoice for ${s?.name}`, cta: { label: 'Pay in the app', url: `${APP}/member/payments` } });
         if (r.ok) await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: b.to }).eq('id', b.id);
@@ -203,6 +210,7 @@ Deno.serve(async req => {
         if (!email) return json({ ok: false, reason: 'sign-in' }, 401);
         const A: Record<string, [string[], string, string, string]> = {
           proof: [['finance'], 'Payment screenshot to check', 'A family sent a payment screenshot.', '/finance/proofs'],
+          'class-booking': [['admin'], 'New class booking', 'A family booked a class on their package.', '/admin/members?t=Bookings'],
           'family-request': [['admin'], 'New family request', 'A family sent a class or package request.', '/admin/members?t=Family%20requests'],
           'coach-request': [['admin'], 'New coach request', 'A coach sent a leave, availability or private class request.', '/admin/coaches?t=Requests'],
           booking: [['admin'], 'New booking request', 'A member asked to book the studio or a private class.', '/admin/schedule?t=Calendar'],

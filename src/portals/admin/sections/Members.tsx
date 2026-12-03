@@ -9,7 +9,7 @@ import SubTabs, { useSubTab } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
 
-const TABS = ['Students', 'Registrations', 'Family requests', 'Announcements', 'Roster', 'Attendance', 'Notes', 'Email blasts', 'Packages'];
+const TABS = ['Students', 'Registrations', 'Family requests', 'Announcements', 'Roster', 'Attendance', 'Notes', 'Email blasts', 'Packages', 'Bookings'];
 
 export default function Members() {
   const [t, setT] = useSubTab(TABS);
@@ -73,6 +73,18 @@ export default function Members() {
         { label: 'By', render: r => <span className="muted">{r.author}</span> },
       ]} beforeSave={async (r, isNew) => isNew ? { ...r, author: (await supabase.auth.getUser()).data.user?.email } : r} />}
     {t === 'Email blasts' && <EmailBlasts />}
+    {t === 'Bookings' && <Records table="class_bookings" title="Class bookings" noAdd cacheKey="rec:bookings" order={[{ col: 'date', asc: false }]}
+      fields={[{ key: 'status', label: 'Status', type: 'select', options: ['Booked', 'Cancelled', 'No-show'] }]}
+      empty="No class bookings yet. Families book from the calendar in the Member portal."
+      search={r => [r.student_id, r.status, r.date].join(' ')}
+      columns={[
+        { label: 'Class date', render: r => r.date, className: 'nowrap' },
+        { label: 'Student', render: (r, L) => studentName(L, r.student_id) },
+        { label: 'Class', render: (r, L) => slotLabel(L.slots.find(s => s.id === r.slot_id)) },
+        { label: 'Paid by', render: r => r.covered_by ? 'Package' : r.charge_id ? 'Invoice' : '' },
+        { label: 'Booked by', render: r => <span className="muted">{r.booked_by}</span> },
+        { label: 'Status', render: r => <Status s={r.status} /> },
+      ]} />}
     {t === 'Packages' && <Records table="packages" idKey="id" title="Packages" addLabel="Package" cacheKey="rec:packages" defaults={{ active: true }}
       order={[{ col: 'name' }]} search={r => [r.id, r.name, r.cadence].join(' ')}
       fields={[

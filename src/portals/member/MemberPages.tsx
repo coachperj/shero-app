@@ -14,31 +14,20 @@ import { ShopCatalog, OrderPage } from '../../public/Shop';
 import { useFamily, type Student } from './family';
 import { Route, Routes } from 'react-router-dom';
 import { titleCase } from '../admin/ClassList';
+import MemberCalendar from './Calendar';
 
 const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
 const pill = (s: string) => <span className={'pill ' + (/approved|paid|enrolled|confirmed|scheduled/i.test(s) ? 'ok' : /declined|cancel/i.test(s) ? 'bad' : 'warn')}>{s}</span>;
 const NoKids = () => <div className="empty">Your children's profiles will show here once SHERO links them to this email. You can ask for that under Profiles.</div>;
 
 // ── Schedule: upcoming classes, sign-ups for events and extra training, class requests ──
-const STABS = ['My classes', 'Timetable', 'Book', 'Sign-ups', 'Requests'];
+const STABS = ['Calendar', 'Events', 'Private & rentals', 'Join a class'];
 export function MemberSchedule() {
   const [t, setT] = useSubTab(STABS);
   return <><h2 className="h">Schedule</h2><SubTabs tabs={STABS} cur={t} set={setT} />
-    {t === 'My classes' && <Upcoming />}{t === 'Timetable' && <Timetable />}{t === 'Book' && <Book />}{t === 'Sign-ups' && <SignUps />}{t === 'Requests' && <ClassRequests />}</>;
+    {t === 'Calendar' && <MemberCalendar />}{t === 'Events' && <SignUps />}{t === 'Private & rentals' && <Book />}{t === 'Join a class' && <ClassRequests />}</>;
 }
 
-// The studio's full weekly class timetable.
-function Timetable() {
-  const { data, error } = useLoad('member-timetable', async () =>
-    (await supabase.from('class_slots').select('id,day_of_week,class_name,start_time,end_time,registration_label').eq('active', true).order('day_of_week').order('start_time')).data ?? []);
-  if (!data) return <Loading error={error} />;
-  const days = [1, 2, 3, 4, 5, 6, 0].map(d => ({ d, rows: data.filter(s => s.day_of_week === d) })).filter(x => x.rows.length);
-  return <>{days.map(({ d, rows }) => <div key={d}><h3 className="sec">{DAY[d]}</h3>
-    <div className="card flush"><div className="list">{rows.map(s => <div className="item" key={s.id}>
-      <div className="grow"><div className="title">{s.registration_label || titleCase(s.class_name)}</div><div className="sub">{time12(s.start_time)}–{time12(s.end_time)}</div></div>
-    </div>)}</div></div></div>)}
-    <div className="small">Want to join one of these? Use Requests. For extra training, a private class or renting the studio, use Book.</div></>;
-}
 
 // Members ask for a private class or a studio rental. SHERO confirms it and sends the invoice.
 function Book() {
@@ -91,23 +80,6 @@ function Book() {
   </>;
 }
 
-function Upcoming() {
-  const fam = useFamily();
-  const today = manilaToday();
-  const { data, error } = useLoad('member-sched:' + fam.email, () => loadSchedule(today, addDays(today, 13)));
-  if (!fam.data || !data) return <Loading error={fam.error || error} />;
-  if (!fam.data.students.length) return <NoKids />;
-  const days = Object.entries(data.days).map(([d, items]) => ({ d, rows: items.flatMap(c => fam.data!.roster
-    .filter(r => r.slot_id === c.slotId && r.start_date <= d && (!r.end_date || r.end_date >= d))
-    .map(r => ({ c, who: fam.data!.students.find(s => s.id === r.student_id)?.name ?? '' }))) })).filter(x => x.rows.length);
-  if (!days.length) return <div className="empty">No classes in the next two weeks. Classes show here once your child is on a class list.</div>;
-  return <>{days.map(({ d, rows }) => <div key={d}><h3 className="sec">{fmt(d)}</h3>
-    <div className="card flush"><div className="list">{rows.map(({ c, who }, i) => <div className={'item' + (c.cancelled ? ' off' : '')} key={i}>
-      <div className="grow"><div className="title">{titleCase(c.name)}</div><div className="sub">{time12(c.start)}–{time12(c.end)} · {who}</div></div>
-      {c.cancelled ? <span className="pill bad" title={c.reason ?? ''}>Cancelled</span> : (c.changed || c.overridden) ? <span className="pill warn">Changed</span> : null}
-    </div>)}</div></div>
-    {rows.filter(r => r.c.cancelled && r.c.reason).map((r, i) => <div key={i} className="small">{titleCase(r.c.name)}: {titleCase(r.c.reason!)}</div>)}</div>)}</>;
-}
 
 type Act = { id: string; kind: 'event' | 'extra'; title: string; date: string; start: string | null; end: string | null; venue: string | null };
 function SignUps() {

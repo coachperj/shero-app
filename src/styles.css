@@ -286,3 +286,19 @@ a.card{text-decoration:none}
 .qr figcaption{font-size:.82rem;font-weight:600}
 .qr a{display:block;width:100%;max-width:220px}
 .product input.nameprint{flex:none;height:auto;min-height:0;padding:8px 10px;font-size:.85rem;border:1px solid var(--line);border-radius:10px;background:var(--card);color:inherit;width:100%}
+.cal{padding:12px}
+.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin-top:8px}
+.calwd{text-align:center;font-size:.72rem;color:var(--muted);font-weight:600;padding:2px 0}
+.calday{appearance:none;border:1px solid transparent;background:var(--soft);border-radius:10px;min-height:46px;padding:4px 0;display:flex;flex-direction:column;align-items:center;gap:3px;color:var(--ink);font:inherit;font-size:.9rem;cursor:pointer}
+.calday.past{opacity:.45}
+.calday.today span{font-weight:700;color:var(--plum-2)}
+.calday.on{background:var(--plum);color:#fff;border-color:var(--plum)}
+.calday.on.today span{color:#fff}
+.calday .dots{display:flex;gap:3px;height:6px}
+.calday .dots b,.calkey .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--faint)}
+.calday .dots b.mine,.calkey .dot.mine{background:#d4a017}
+.calday.on .dots b{background:#fff}
+.calday.on .dots b.mine{background:#f5c542}
+.calkey{display:flex;gap:14px;margin-top:8px}
+.calkey .dot{margin-right:4px}
+.linkbtn{appearance:none;border:0;background:none;padding:0;color:var(--plum-2);text-decoration:underline;font:inherit;cursor:pointer}

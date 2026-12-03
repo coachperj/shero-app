@@ -7,9 +7,17 @@ import { qrUrl, type Qr } from '../../components/PayInfo';
 export default function Settings() {
   const [pay, setPay] = useState(''); const [qr, setQr] = useState<Qr[]>([]); const [msg, setMsg] = useState('');
   const [label, setLabel] = useState('GCash');
-  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr']).then(r => {
-    for (const x of r.data ?? []) x.key === 'payment_qr' ? setQr(JSON.parse(x.value)) : setPay(x.value);
+  const [auto, setAuto] = useState('off'); const [drop, setDrop] = useState('700');
+  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price']).then(r => {
+    for (const x of r.data ?? []) {
+      if (x.key === 'payment_qr') setQr(JSON.parse(x.value)); else if (x.key === 'auto_emails') setAuto(x.value);
+      else if (x.key === 'dropin_price') setDrop(x.value); else setPay(x.value);
+    }
   }); }, []);
+  async function setOne(key: string, value: string) {
+    const { error } = await supabase.from('app_settings').upsert({ key, value });
+    setMsg(error ? error.message : 'Saved.');
+  }
   async function save(nextQr = qr) {
     const { error } = await supabase.from('app_settings').upsert([{ key: 'payment_instructions', value: pay }, { key: 'payment_qr', value: JSON.stringify(nextQr) }]);
     setMsg(error ? error.message : 'Saved.');
@@ -21,7 +29,16 @@ export default function Settings() {
     if (error) return setMsg(error.message);
     const next = [...qr, { label: label || 'QR', path }]; setQr(next); save(next);
   }
-  return <div className="card">
+  return <><div className="card">
+    <b>Automatic emails to families</b>
+    <div className="small">Birthday, SHERO anniversary, and 3, 1 and 0 sessions-left emails, sent every day at 8 AM. Keep this off until families start using the app.</div>
+    <div className="btns" role="group">{['off', 'on'].map(v => <button key={v} className={'btn sm' + (auto === v ? '' : ' ghost')} aria-pressed={auto === v}
+      onClick={() => { setAuto(v); setOne('auto_emails', v); }}>{v === 'on' ? 'On' : 'Off'}</button>)}</div>
+    <div className="field"><label htmlFor="drop">Price of one class booked outside a package (₱)</label>
+      <div className="btns"><input id="drop" type="number" min={0} value={drop} onChange={e => setDrop(e.target.value)} style={{ maxWidth: 140 }} />
+        <button className="btn ghost sm" onClick={() => setOne('dropin_price', String(Number(drop) || 0))}>Save price</button></div></div>
+  </div>
+  <div className="card">
     <b>How families pay</b>
     <div className="small">Your QR codes show on every Pay screen, invoice and shop order.</div>
     <div className="qrgrid">{qr.map((q, i) => <figure key={q.path} className="qr">
@@ -42,5 +59,5 @@ export default function Settings() {
         setMsg(r.ok ? 'Test email sent. Check your inbox.' : r.reason === 'no-email-sender' ? 'The email sender is not set up yet.' : 'Email failed: ' + r.reason);
       }}>Send me a test email</button>{msg && <span className="small" role="status">{msg}</span>}</div>
     <div className="small">Links to share: registration form <b>{location.origin}/register</b> · shop <b>{location.origin}/shop</b></div>
-  </div>;
+  </div></>;
 }
