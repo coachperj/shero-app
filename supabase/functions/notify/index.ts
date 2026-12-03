@@ -1,12 +1,17 @@
-// Sends SHERO emails (through Resend) and push notifications.
+// Sends SHERO emails (through the no-reply Google Workspace account, or Resend if set up) and push notifications.
 // Staff can send any email or push; everyone else can only trigger fixed messages about their own order,
 // registration, or a new item for staff to review.
 import { createClient } from 'npm:@supabase/supabase-js@2.49.4';
 import webpush from 'npm:web-push@3.6.7';
+import nodemailer from 'npm:nodemailer@6.9.16';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 const RESEND = Deno.env.get('RESEND_API_KEY');
-const FROM = Deno.env.get('EMAIL_FROM') ?? 'SHERO <no-reply@shero.com.ph>';
+const GMAIL_USER = Deno.env.get('GMAIL_USER');
+const GMAIL_PASS = Deno.env.get('GMAIL_APP_PASSWORD');
+const FROM = Deno.env.get('EMAIL_FROM') ?? `SHERO <${GMAIL_USER ?? 'no-reply@shero.com.ph'}>`;
+const REPLY_TO = Deno.env.get('EMAIL_REPLY_TO') ?? 'info@shero.com.ph';
+const gmail = GMAIL_USER && GMAIL_PASS ? nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: GMAIL_USER, pass: GMAIL_PASS.replace(/\s/g, '') } }) : null;
 const APP = Deno.env.get('APP_URL') ?? 'https://shero-app.coachperj.workers.dev';
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type' };
 const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
@@ -14,14 +19,19 @@ const peso = (n: number) => '₱' + Number(n).toLocaleString('en-PH', { maximumF
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 async function sendEmail(to: string[], subject: string, text: string, bcc = false) {
-  if (!RESEND) return { ok: false, reason: 'no-email-sender' };
+  if (!gmail && !RESEND) return { ok: false, reason: 'no-email-sender' };
   const html = `<div style="font-family:Arial,sans-serif;font-size:15px;line-height:1.5;color:#222">${esc(text).replace(/\n/g, '<br>')}</div>`;
   let sent = 0;
   for (let i = 0; i < to.length; i += 49) {
     const chunk = to.slice(i, i + 49);
+    if (gmail) {
+      try { await gmail.sendMail({ from: FROM, replyTo: REPLY_TO, ...(bcc ? { to: GMAIL_USER, bcc: chunk } : { to: chunk }), subject, text, html }); }
+      catch (e) { return { ok: false, reason: String(e), sent }; }
+      sent += chunk.length; continue;
+    }
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${RESEND}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(bcc ? { from: FROM, to: [FROM.match(/<(.+)>/)?.[1] ?? FROM], bcc: chunk, subject, text, html } : { from: FROM, to: chunk, subject, text, html }),
+      body: JSON.stringify(bcc ? { from: FROM, reply_to: REPLY_TO, to: [FROM.match(/<(.+)>/)?.[1] ?? FROM], bcc: chunk, subject, text, html } : { from: FROM, reply_to: REPLY_TO, to: chunk, subject, text, html }),
     });
     if (!r.ok) return { ok: false, reason: await r.text(), sent };
     sent += chunk.length;
@@ -68,6 +78,10 @@ Deno.serve(async req => {
     const staff = roles.includes('admin') || roles.includes('finance');
 
     switch (b.kind) {
+      case 'test': { // staff: check that sending works, to their own email
+        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        return json(await sendEmail([email], 'SHERO app test email', 'This is a test from the SHERO app. Emails are working.'));
+      }
       case 'email': { // staff: invoices, blasts, anything
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const to = (b.to as string[]).filter(x => /@/.test(x));
