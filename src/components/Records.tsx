@@ -8,9 +8,9 @@ import Loading from './Loading';
 import Icon from './Icon';
 
 export type FieldType = 'text' | 'number' | 'date' | 'time' | 'select' | 'textarea' | 'bool' | 'email'
-  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days' | 'photo' | 'sessions' | 'daycoaches';
+  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days' | 'photo' | 'sessions' | 'daycoaches' | 'repeat';
 type Sess = { date: string; start: string; end: string };
-export type Field = { key: string; label: string; type?: FieldType; options?: string[]; labels?: string[]; required?: boolean; full?: boolean; hint?: string; newOnly?: boolean; hideIf?: string };
+export type Field = { key: string; label: string; type?: FieldType; options?: string[]; labels?: string[]; required?: boolean; full?: boolean; hint?: string; newOnly?: boolean; hideIf?: string; series?: string };
 export type Row = Record<string, any>;
 export type Col = { label: string; render: (r: Row, L: Lookups) => ReactNode; className?: string };
 
@@ -90,14 +90,28 @@ function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () =>
       return setMsg(`${f.label} is required.`);
     setBusy(true); setMsg('');
     let out: Row = {};
-    for (const f of p.fields) if (f.type !== 'sessions') out[f.key] = f.hideIf && v[f.hideIf] ? null : clean(v[f.key], f.type);
+    for (const f of p.fields) if (f.type !== 'sessions' && f.type !== 'repeat') out[f.key] = f.hideIf && v[f.hideIf] ? null : clean(v[f.key], f.type);
     // Extra dates: one more record per date, same details, its own time.
     const more = isNew ? p.fields.filter(f => f.type === 'sessions').flatMap(f => (v[f.key] ?? []) as Sess[]) : [];
     if (more.some(m => !m.date || !m.start || !m.end || m.end <= m.start)) { setBusy(false); return setMsg('Each extra date needs a day, a start and an end time after the start.'); }
     if (!isNew) out[p.idKey] = p.row[p.idKey]; else if (p.idKey !== 'id') out[p.idKey] = v[p.idKey];
     try {
       if (p.beforeSave) out = await p.beforeSave(out, isNew);
-      if (more.length) {
+      // Repeating: every ticked weekday from the date to the "until" date, same times, linked by a series id.
+      const rep = isNew ? p.fields.find(f => f.type === 'repeat') : undefined;
+      const rv = rep ? (v[rep.key] ?? {}) as { until?: string; days?: number[] } : {};
+      if (rep && rv.until && rv.days?.length) {
+        if (rv.until < out.date) throw new Error('The "until" date must be on or after the first date.');
+        const dates: string[] = [];
+        for (let d = new Date(out.date + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= rv.until && dates.length < 400; d.setUTCDate(d.getUTCDate() + 1))
+          if (rv.days.includes(d.getUTCDay())) dates.push(d.toISOString().slice(0, 10));
+        if (!dates.length) throw new Error('None of the ticked weekdays fall between those dates.');
+        if (!confirm(`This adds ${dates.length} bookings, from ${dates[0]} to ${dates[dates.length - 1]}. Continue?`)) { setBusy(false); return; }
+        const series = rep.series ? { [rep.series]: 'S' + Date.now().toString(36) } : {};
+        const { data, error } = await supabase.from(p.table).insert(dates.map(d => ({ ...out, ...series, date: d }))).select();
+        if (error) throw new Error(error.message);
+        for (const d of data ?? []) await p.afterSave?.(d as Row, true);
+      } else if (more.length) {
         const rows = [out, ...more.map(m => ({ ...out, date: m.date, start_time: m.start, end_time: m.end }))];
         const { data, error } = await supabase.from(p.table).insert(rows).select();
         if (error) throw new Error(error.message);
@@ -188,6 +202,17 @@ export function FieldInput({ f, v, set, L }: { f: Field; v: Row; set: (k: string
           onChange={e => set(f.key, e.target.checked ? [...cur, i].sort() : cur.filter(x => x !== i))} />{d}</label>)}</div>;
       break;
     }
+    case 'repeat': {
+      const cur = (val ?? {}) as { until?: string; days?: number[] };
+      const days = cur.days ?? [];
+      input = <div className="repeatbox">
+        <div className="pickgrid">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => <label key={d} className="check"><input type="checkbox" checked={days.includes(i)}
+          onChange={e => set(f.key, { ...cur, days: e.target.checked ? [...days, i].sort() : days.filter(x => x !== i) })} />{d}</label>)}</div>
+        <label className="small" htmlFor={id}>Until</label>
+        <input id={id} type="date" min={v.date} value={cur.until ?? ''} onChange={e => set(f.key, { ...cur, until: e.target.value })} />
+      </div>;
+      break;
+    }
     case 'daycoaches': {
       const cur = (val ?? {}) as Record<string, string[]>;
       const from = v.start_date as string | undefined, to = (v.end_date as string | undefined) || from;
@@ -217,7 +242,7 @@ export function FieldInput({ f, v, set, L }: { f: Field; v: Row; set: (k: string
     }
     default: input = <input {...common} />;
   }
-  return <div className={'field' + (f.full || f.type === 'photo' || f.type === 'textarea' || f.type === 'coaches' || f.type === 'days' || f.type === 'sessions' || f.type === 'daycoaches' ? ' full' : '')}>
+  return <div className={'field' + (f.full || f.type === 'photo' || f.type === 'textarea' || f.type === 'coaches' || f.type === 'days' || f.type === 'sessions' || f.type === 'daycoaches' || f.type === 'repeat' ? ' full' : '')}>
     <label htmlFor={id}>{f.label}{f.required ? ' *' : ''}</label>{input}{f.hint && <span className="small">{f.hint}</span>}</div>;
 }
 

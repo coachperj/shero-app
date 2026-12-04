@@ -400,3 +400,5 @@ a.card{text-decoration:none}
 .ev[class*=" t-"]{background:var(--tone);border-left-color:var(--c,var(--tone-s))}
 .ev.k-event[class*=" t-"],.ev.t-special,.ev.t-extra{border-left-color:var(--tone-s)}
 .legend .dot[class*="t-"]{background:var(--tone-s);box-shadow:none}
+.repeatbox{display:grid;gap:8px}
+.repeatbox input[type=date]{max-width:220px}
