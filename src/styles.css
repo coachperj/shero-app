@@ -419,3 +419,8 @@ a.card{text-decoration:none}
 .tourcard p{margin:0 0 12px;line-height:1.5}
 .tourcard .btns{display:flex;gap:8px;align-items:center}
 .appbar .tourbtn{font-weight:800;font-size:16px}
+.title.wrap{white-space:normal}
+.privdl{margin:6px 0 0;display:grid;gap:3px;font-size:.9rem}
+.privdl div{display:flex;gap:10px}
+.privdl dt{color:var(--muted);min-width:96px;flex:none}
+.privdl dd{margin:0;word-break:break-word}

@@ -67,12 +67,27 @@ export default function CoachToday() {
 type Todo = { id: string; title: string; notes: string | null; due_date: string | null; coach_ids: string[]; done_by: string[]; created_by: string | null };
 const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
 
+
+// Full details of a private class waiting for the coach, so nothing is cut off.
+function PrivDetails({ p }: { p: Record<string, any> }) {
+  const peso = (n: number) => '₱' + Number(n).toLocaleString('en-PH');
+  const rows: [string, string][] = [
+    ['Student', p.student_name || String(p.class_name).replace(/^Private class · /, '') || '—'],
+    ['When', `${day(p.date)} · ${time12(p.start_time)}–${time12(p.end_time)}`],
+    ...(p.rate_php != null ? [['Price', Number(p.rate_php) ? peso(p.rate_php) : 'Free'] as [string, string]] : []),
+    ...(p.session_type ? [['Type', p.session_type] as [string, string]] : []),
+    ...(p.notes ? [['Notes', p.notes] as [string, string]] : []),
+    ...(p.created_by ? [['Requested by', p.created_by] as [string, string]] : []),
+  ];
+  return <dl className="privdl">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
+}
+
 // What needs this coach: private classes to confirm, classes they are covering, and to-dos due.
 function NeedsAction({ coachId }: { coachId: string }) {
   const today = manilaToday();
   const { data, refresh } = useLoad('coach-needs:' + coachId, async () => {
     const [pv, cover, td] = await Promise.all([
-      supabase.from('private_classes').select('id,class_name,date,start_time,end_time,notes,rate_php').eq('head_coach_id', coachId).eq('status', 'Awaiting coach').order('date'),
+      supabase.from('private_classes').select('id,class_name,student_name,session_type,date,start_time,end_time,notes,rate_php,created_by').eq('head_coach_id', coachId).eq('status', 'Awaiting coach').order('date'),
       supabase.from('schedule_overrides').select('date,slot_id,reason,edit_name,head_coach_id,assistant_coach_ids').eq('status', 'Scheduled').gte('date', today).lte('date', addDays(today, 14)).like('reason', 'Sub for%'),
       supabase.from('coach_todos').select('id,title,due_date,done_by').contains('coach_ids', [coachId]).lte('due_date', addDays(today, 2)),
     ]);
@@ -89,6 +104,7 @@ function NeedsAction({ coachId }: { coachId: string }) {
     const { data: r, error } = await supabase.rpc('private_respond', { p_id: id, p_accept: accept });
     if (error) { setBusy(''); return alert(error.message); }
     if (accept && r?.charge_id) await notify({ kind: 'private-invoice', id: r.charge_id });
+    else if (accept) await notify({ kind: 'private-booked', id });
     if (!accept) notify({ kind: 'alert', type: 'private-declined' });
     setBusy(''); refresh();
   }
@@ -97,8 +113,7 @@ function NeedsAction({ coachId }: { coachId: string }) {
     <h3 className="sec">Needs action {n ? <span className="pill warn">{n}</span> : null}</h3>
     <div className="card flush">{n === 0 ? <div className="empty" style={{ padding: '20px 0' }}>All clear. Nothing needs you right now.</div> : <div className="list">
       {data.priv.map(p => <div className="item" key={p.id} style={{ flexWrap: 'wrap' }}>
-        <div className="grow"><div className="title">Confirm private class · {p.class_name}</div>
-          <div className="sub">{day(p.date)} · {time12(p.start_time)}–{time12(p.end_time)}{p.notes ? ' · ' + p.notes : ''}</div></div>
+        <div className="grow"><div className="title wrap">Private class to confirm</div><PrivDetails p={p} /></div>
         <div className="btns"><button className="btn sm" disabled={busy === p.id} onClick={() => respond(p.id, true)}>Accept</button>
           <button className="btn ghost sm" disabled={busy === p.id} onClick={() => respond(p.id, false)}>Decline</button></div></div>)}
       {data.covering.map(o => <div className="item" key={o.date + o.slot_id}>
@@ -124,7 +139,7 @@ export function CoachTodos() {
 // Private classes the admin assigned to this coach: accept (the family then gets the invoice) or decline (back to admin).
 function PrivateToConfirm({ coachId }: { coachId: string }) {
   const { data, refresh } = useLoad('coach-priv:' + coachId, async () =>
-    (await supabase.from('private_classes').select('id,class_name,date,start_time,end_time,notes,rate_php,assistant_coach_ids').eq('head_coach_id', coachId).eq('status', 'Awaiting coach').order('date')).data ?? []);
+    (await supabase.from('private_classes').select('id,class_name,student_name,session_type,date,start_time,end_time,notes,rate_php,created_by').eq('head_coach_id', coachId).eq('status', 'Awaiting coach').order('date')).data ?? []);
   const [busy, setBusy] = useState('');
   if (!data?.length) return null;
   async function respond(id: string, accept: boolean) {
@@ -133,6 +148,7 @@ function PrivateToConfirm({ coachId }: { coachId: string }) {
     const { data: r, error } = await supabase.rpc('private_respond', { p_id: id, p_accept: accept });
     if (error) { setBusy(''); return alert(error.message); }
     if (accept && r?.charge_id) await notify({ kind: 'private-invoice', id: r.charge_id });
+    else if (accept) await notify({ kind: 'private-booked', id });
     if (!accept) notify({ kind: 'alert', type: 'private-declined' });
     setBusy(''); refresh();
     alert(accept ? (r?.charge_id ? 'Accepted. The family has been sent the invoice.' : 'Accepted. The class is booked.') : 'Declined. Admin will pick another coach.');
@@ -140,8 +156,7 @@ function PrivateToConfirm({ coachId }: { coachId: string }) {
   return <div className="card">
     <b>Private classes to approve <span className="pill warn">{data.length}</span></b>
     <div className="list">{data.map(p => <div className="item" key={p.id} style={{ flexWrap: 'wrap' }}>
-      <div className="grow"><div className="title">{p.class_name}</div>
-        <div className="sub">{day(p.date)} · {time12(p.start_time)}–{time12(p.end_time)}{p.notes ? ' · ' + p.notes : ''}</div></div>
+      <div className="grow"><PrivDetails p={p} /></div>
       <div className="btns"><button className="btn sm" disabled={busy === p.id} onClick={() => respond(p.id, true)}>Approve</button>
         <button className="btn ghost sm" disabled={busy === p.id} onClick={() => respond(p.id, false)}>Decline</button></div></div>)}</div>
   </div>;

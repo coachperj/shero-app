@@ -9,7 +9,7 @@ import Records, { Status, type Row } from '../../../components/Records';
 import SubTabs, { useSubTab } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import Dialog from '../../../components/Dialog';
-import Feed, { PostCard, type Post } from '../../../components/Feed';
+import Feed, { PostCard, photoUrl, type Post } from '../../../components/Feed';
 import { F } from '../fields';
 import FormatText, { stripMarks } from '../../../components/FormatBar';
 
@@ -70,6 +70,8 @@ function EmailBlasts() {
   const [subject, setSubject] = useState(sp.get('subject') ?? ''); const [body, setBody] = useState(sp.get('body') ?? '');
   const [note, setNote] = useState('');
   const [pv, setPv] = useState('');
+  const [photo, setPhoto] = useState('');
+  const [upl, setUpl] = useState(false);
   const [heading, setHeading] = useState(''); const [ctaLabel, setCtaLabel] = useState(''); const [ctaUrl, setCtaUrl] = useState('');
   const today = manilaToday();
   const rows = useMemo(() => {
@@ -82,10 +84,10 @@ function EmailBlasts() {
   }, [L.data, data, cls, pkg, today, find]);
   if (!L.data || !data) return <Loading />;
   const emails = [...new Set(L.data.students.filter(s => sel.includes(s.id)).flatMap(s => [...s.guardian_emails, ...s.student_emails]).map(e => e.toLowerCase()))];
-  const send = async () => { setNote('Sending…'); const r = await sendEmail(emails, subject, body, { heading: heading || subject, ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }); setNote(r === 'sent' ? `Sent to ${emails.length} contacts.` : r === 'opened' ? 'Opened in your email app.' : r); };
+  const send = async () => { setNote('Sending…'); const r = await sendEmail(emails, subject, body, { heading: heading || subject, ...(photo ? { photo } : {}), ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }); setNote(r === 'sent' ? `Sent to ${emails.length} contacts.` : r === 'opened' ? 'Opened in your email app.' : r); };
   const preview = async () => {
     setPv('loading');
-    const r = await notify({ kind: 'preview', subject, text: body, heading: heading || subject, ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }) as { ok?: boolean; html?: string; reason?: string };
+    const r = await notify({ kind: 'preview', subject, text: body, heading: heading || subject, ...(photo ? { photo } : {}), ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }) as { ok?: boolean; html?: string; reason?: string };
     setPv(r.html ?? 'error:' + (r.reason ?? 'Could not load the preview.'));
   };
   const open = () => { location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(stripMarks(body))}`; };
@@ -94,6 +96,16 @@ function EmailBlasts() {
       <b>Message</b>
       <div className="field"><label htmlFor="bs">Subject</label><input id="bs" value={subject} onChange={e => setSubject(e.target.value)} /></div>
       <div className="field"><label htmlFor="bh">Headline in the email (optional, the subject is used if blank)</label><input id="bh" value={heading} onChange={e => setHeading(e.target.value)} placeholder="e.g. Belt testing is on Dec 14!" /></div>
+      <div className="field"><label htmlFor="bp">Photo (optional, shows at the top of the email)</label>
+        <div className="row">{photo ? <img src={photoUrl(photo)} alt="" className="thumb lg" /> : <div className="thumb lg" />}
+          <input id="bp" type="file" accept="image/png,image/jpeg,image/webp" disabled={upl} onChange={async e => {
+            const file = e.target.files?.[0]; e.target.value = ''; if (!file) return;
+            if (file.size > 5 * 1024 * 1024) return alert('Use a photo under 5 MB.');
+            setUpl(true);
+            const path = `email/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+            const { error } = await supabase.storage.from('merch').upload(path, file, { contentType: file.type });
+            setUpl(false); if (error) return alert(error.message); setPhoto(path);
+          }} />{upl && <span className="small">Uploading…</span>}{photo && <button className="btn ghost sm" onClick={() => setPhoto('')}>Remove photo</button>}</div></div>
       <div className="field"><label htmlFor="bb">Message</label><FormatText id="bb" value={body} onChange={setBody} /></div>
       <div className="form">
         <div className="field"><label htmlFor="bcl">Button text (optional)</label><input id="bcl" value={ctaLabel} onChange={e => setCtaLabel(e.target.value)} placeholder="e.g. Sign up now" /></div>

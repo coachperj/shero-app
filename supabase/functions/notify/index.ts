@@ -38,8 +38,10 @@ function rich(text: string) {
   flushP(); flushL();
   return out.join('');
 }
+// A photo uploaded in the app (public "merch" bucket). Only plain file paths are accepted.
+const photoUrl = (p: unknown) => typeof p === 'string' && /^[\w./-]{1,200}$/.test(p) && !p.includes('..') ? `${Deno.env.get('SUPABASE_URL')}/storage/v1/object/public/merch/${p}` : undefined;
 const plain = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, '$1$2');
-type Look = { eyebrow?: string; banner?: { emoji: string; kicker: string; title: string }; rows?: [string, string][]; total?: [string, string]; preheader?: string };
+type Look = { image?: string; eyebrow?: string; banner?: { emoji: string; kicker: string; title: string }; rows?: [string, string][]; total?: [string, string]; preheader?: string };
 // SHERO email: plum header with logo and a small label, optional celebration banner, headline, message,
 // optional details table, button, and a proper footer. Table layout and inline styles so every mail app shows it the same.
 function branded(heading: string, text: string, cta?: Cta, hero?: string, look: Look = {}) {
@@ -62,6 +64,7 @@ ${banner ? `<tr><td align="center" style="background:#5a2d5c;background-image:li
 <div style="font-size:52px;line-height:1">${banner.emoji}</div>
 ${banner.kicker ? `<div style="margin-top:14px;font-size:12px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#f3d9a4">${esc(banner.kicker)}</div>` : ''}
 ${banner.title ? `<div style="margin-top:6px;font-size:30px;line-height:1.15;font-weight:800">${esc(banner.title)}</div>` : ''}</td></tr>` : ''}
+${look.image ? `<tr><td style="padding:0"><img src="${look.image}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>` : ''}
 <tr><td style="padding:34px 32px 10px"><h1 style="margin:0 0 18px;font-size:23px;line-height:1.3;font-weight:800;color:#3f2141">${esc(heading)}</h1>
 <div style="font-size:15px;line-height:1.65;color:#3a3140">${body}</div>${rows}
 ${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 26px"><tr><td style="background:#3f2141;border-radius:10px"><a href="${cta.url}" style="display:inline-block;padding:14px 26px;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px">${esc(cta.label)} &rarr;</a></td></tr></table>` : ''}
@@ -263,11 +266,11 @@ Deno.serve(async req => {
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const to = (b.to as string[]).filter(x => /@/.test(x));
         return json(await sendEmail(to, String(b.subject), String(b.text), to.length > 1 && b.bcc !== false,
-          { heading: b.heading ? String(b.heading) : undefined, cta: b.ctaLabel && b.ctaUrl ? { label: String(b.ctaLabel), url: String(b.ctaUrl) } : undefined, look: { eyebrow: 'News' } }));
+          { heading: b.heading ? String(b.heading) : undefined, cta: b.ctaLabel && b.ctaUrl ? { label: String(b.ctaLabel), url: String(b.ctaUrl) } : undefined, look: { eyebrow: 'News', image: photoUrl(b.photo) } }));
       }
       case 'preview': { // staff: how an email blast will look, without sending
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
-        return json({ ok: true, html: branded(String(b.heading || b.subject || ''), String(b.text ?? ''), b.ctaLabel && b.ctaUrl ? { label: String(b.ctaLabel), url: String(b.ctaUrl) } : undefined, undefined, { eyebrow: 'News' }) });
+        return json({ ok: true, html: branded(String(b.heading || b.subject || ''), String(b.text ?? ''), b.ctaLabel && b.ctaUrl ? { label: String(b.ctaLabel), url: String(b.ctaUrl) } : undefined, undefined, { eyebrow: 'News', image: photoUrl(b.photo) }) });
       }
       case 'post-email': { // staff: email a Feed post to everyone it is for
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
@@ -288,7 +291,7 @@ Deno.serve(async req => {
         const list = [...to].filter(e => /@/.test(e));
         const url = post.link_url && /^https?:\/\//.test(post.link_url) ? post.link_url : `${APP}/${fam ? 'member' : 'coach'}/feed`;
         return json(await sendEmail(list, String(post.title), String(post.message), list.length > 1,
-          { heading: String(post.title), cta: { label: post.link_url ? 'Open link' : 'See it in the app', url }, look: { eyebrow: 'News' } }));
+          { heading: String(post.title), cta: { label: post.link_url ? 'Open link' : 'See it in the app', url }, look: { eyebrow: 'News', image: photoUrl(post.photo_path) } }));
       }
       case 'push': { // staff: announcements, schedule changes
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
@@ -306,17 +309,50 @@ Deno.serve(async req => {
           b.to = email;
           await push(await roleEmails(['admin']), 'New class booking', `${s?.name} · ${c.description}`, '/admin/schedule?t=Bookings&v=Class+bookings');
         } else if (b.kind === 'private-invoice') {
-          const { data: pc } = await db.from('private_classes').select('head_coach_id,created_by').eq('charge_id', b.id).maybeSingle();
+          const { data: pc } = await db.from('private_classes').select('head_coach_id,created_by,date,start_time,end_time').eq('charge_id', b.id).maybeSingle();
           const { data: me } = email ? await db.from('coaches').select('id').ilike('email', email).maybeSingle() : { data: null };
           if (!c || !pc || !(staff || (me && me.id === pc.head_coach_id)) || c.invoice_sent_at) return json({ ok: false, reason: 'not-allowed' }, 403);
-          b.to = s?.guardian_emails?.[0] ?? s?.student_emails?.[0] ?? pc.created_by;
+          const fam = [...new Set([...(s?.guardian_emails ?? []), ...(s?.student_emails ?? []), ...(pc.created_by ? [pc.created_by] : [])].map((e: string) => e.toLowerCase()))].filter(e => /@/.test(e));
+          b.to = fam[0];
           await push(await roleEmails(['admin']), 'Coach accepted a private class', `${s?.name} · ${c.description}`, '/admin/schedule?t=Bookings&v=Private+classes');
+          // The family hears that the coach is secured, with the invoice and a "pay now" button, in one email.
+          const { data: co } = await db.from('coaches').select('name').eq('id', pc.head_coach_id).maybeSingle();
+          const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
+          const inv = invoiceHtml(c, s?.name ?? 'Student', b.to, pi?.value ?? '');
+          const when = new Date(pc.date + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+          const t12 = (t: string) => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+          const coachName = co?.name ?? 'Your coach';
+          const r = await sendEmail(fam, `Coach confirmed! Pay now to lock in ${s?.name ?? 'your'} private class`,
+            `Good news! **${coachName}** confirmed the private class.\n\nPay now to **lock in and confirm** the class. Until it is paid, the time slot is not reserved yet.\n\nPlease include **${inv.no}** in your payment reference, then upload your payment screenshot in the app.${pi?.value ? '\n\nHow to pay:\n' + pi.value : ''}`, false,
+            { heading: 'Your coach is confirmed!', cta: { label: 'Pay now to confirm', url: `${APP}/member/payments` },
+              look: { eyebrow: 'Private class', banner: { emoji: '🥋', kicker: 'Coach secured', title: coachName }, rows: [['Student', s?.name ?? '—'], ['Date', when], ['Time', `${t12(pc.start_time)} to ${t12(pc.end_time)}`], ['Coach', coachName], ['Invoice no.', inv.no], ['Pay by', c.due_date]], total: ['Amount due', peso(c.balance_php)] } });
+          if (r.ok) await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: fam.join(', ') }).eq('id', b.id);
+          await push(fam, 'Coach confirmed! Pay now to lock it in', `${coachName} confirmed ${s?.name ?? 'your'} private class on ${when}. Pay ${peso(c.balance_php)} to confirm.`, '/member/payments');
+          return json(r);
         } else if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
         const inv = invoiceHtml(c, s?.name ?? 'Student', b.to, pi?.value ?? '');
         const r = await sendEmail([b.to], `SHERO invoice ${inv.no} · ${c.description}`, inv.text, false, { html: inv.html });
         if (r.ok) await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: b.to }).eq('id', b.id);
         await push([b.to], 'New SHERO invoice', `${c.description} · ${peso(c.balance_php)} due ${c.due_date}`, '/member/payments');
+        return json(r);
+      }
+      case 'private-booked': { // coach (or staff): a free private class the coach accepted is booked
+        const { data: pc } = await db.from('private_classes').select('head_coach_id,created_by,date,start_time,end_time,student_id,status').eq('id', b.id).maybeSingle();
+        const { data: me } = email ? await db.from('coaches').select('id').ilike('email', email).maybeSingle() : { data: null };
+        if (!pc || pc.status !== 'Scheduled' || !(staff || (me && me.id === pc.head_coach_id))) return json({ ok: false, reason: 'not-allowed' }, 403);
+        if (!await once(`pv-booked:${b.id}`)) return json({ ok: true, already: true });
+        const { data: s } = pc.student_id ? await db.from('students').select('name,guardian_emails,student_emails').eq('id', pc.student_id).maybeSingle() : { data: null };
+        const fam = [...new Set([...(s?.guardian_emails ?? []), ...(s?.student_emails ?? []), ...(pc.created_by ? [pc.created_by] : [])].map((e: string) => e.toLowerCase()))].filter(e => /@/.test(e));
+        if (!fam.length) return json({ ok: true, sent: 0 });
+        const { data: co } = await db.from('coaches').select('name').eq('id', pc.head_coach_id).maybeSingle();
+        const coachName = co?.name ?? 'Your coach';
+        const when = new Date(pc.date + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+        const t12 = (t: string) => { const [h, m] = String(t).slice(0, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+        const r = await sendEmail(fam, `Private class confirmed · ${when}`, `Good news! **${coachName}** confirmed the private class. It is booked, and there is nothing to pay.\n\nSee you on the mat!`, false,
+          { heading: 'Your private class is booked!', cta: { label: 'See it in the app', url: `${APP}/member/schedule` },
+            look: { eyebrow: 'Private class', rows: [['Student', s?.name ?? '—'], ['Date', when], ['Time', `${t12(pc.start_time)} to ${t12(pc.end_time)}`], ['Coach', coachName]] } });
+        await push(fam, 'Private class confirmed', `${coachName} confirmed the class on ${when}.`, '/member/schedule');
         return json(r);
       }
       case 'order': { // anyone: the order's own invoice, once (staff can resend)
