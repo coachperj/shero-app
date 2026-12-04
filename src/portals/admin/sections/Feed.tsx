@@ -5,7 +5,7 @@ import { notify, sendEmail } from '../../../lib/notify';
 import { useLoad } from '../../../lib/useQuery';
 import { manilaToday } from '../../../lib/format';
 import { useLookups, slotLabel } from '../../../lib/lookups';
-import Records, { Status } from '../../../components/Records';
+import Records, { Status, type Row } from '../../../components/Records';
 import SubTabs, { useSubTab } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import Dialog from '../../../components/Dialog';
@@ -13,6 +13,9 @@ import Feed, { PostCard, type Post } from '../../../components/Feed';
 import { F } from '../fields';
 
 const TABS = ['Feed', 'Manage posts', 'Email blast'];
+// New posts go to the bell (and phones) of whoever the post is for.
+const notifyPost = (r: Row) => notify({ kind: 'push', roles: r.audience === 'Coaches' ? ['coach'] : r.audience === 'Members' ? ['member'] : ['member', 'coach'],
+  title: r.title, body: String(r.message).slice(0, 140), url: r.audience === 'Coaches' ? '/coach/feed' : '/member/feed' });
 
 // One place for news: posts show in the Feed of the members, coaches or everyone; email blasts go to the families you tick.
 export default function FeedAdmin() {
@@ -27,13 +30,10 @@ export default function FeedAdmin() {
         defaults={{ active: true, pinned: false, comments_enabled: true, audience: 'Everyone', start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }]}
         search={r => [r.title, r.message, r.audience].join(' ')}
         beforeSave={async (r, isNew) => isNew ? { ...r, created_by: (await supabase.auth.getUser()).data.user?.email } : r}
+        afterSave={(r, isNew) => { if (isNew && r.active && r.start_date <= manilaToday()) notifyPost(r); }}
         actions={r => r.active ? <>
           <button className="btn ghost sm" onClick={() => setPreview(r as Post)}>Preview</button>
-          <button className="btn ghost sm" onClick={async () => {
-            const roles = r.audience === 'Coaches' ? ['coach'] : r.audience === 'Members' ? ['member'] : ['member', 'coach'];
-            const x = await notify({ kind: 'push', roles, title: r.title, body: String(r.message).slice(0, 140), url: r.audience === 'Coaches' ? '/coach/feed' : '/member/feed' });
-            alert(x.pushed != null ? `Sent to ${x.pushed} phones with notifications on.` : (x.reason ?? 'Could not send.'));
-          }}>Notify phones</button>
+          <button className="btn ghost sm" onClick={async () => { const x = await notifyPost(r); alert(x.pushed != null ? `Sent. It's in everyone's notifications, and ${x.pushed} phones got an alert.` : (x.reason ?? 'Could not send.')); }}>Notify again</button>
           {r.audience !== 'Coaches' && <Link className="btn ghost sm" to={`?t=Email+blast&subject=${encodeURIComponent(r.title)}&body=${encodeURIComponent(r.message)}`}>Email it</Link>}</> : null}
         columns={[
           { label: 'Date', render: r => r.start_date, className: 'nowrap' },

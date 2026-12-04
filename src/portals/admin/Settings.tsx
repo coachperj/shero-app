@@ -30,10 +30,10 @@ export default function Settings() {
     const next = [...qr, { label: label || 'QR', path }]; setQr(next); save(next);
   }
   return <><div className="card">
-    <b>Automatic emails to families</b>
-    <div className="small">Birthday, SHERO anniversary, and 3, 1 and 0 sessions-left emails, sent every day at 8 AM. Keep this off until families start using the app.</div>
-    <div className="btns" role="group">{['off', 'on'].map(v => <button key={v} className={'btn sm' + (auto === v ? '' : ' ghost')} aria-pressed={auto === v}
-      onClick={() => { setAuto(v); setOne('auto_emails', v); }}>{v === 'on' ? 'On' : 'Off'}</button>)}</div>
+    <b>Automatic messages to families</b>
+    <div className="small">Every day at 8 AM: birthday emails and a birthday card in the Feed, SHERO anniversaries, 3, 1 and 0 sessions left, and payment reminders 3 days before and on the due date. "Test only" sends them just for the test students, so you can try them before families use the app.</div>
+    <div className="btns" role="group">{['off', 'test', 'on'].map(v => <button key={v} className={'btn sm' + (auto === v ? '' : ' ghost')} aria-pressed={auto === v}
+      onClick={() => { setAuto(v); setOne('auto_emails', v); }}>{v === 'on' ? 'On for everyone' : v === 'test' ? 'Test only' : 'Off'}</button>)}</div>
     <div className="field"><label htmlFor="drop">Price of one class booked outside a package (₱)</label>
       <div className="btns"><input id="drop" type="number" min={0} value={drop} onChange={e => setDrop(e.target.value)} style={{ maxWidth: 140 }} />
         <button className="btn ghost sm" onClick={() => setOne('dropin_price', String(Number(drop) || 0))}>Save price</button></div></div>

@@ -101,6 +101,9 @@ async function vapid() {
 }
 async function push(emails: string[], title: string, body: string, url = '/') {
   if (!emails.length) return { pushed: 0 };
+  // Every push also lands in the in-app inbox (the bell), so it is there even with phone notifications off.
+  const inbox = [...new Set(emails.map(e => e.toLowerCase()))].map(email => ({ email, title, body, url }));
+  for (let i = 0; i < inbox.length; i += 500) await db.from('notifications').insert(inbox.slice(i, i + 500));
   const k = await vapid();
   webpush.setVapidDetails('mailto:' + (FROM.match(/<(.+)>/)?.[1] ?? 'no-reply@shero.com.ph'), k.publicKey, k.privateKey);
   const { data: subs } = await db.from('push_subscriptions').select('*').in('email', emails.map(e => e.toLowerCase()));
@@ -126,23 +129,33 @@ const manila = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' 
 // Every morning: birthdays, SHERO anniversaries, and sessions left in a package.
 async function daily() {
   // Families only get automatic emails once SHERO switches them on (Admin → Access).
+  // off: nothing. test: only the test students (ids starting with test-). on: everyone.
   const { data: flag } = await db.from('app_settings').select('value').eq('key', 'auto_emails').maybeSingle();
-  if (flag?.value !== 'on') return { ok: true, skipped: 'automatic emails are off' };
+  const mode = flag?.value ?? 'off';
+  if (mode !== 'on' && mode !== 'test') return { ok: true, skipped: 'automatic messages are off' };
   const today = manila(); const md = today.slice(5); const year = Number(today.slice(0, 4));
-  const { data: students } = await db.from('students').select('id,name,birth_date,guardian_emails,student_emails').eq('active', true);
+  const { data: all } = await db.from('students').select('id,name,birth_date,guardian_emails,student_emails').eq('active', true);
+  const students = (all ?? []).filter(s => mode === 'on' || String(s.id).startsWith('test-'));
+  const famOf = (s: { guardian_emails?: string[]; student_emails?: string[] }) => [...new Set([...(s.guardian_emails ?? []), ...(s.student_emails ?? [])].map((e: string) => e.toLowerCase()))];
+  const everyone = mode === 'on' ? await roleEmails(['member', 'coach', 'admin']) : [...new Set(students.flatMap(famOf))];
+  const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const [{ data: roster }, { data: plans }, { data: pkgs }] = await Promise.all([
     db.from('student_roster').select('student_id,start_date'),
     db.from('billing_plans').select('id,student_id,package_id,description,first_due,last_due,active'),
     db.from('packages').select('id,name,sessions_included'),
   ]);
-  const out = { birthdays: 0, anniversaries: 0, sessions: 0 };
-  for (const s of students ?? []) {
+  const out = { birthdays: 0, anniversaries: 0, sessions: 0, due: 0 };
+  for (const s of students) {
     const to = [...new Set([...(s.guardian_emails ?? []), ...(s.student_emails ?? [])].map((e: string) => e.toLowerCase()))];
     if (!to.length) continue;
     const first = String(s.name).split(' ')[0];
     if (s.birth_date && String(s.birth_date).slice(5) === md && await once(`bday:${s.id}:${year}`)) {
       await sendEmail(to, `Happy birthday, ${first}! 🎂`, `Everyone at SHERO is wishing ${first} the happiest birthday!\n\nWe're so proud of how hard ${first} trains. Have a wonderful day, and we'll see you on the mat.\n\nWith love,\nThe SHERO coaches`, false, { heading: `Happy birthday, ${first}!`, hero: '🎂🎉' });
-      await push(to, `Happy birthday, ${first}! 🎂`, 'From all of us at SHERO.', '/member/home'); out.birthdays++;
+      await push(to, `Happy birthday, ${first}! 🎂`, 'From all of us at SHERO.', '/member/feed'); out.birthdays++;
+      // A greeting card in the Feed, tagging the birthday student, for a week.
+      await db.from('family_announcements').insert({ title: `Happy birthday, ${first}! 🎂`, message: `Today we celebrate ${s.name}! Wishing you a year full of strong kicks, new belts and lots of fun on the mat. Leave a greeting below! 🥋🎉`,
+        audience: 'Everyone', card: 'birthday', tagged_student_id: s.id, tagged_name: s.name, start_date: today, end_date: addDays(today, 6), pinned: false, active: true, comments_enabled: true, created_by: 'SHERO' });
+      await push(everyone.filter(e => !to.includes(e)), `It's ${first}'s birthday! 🎂`, 'Say happy birthday in the Feed.', '/member/feed');
     }
     const starts = [...(roster ?? []).filter(r => r.student_id === s.id).map(r => r.start_date), ...(plans ?? []).filter(p => p.student_id === s.id).map(p => p.first_due)].filter(Boolean).sort();
     const since = starts[0] as string | undefined;
@@ -153,14 +166,14 @@ async function daily() {
     }
   }
   // Sessions left in the plan's current period (classes attended plus classes booked on the package).
-  for (const p of (plans ?? []).filter(p => p.active && (!p.first_due || p.first_due <= today))) {
+  for (const p of (plans ?? []).filter(p => p.active && (!p.first_due || p.first_due <= today) && students.some(x => x.id === p.student_id))) {
     if (!(pkgs ?? []).find(k => k.id === p.package_id)?.sessions_included) continue;
     const { data: u } = await db.rpc('plan_usage', { p_plan: p.id, p_date: today });
     const use = (u ?? [])[0] as { period_start: string; included: number; used: number } | undefined;
     if (!use || use.used === 0) continue; // nothing used yet in this period, e.g. an old pass
     const inc = use.included, left = inc - use.used, from = use.period_start;
     if (![3, 1, 0].includes(left) || !await once(`sess:${p.id}:${from}:${left}`)) continue;
-    const s = (students ?? []).find(x => x.id === p.student_id); if (!s) continue;
+    const s = students.find(x => x.id === p.student_id); if (!s) continue;
     const to = [...new Set([...(s.guardian_emails ?? []), ...(s.student_emails ?? [])].map((e: string) => e.toLowerCase()))];
     if (!to.length) continue;
     const first = String(s.name).split(' ')[0];
@@ -169,7 +182,14 @@ async function daily() {
       { heading: left === 0 ? 'Time to renew' : `${left} session${left > 1 ? 's' : ''} left`, cta: { label: 'Renew in the app', url: `${APP}/member/profiles` } });
     await push(to, left === 0 ? 'Package used up' : `${left} session${left > 1 ? 's' : ''} left`, `${what} in ${p.description}.`, '/member/profiles'); out.sessions++;
   }
-  return { ok: true, ...out };
+  // Payment reminders: 3 days before the due date and on the day.
+  const { data: open } = await db.from('charge_balances').select('id,student_id,description,due_date,balance_php').gt('balance_php', 0).in('due_date', [today, addDays(today, 3)]);
+  for (const c of open ?? []) {
+    const s = students.find(x => x.id === c.student_id); if (!s) continue;
+    const to = famOf(s); if (!to.length || !await once(`due:${c.id}:${c.due_date}:${c.due_date === today ? 0 : 3}`)) continue;
+    await push(to, c.due_date === today ? 'Payment due today' : 'Payment due in 3 days', `${s.name} · ${c.description} · ${peso(c.balance_php)}`, '/member/payments'); out.due++;
+  }
+  return { ok: true, mode, ...out };
 }
 
 Deno.serve(async req => {

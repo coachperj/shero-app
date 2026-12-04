@@ -32,19 +32,47 @@ function ThemeButton() {
     <Icon name={dark ? 'sun' : 'moon'} size={17} /></button>;
 }
 
-// Bell: turns on push notifications for this device.
-function PushButton() {
+type Note = { id: string; title: string; body: string | null; url: string | null; created_at: string; read_at: string | null };
+const ago = (t: string) => { const m = Math.round((Date.now() - Date.parse(t)) / 60000);
+  return m < 1 ? 'Just now' : m < 60 ? m + 'm ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : new Date(t).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }); };
+
+// Bell: every notification (announcements, payments due, sessions left, birthdays, requests) in one pop-up.
+function Bell() {
   const { session } = useAuth();
-  const [on, setOn] = useState(false);
-  useEffect(() => { pushIsOn().then(setOn); }, []);
-  if (!pushSupported() && !/iPhone|iPad/.test(navigator.userAgent)) return null;
-  const go = async () => {
-    if (on) return alert('Notifications are on for this device.');
-    try { await enablePush(session?.user.email ?? ''); setOn(true); alert('Notifications are on. You\'ll get SHERO updates on this device.'); }
-    catch (e) { alert(e instanceof Error ? e.message : 'Could not turn on notifications.'); }
-  };
-  return <button className="iconbtn" aria-label={on ? 'Notifications are on' : 'Turn on notifications'} title={on ? 'Notifications on' : 'Turn on notifications'} onClick={go}
-    style={on ? undefined : { position: 'relative' }}><Icon name="bell" size={17} />{!on && <i className="badge-dot" aria-hidden="true" />}</button>;
+  const nav = useNavigate();
+  const email = session?.user.email?.toLowerCase() ?? '';
+  const [notes, setNotes] = useState<Note[]>([]);
+  const [open, setOpen] = useState(false);
+  const [on, setOn] = useState(true);
+  const load = async () => { if (!email) return; const { data } = await supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(40); setNotes((data ?? []) as Note[]); };
+  useEffect(() => { load(); pushIsOn().then(setOn); const t = setInterval(load, 60000); const v = () => document.visibilityState === 'visible' && load();
+    document.addEventListener('visibilitychange', v); return () => { clearInterval(t); document.removeEventListener('visibilitychange', v); }; }, [email]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [open]);
+  const unread = notes.filter(n => !n.read_at).length;
+  async function toggle() {
+    const next = !open; setOpen(next);
+    if (next && unread) {
+      await supabase.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).eq('email', email);
+      setTimeout(load, 4000);
+    }
+  }
+  async function phone() {
+    try { await enablePush(email); setOn(true); } catch (e) { alert(e instanceof Error ? e.message : 'Could not turn on notifications.'); }
+  }
+  // Links point at one portal; open the same page in the portal you are using when it has it.
+  const go = (u: string | null) => { setOpen(false); if (u) nav(u); };
+  return <div className="bellwrap">
+    <button className="iconbtn" aria-label={unread ? `Notifications, ${unread} new` : 'Notifications'} aria-expanded={open} onClick={toggle}>
+      <Icon name="bell" size={17} />{unread > 0 && <i className="bellcount" aria-hidden="true">{unread > 9 ? '9+' : unread}</i>}</button>
+    {open && <><div className="bellscrim" onClick={() => setOpen(false)} />
+      <div className="bellpop" role="dialog" aria-label="Notifications">
+        <div className="bellh"><b>Notifications</b></div>
+        {!on && (pushSupported() || /iPhone|iPad/.test(navigator.userAgent)) && <button className="bellphone" onClick={phone}>🔔 Also get these on this phone. <u>Turn on</u></button>}
+        {notes.length === 0 ? <div className="empty" style={{ padding: '28px 12px' }}>No notifications yet.</div> :
+          <div className="belllist">{notes.map(n => <button key={n.id} className={'bellitem' + (n.read_at ? '' : ' new')} onClick={() => go(n.url)}>
+            <b>{n.title}</b>{n.body && <span>{n.body}</span>}<small>{ago(n.created_at)}</small></button>)}</div>}
+      </div></>}
+  </div>;
 }
 
 // wide: Admin and Finance get a website layout (sidebar, wide content) on computers.
@@ -56,7 +84,7 @@ export default function Shell({ label, tabs, wide }: { who?: string; label: stri
         <img src="/logo-white.png" alt="SHERO" />
         <PortalSwitch label={label} />
         <div className="who">{session?.user.email}</div>
-        <PushButton />
+        <Bell />
         <ThemeButton />
         <button className="iconbtn" aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={17} /></button>
       </header>

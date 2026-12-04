@@ -344,3 +344,24 @@ a.card{text-decoration:none}
 .todoadd{display:grid;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 .todoadd input{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 12px;font:inherit;min-width:0}
 .todoadd .row{display:flex;gap:8px;align-items:center}
+.bellwrap{position:relative}
+.bellcount{position:absolute;top:-3px;right:-3px;min-width:18px;height:18px;padding:0 4px;border-radius:9px;background:#e5484d;color:#fff;font-size:.68rem;font-weight:700;font-style:normal;display:grid;place-items:center;line-height:1}
+.bellwrap .iconbtn{position:relative}
+.bellscrim{position:fixed;inset:0;z-index:40}
+.bellpop{position:absolute;right:-60px;top:calc(100% + 8px);width:min(380px,calc(100vw - 24px));max-height:min(70vh,560px);overflow:auto;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 40px rgba(0,0,0,.25);z-index:41;text-align:left}
+@media (max-width:520px){.bellpop{position:fixed;left:12px;right:12px;top:64px;width:auto}}
+.bellh{padding:14px 16px 8px;font-size:1.05rem}
+.bellphone{display:block;width:calc(100% - 24px);margin:0 12px 8px;text-align:left;border:0;border-radius:10px;background:var(--line);color:var(--ink-2);padding:10px 12px;font:inherit;font-size:.82rem;cursor:pointer}
+.belllist{display:grid;padding:0 6px 8px}
+.bellitem{display:grid;gap:2px;text-align:left;border:0;background:none;color:inherit;font:inherit;padding:10px 12px 10px 22px;border-radius:10px;cursor:pointer;position:relative}
+.bellitem:hover{background:var(--line)}
+.bellitem span{font-size:.85rem;color:var(--ink-2)}
+.bellitem small{font-size:.72rem;color:var(--faint)}
+.bellitem.new::before{content:"";position:absolute;left:8px;top:16px;width:8px;height:8px;border-radius:50%;background:var(--plum-2,#8c4f8a)}
+.bellitem.new b{color:var(--ink)}
+.gcard{margin:4px 16px 0;border-radius:14px;padding:26px 20px;text-align:center;color:#fff;background:radial-gradient(circle at 20% 20%,#b55fb3 0,transparent 40%),radial-gradient(circle at 80% 80%,#e8b14a 0,transparent 40%),linear-gradient(135deg,#3f2141,#7b3f7a);position:relative;overflow:hidden}
+.gcard .big{font-size:2.6rem;line-height:1}
+.gcard .hb{font-size:.8rem;letter-spacing:3px;text-transform:uppercase;opacity:.85;margin-top:10px}
+.gcard .nm{font-size:1.6rem;font-weight:800;margin-top:4px}
+.gcard .cf{position:absolute;inset:0;pointer-events:none;font-size:1.1rem;opacity:.85}
+.post .tag{color:var(--plum-2,#8c4f8a);font-weight:600}
