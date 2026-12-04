@@ -10,7 +10,7 @@ import Icon from './Icon';
 export type FieldType = 'text' | 'number' | 'date' | 'time' | 'select' | 'textarea' | 'bool' | 'email'
   | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days' | 'photo' | 'sessions' | 'daycoaches';
 type Sess = { date: string; start: string; end: string };
-export type Field = { key: string; label: string; type?: FieldType; options?: string[]; labels?: string[]; required?: boolean; full?: boolean; hint?: string; newOnly?: boolean };
+export type Field = { key: string; label: string; type?: FieldType; options?: string[]; labels?: string[]; required?: boolean; full?: boolean; hint?: string; newOnly?: boolean; hideIf?: string };
 export type Row = Record<string, any>;
 export type Col = { label: string; render: (r: Row, L: Lookups) => ReactNode; className?: string };
 
@@ -90,7 +90,7 @@ function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () =>
       return setMsg(`${f.label} is required.`);
     setBusy(true); setMsg('');
     let out: Row = {};
-    for (const f of p.fields) if (f.type !== 'sessions') out[f.key] = clean(v[f.key], f.type);
+    for (const f of p.fields) if (f.type !== 'sessions') out[f.key] = f.hideIf && v[f.hideIf] ? null : clean(v[f.key], f.type);
     // Extra dates: one more record per date, same details, its own time.
     const more = isNew ? p.fields.filter(f => f.type === 'sessions').flatMap(f => (v[f.key] ?? []) as Sess[]) : [];
     if (more.some(m => !m.date || !m.start || !m.end || m.end <= m.start)) { setBusy(false); return setMsg('Each extra date needs a day, a start and an end time after the start.'); }
@@ -124,7 +124,7 @@ function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () =>
       <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}>
     <div className="form">
       {p.idKey !== 'id' && isNew && <FieldInput f={{ key: p.idKey, label: p.idKey.toUpperCase(), required: true }} v={v} set={set} L={p.L} />}
-      {p.fields.filter(f => isNew || !f.newOnly).map(f => <FieldInput key={f.key} f={f} v={v} set={set} L={p.L} />)}
+      {p.fields.filter(f => (isNew || !f.newOnly) && !(f.hideIf && v[f.hideIf])).map(f => <FieldInput key={f.key} f={f} v={v} set={set} L={p.L} />)}
     </div>
     {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
   </Dialog>;

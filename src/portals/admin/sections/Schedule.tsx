@@ -97,7 +97,7 @@ export default function Schedule() {
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
     {t === 'Events' && <Records table="special_events" title="Events and blackouts" fields={F.special_events} addLabel="Event"
-      defaults={{ status: 'Scheduled', start_date: manilaToday(), participating_coach_ids: [] }} order={[{ col: 'start_date', asc: false }]}
+      defaults={{ status: 'Scheduled', start_date: manilaToday(), participating_coach_ids: [], all_day: true }} order={[{ col: 'start_date', asc: false }]}
       columns={[
         { label: 'Date', render: r => r.end_date && r.end_date !== r.start_date ? `${r.start_date} – ${r.end_date}` : r.start_date, className: 'nowrap' },
         { label: 'Title', render: r => r.title },
@@ -193,7 +193,7 @@ function MasterCalendar() {
       <button className="btn ghost sm" onClick={() => setAdd({ table: 'private_classes', title: 'Private class', row: { session_type: 'Private', status: 'Scheduled', date: today, assistant_coach_ids: [], location_type: 'Inside' } })}><Icon name="plus" size={14} />Private</button>
       <button className="btn ghost sm" onClick={() => setAdd({ table: 'private_classes', title: 'Extra training', row: { session_type: 'Extra Training', status: 'Scheduled', date: today, assistant_coach_ids: [], location_type: 'Inside', family_visible: true } })}><Icon name="plus" size={14} />Extra training</button>
       <button className="btn ghost sm" onClick={() => setAdd({ table: 'studio_rentals', title: 'Rental', row: { status: 'Confirmed', date: today } })}><Icon name="plus" size={14} />Rental</button>
-      <button className="btn ghost sm" onClick={() => setAdd({ table: 'special_events', title: 'Event', row: { status: 'Scheduled', start_date: today, participating_coach_ids: [] } })}><Icon name="plus" size={14} />Event</button>
+      <button className="btn ghost sm" onClick={() => setAdd({ table: 'special_events', title: 'Event', row: { status: 'Scheduled', start_date: today, participating_coach_ids: [], all_day: true } })}><Icon name="plus" size={14} />Event</button>
     </div>
     <div className="legend"><span><i className="dot" style={{ background: 'var(--plum-tint)' }} />Class</span><span><i className="dot" style={{ background: 'var(--gold-tint)' }} />Private / extra</span>
       <span><i className="dot" style={{ background: 'var(--ok-bg)' }} />Rental</span><span><i className="dot" style={{ background: 'var(--warn-bg)' }} />Event</span>
