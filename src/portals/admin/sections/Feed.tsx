@@ -18,6 +18,10 @@ const TABS = ['Feed', 'Manage posts', 'Email blast'];
 const notifyPost = (r: Row) => notify({ kind: 'push', roles: r.audience === 'Coaches' ? ['coach'] : r.audience === 'Members' ? ['member'] : ['member', 'coach'],
   title: r.title, body: String(r.message).slice(0, 140), url: r.audience === 'Coaches' ? '/coach/feed' : '/member/feed' });
 
+// Emails a post to everyone it is for (members' families, coaches, or both).
+const emailPost = (r: Row) => notify({ kind: 'post-email', id: r.id }) as Promise<{ ok?: boolean; sent?: number; reason?: string }>;
+let wantEmail = false;
+
 // One place for news: posts show in the Feed of the members, coaches or everyone; email blasts go to the families you tick.
 export default function FeedAdmin() {
   const [t, setT] = useSubTab(TABS, { Posts: ['Manage posts'], Announcements: ['Manage posts'], 'Email blasts': ['Email blast'] });
@@ -30,12 +34,16 @@ export default function FeedAdmin() {
       <Records table="family_announcements" title="Posts" fields={F.family_announcements} addLabel="New post" cacheKey="rec:posts"
         defaults={{ active: true, pinned: false, comments_enabled: true, audience: 'Everyone', start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }]}
         search={r => [r.title, r.message, r.audience].join(' ')}
-        beforeSave={async (r, isNew) => isNew ? { ...r, created_by: (await supabase.auth.getUser()).data.user?.email } : r}
-        afterSave={(r, isNew) => { if (isNew && r.active && r.start_date <= manilaToday()) notifyPost(r); }}
+        beforeSave={async (r, isNew) => { const { _email, ...rest } = r; wantEmail = isNew && !!_email; return isNew ? { ...rest, created_by: (await supabase.auth.getUser()).data.user?.email } : rest; }}
+        afterSave={async (r, isNew) => {
+          if (isNew && r.active && r.start_date <= manilaToday()) notifyPost(r);
+          if (isNew && wantEmail) { wantEmail = false; const x = await emailPost(r); alert(x.ok ? `Posted, and emailed to ${x.sent} people.` : `Posted, but the email did not send: ${x.reason ?? 'unknown error'}`); }
+        }}
         actions={r => r.active ? <>
           <button className="btn ghost sm" onClick={() => setPreview(r as Post)}>Preview</button>
           <button className="btn ghost sm" onClick={async () => { const x = await notifyPost(r); alert(x.pushed != null ? `Sent. It's in everyone's notifications, and ${x.pushed} phones got an alert.` : (x.reason ?? 'Could not send.')); }}>Notify again</button>
-          {r.audience !== 'Coaches' && <Link className="btn ghost sm" to={`?t=Email+blast&subject=${encodeURIComponent(r.title)}&body=${encodeURIComponent(r.message)}`}>Email it</Link>}</> : null}
+          <button className="btn ghost sm" onClick={async () => { if (!confirm(`Email "${r.title}" to everyone it is for (${r.audience})?`)) return; const x = await emailPost(r); alert(x.ok ? `Emailed to ${x.sent} people.` : (x.reason ?? 'Could not send.')); }}>Email everyone</button>
+          {r.audience !== 'Coaches' && <Link className="btn ghost sm" to={`?t=Email+blast&subject=${encodeURIComponent(r.title)}&body=${encodeURIComponent(r.message)}`}>Email some families</Link>}</> : null}
         columns={[
           { label: 'Date', render: r => r.start_date, className: 'nowrap' },
           { label: 'Post', render: r => <div style={{ minWidth: 220 }}><b>{r.pinned ? '📌 ' : ''}{r.title}</b><div className="muted">{String(r.message).slice(0, 90)}</div></div> },

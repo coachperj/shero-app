@@ -108,6 +108,7 @@ export const F: Record<string, Field[]> = {
     { key: 'pinned', label: 'Pin to top', type: 'bool' },
     { key: 'comments_enabled', label: 'Allow comments', type: 'bool' },
     { key: 'active', label: 'Active', type: 'bool' },
+    { key: '_email', label: 'Also send it by email to everyone it is for', type: 'bool', newOnly: true, hint: 'Uses the same SHERO email design. Leave unticked to only post it in the Feed.' },
   ],
   student_roster: [
     { key: 'student_id', label: 'Student', type: 'student', required: true, full: true },

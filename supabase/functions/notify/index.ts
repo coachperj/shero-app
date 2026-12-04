@@ -266,6 +266,27 @@ Deno.serve(async req => {
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         return json({ ok: true, html: branded(String(b.heading || b.subject || ''), String(b.text ?? ''), b.ctaLabel && b.ctaUrl ? { label: String(b.ctaLabel), url: String(b.ctaUrl) } : undefined, undefined, { eyebrow: 'News' }) });
       }
+      case 'post-email': { // staff: email a Feed post to everyone it is for
+        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        const { data: post } = await db.from('family_announcements').select('*').eq('id', b.id).single();
+        if (!post) return json({ ok: false, reason: 'not-found' }, 404);
+        const fam = post.audience !== 'Coaches', coach = post.audience !== 'Members';
+        const to = new Set<string>();
+        if (fam) {
+          const { data: st } = await db.from('students').select('guardian_emails,student_emails').eq('active', true);
+          for (const s of st ?? []) for (const e of [...(s.guardian_emails ?? []), ...(s.student_emails ?? [])]) to.add(String(e).toLowerCase());
+          for (const e of await roleEmails(['member'])) to.add(e);
+        }
+        if (coach) {
+          const { data: co } = await db.from('coaches').select('email').eq('active', true);
+          for (const c of co ?? []) if (c.email) to.add(String(c.email).toLowerCase());
+          for (const e of await roleEmails(['coach'])) to.add(e);
+        }
+        const list = [...to].filter(e => /@/.test(e));
+        const url = post.link_url && /^https?:\/\//.test(post.link_url) ? post.link_url : `${APP}/${fam ? 'member' : 'coach'}/feed`;
+        return json(await sendEmail(list, String(post.title), String(post.message), list.length > 1,
+          { heading: String(post.title), cta: { label: post.link_url ? 'Open link' : 'See it in the app', url }, look: { eyebrow: 'News' } }));
+      }
       case 'push': { // staff: announcements, schedule changes
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const to = [...(b.emails ?? []), ...(b.roles ? await roleEmails(b.roles) : [])];
