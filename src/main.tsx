@@ -4,6 +4,7 @@ import { BrowserRouter } from 'react-router-dom';
 import { AuthProvider } from './lib/auth';
 import App from './App';
 import './styles.css';
+import './components/Install'; // catch the install prompt as early as possible
 import { applyTheme, getTheme } from './lib/theme';
 import { registerSW } from 'virtual:pwa-register';
 import ErrorBoundary, { showFatal } from './components/ErrorBoundary';

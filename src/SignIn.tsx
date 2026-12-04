@@ -1,3 +1,4 @@
+import InstallBanner from './components/Install';
 import { useState, type FormEvent } from 'react';
 import { supabase } from './lib/supabase';
 
@@ -53,6 +54,7 @@ export default function SignIn() {
         {msg && <p className="small" role="status" style={{ margin: 0 }}>{msg}</p>}
       </form>
       <p className="small" style={{ textAlign: 'center' }}>New to SHERO? <a href="/register">Register here</a> · <a href="/shop">Visit the shop</a></p>
+      <InstallBanner dismissible={false} />
       <p className="foot">SHERO Taekwondo</p>
     </div>
   );

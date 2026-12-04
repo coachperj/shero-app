@@ -365,3 +365,11 @@ a.card{text-decoration:none}
 .gcard .nm{font-size:1.6rem;font-weight:800;margin-top:4px}
 .gcard .cf{position:absolute;inset:0;pointer-events:none;font-size:1.1rem;opacity:.85}
 .post .tag{color:var(--plum-2,#8c4f8a);font-weight:600}
+/* Install banner */
+.install{display:flex;align-items:center;gap:12px;padding:12px 14px;margin:0 0 14px;border-radius:14px;background:var(--card,#fff);border:1px solid var(--line,#ece4ee);box-shadow:0 1px 3px rgba(63,33,65,.06)}
+.install img{width:40px;height:40px;border-radius:10px;flex:none}
+.install>div{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.install b{font-size:.92rem}.install span{font-size:.78rem;color:var(--muted,#6b6170)}
+.install .linkbtn{font-size:.78rem;white-space:nowrap}
+.signin .install{width:100%;max-width:400px;margin:14px auto 0}
+.steps{margin:0;padding-left:20px;display:grid;gap:10px;line-height:1.5}

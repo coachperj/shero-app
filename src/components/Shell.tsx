@@ -1,3 +1,4 @@
+import InstallBanner from './Install';
 import { useState, type ReactNode } from 'react';
 import { isDarkNow, setTheme } from '../lib/theme';
 import { NavLink, Route, Routes, Navigate, useNavigate, useLocation } from 'react-router-dom';
@@ -89,6 +90,7 @@ export default function Shell({ label, tabs, wide }: { who?: string; label: stri
         <button className="iconbtn" aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={17} /></button>
       </header>
       <main className="view">
+        <InstallBanner />
         <Routes>
           {tabs.map(t => <Route key={t.path} path={t.path} element={t.element} />)}
           <Route path="*" element={<Navigate to={tabs[0].path} replace />} />
