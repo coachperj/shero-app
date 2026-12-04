@@ -11,6 +11,8 @@ const GMAIL_USER = Deno.env.get('GMAIL_USER');
 const GMAIL_PASS = Deno.env.get('GMAIL_APP_PASSWORD');
 const FROM = Deno.env.get('EMAIL_FROM') ?? `SHERO <${GMAIL_USER ?? 'no-reply@shero.com.ph'}>`;
 const REPLY_TO = Deno.env.get('EMAIL_REPLY_TO') ?? 'info@shero.com.ph';
+// Every email SHERO sends is also BCC'd here, so the studio keeps a copy (once per send, not per batch).
+const ARCHIVE = (Deno.env.get('EMAIL_ARCHIVE') ?? 'info@shero.com.ph').toLowerCase();
 const gmail = GMAIL_USER && GMAIL_PASS ? nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: GMAIL_USER, pass: GMAIL_PASS.replace(/\s/g, '') } }) : null;
 const APP = Deno.env.get('APP_URL') ?? 'https://app.sheroph.workers.dev';
 const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-key' };
@@ -114,14 +116,15 @@ async function sendEmail(to: string[], subject: string, text: string, bcc = fals
   let sent = 0;
   for (let i = 0; i < to.length; i += 49) {
     const chunk = to.slice(i, i + 49);
+    const copy = i === 0 && ARCHIVE && !to.some(e => e.toLowerCase() === ARCHIVE) ? [ARCHIVE] : [];
     if (gmail) {
-      try { await gmail.sendMail({ from: FROM, replyTo: REPLY_TO, ...(bcc ? { to: GMAIL_USER, bcc: chunk } : { to: chunk }), subject, text: plain(text), html }); }
+      try { await gmail.sendMail({ from: FROM, replyTo: REPLY_TO, ...(bcc ? { to: GMAIL_USER, bcc: [...chunk, ...copy] } : { to: chunk, ...(copy.length ? { bcc: copy } : {}) }), subject, text: plain(text), html }); }
       catch (e) { return { ok: false, reason: String(e), sent }; }
       sent += chunk.length; continue;
     }
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${RESEND}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(bcc ? { from: FROM, reply_to: REPLY_TO, to: [FROM.match(/<(.+)>/)?.[1] ?? FROM], bcc: chunk, subject, text: plain(text), html } : { from: FROM, reply_to: REPLY_TO, to: chunk, subject, text: plain(text), html }),
+      body: JSON.stringify(bcc ? { from: FROM, reply_to: REPLY_TO, to: [FROM.match(/<(.+)>/)?.[1] ?? FROM], bcc: [...chunk, ...copy], subject, text: plain(text), html } : { from: FROM, reply_to: REPLY_TO, to: chunk, ...(copy.length ? { bcc: copy } : {}), subject, text: plain(text), html }),
     });
     if (!r.ok) return { ok: false, reason: await r.text(), sent };
     sent += chunk.length;
@@ -350,6 +353,21 @@ Deno.serve(async req => {
           'private-declined': [['admin'], 'Coach declined a private class', 'Pick another coach for the private class request.', '/admin/schedule?t=Bookings&v=Private+classes'],
         };
         const a = A[b.type]; if (!a) return json({ ok: false }, 400);
+        // A family's request: also email them a receipt (only ever to their own address).
+        const rc = b.type === 'booking' && b.receipt && typeof b.receipt === 'object' ? b.receipt : null;
+        if (rc) {
+          const str = (x: unknown, n = 80) => String(x ?? '').slice(0, n);
+          const rental = rc.kind === 'rental';
+          const when = new Date(str(rc.date, 10) + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+          const t12 = (t: string) => { const [h, m] = str(t, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+          const rows: [string, string][] = [[rental ? 'Activity' : 'Student', str(rc.who) || '—'], ['Date', when], ['Time', `${t12(rc.start)} to ${t12(rc.end)}`]];
+          if (rental) rows.push(['People coming', String(Number(rc.people) || 0)]);
+          const steps = rental
+            ? 'SHERO will check the studio schedule and confirm your rental. We will email you once it is confirmed.'
+            : 'What happens next:\n1. SHERO checks the time and assigns a coach.\n2. The coach confirms.\n3. You get the invoice by email. Your private class is booked once it is paid.';
+          await sendEmail([email], rental ? 'Studio rental request received' : 'Private class request received', `Thank you! We received your request.\n\n${steps}`, false,
+            { heading: rental ? 'We got your rental request' : 'We got your private class request', cta: { label: 'See it in the app', url: `${APP}/member/schedule` }, look: { eyebrow: 'Request', rows } });
+        }
         return json(await push(await roleEmails(a[0]), a[1], a[2], a[3]));
       }
     }

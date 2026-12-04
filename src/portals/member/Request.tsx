@@ -14,7 +14,8 @@ export default function SlotRequest({ kind: k0 = 'Private class', date: fixed, o
   const fam = useFamily(); const today = manilaToday();
   const [kind, setKind] = useState(k0); const [date, setDate] = useState(fixed ?? '');
   const [len, setLen] = useState(60); const [start, setStart] = useState('');
-  const [v, setV] = useState({ student: '', activity: '', names: '', notes: '' }); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const [v, setV] = useState({ student: '', activity: '', names: '', notes: '' }); const [msg, setMsg] = useState(''); const [sent, setSent] = useState('');
+  const [busy, setBusy] = useState(false);
   const { data: slots } = useLoad('free2:' + date, async () => date ? await freeSlots(date, today) : null);
   const rental = kind === 'Studio rental';
   const times = startTimes(slots, len);
@@ -32,11 +33,12 @@ export default function SlotRequest({ kind: k0 = 'Private class', date: fixed, o
       : await supabase.from('private_classes').insert({ date, start_time: start, end_time: end, class_name: 'Private class' + (who ? ' · ' + who.name : ''), student_name: who?.name ?? null, student_id: who?.id ?? null, session_type: 'Private', status: 'Pending', family_visible: false, notes: v.notes || null, created_by: fam.email });
     setBusy(false);
     if (error) return setMsg(error.message);
-    notify({ kind: 'alert', type: 'booking' });
-    const done = rental ? 'Rental request sent. SHERO will confirm it and send the details.' : 'Request sent. SHERO checks the time and the coach confirms, then you get the invoice. The class is booked once it is paid.';
-    setStart(''); setV({ ...v, activity: '', names: '', notes: '' }); setMsg(done); onDone?.(done);
+    notify({ kind: 'alert', type: 'booking', receipt: { kind: rental ? 'rental' : 'private', date, start, end, who: rental ? v.activity.trim() : who?.name ?? '', people: rental ? names.length : 0 } });
+    const done = (rental ? '✓ Rental request sent. SHERO will confirm it and send the details.' : '✓ Private class request sent. SHERO assigns a coach, the coach confirms, then you get the invoice. The class is booked once it is paid.') + ' We emailed you a copy.';
+    setStart(''); setV({ ...v, activity: '', names: '', notes: '' }); setMsg(''); setSent(done); onDone?.(done);
   }
   if (!fam.data) return null;
+  if (sent) return <div className="notice ok" role="status"><p><b>{sent}</b></p><button className="btn ghost sm" onClick={() => setSent('')}>Make another request</button></div>;
   return <div className="form">
     {!fixed && <div className="btns" role="group">{Object.keys(LEN).map(x => <button key={x} className={'btn sm' + (kind === x ? '' : ' ghost')} aria-pressed={kind === x} onClick={() => { setKind(x); setLen(60); setStart(''); }}>{x}</button>)}</div>}
     {!rental && fam.data.students.length > 1 && <div className="field"><label htmlFor="rq-s">Student</label><select id="rq-s" value={v.student} onChange={e => setV({ ...v, student: e.target.value })}>{fam.data.students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>}
