@@ -38,7 +38,6 @@ export default function SignIn() {
   return (
     <div className="signin">
       <div className="brand" role="img" aria-label="SHERO" />
-      <p className="sub">Taekwondo studio portal</p>
       <form className="panel" onSubmit={submit}>
         <h1>Sign in</h1>
         <p className="lead">Use the email you gave SHERO.</p>
