@@ -1,0 +1,3 @@
+-- Private class requests: after the admin approves, the coach must always accept too (even a free class).
+-- A free class becomes Scheduled when the coach accepts; a paid one goes to Awaiting payment with an invoice.
+-- (Full function bodies were applied live with create or replace; see private_approve and private_respond_internal.)
