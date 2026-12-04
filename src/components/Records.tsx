@@ -99,7 +99,7 @@ function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () =>
       if (p.beforeSave) out = await p.beforeSave(out, isNew);
       // Repeating: every ticked weekday from the date to the "until" date, same times, linked by a series id.
       const rep = isNew ? p.fields.find(f => f.type === 'repeat') : undefined;
-      const rv = rep ? (v[rep.key] ?? {}) as { until?: string; days?: number[] } : {};
+      const rv = rep ? (v[rep.key] ?? {}) as { until?: string; days?: number[]; times?: Record<number, { start?: string; end?: string }> } : {};
       if (rep && rv.until && rv.days?.length) {
         if (rv.until < out.date) throw new Error('The "until" date must be on or after the first date.');
         const dates: string[] = [];
@@ -108,7 +108,10 @@ function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () =>
         if (!dates.length) throw new Error('None of the ticked weekdays fall between those dates.');
         if (!confirm(`This adds ${dates.length} bookings, from ${dates[0]} to ${dates[dates.length - 1]}. Continue?`)) { setBusy(false); return; }
         const series = rep.series ? { [rep.series]: 'S' + Date.now().toString(36) } : {};
-        const { data, error } = await supabase.from(p.table).insert(dates.map(d => ({ ...out, ...series, date: d }))).select();
+        const timeOf = (d: string) => { const t = rv.times?.[new Date(d + 'T00:00:00Z').getUTCDay()] ?? {};
+          return { start_time: t.start || out.start_time, end_time: t.end || out.end_time }; };
+        if (dates.some(d => { const t = timeOf(d); return !t.start_time || !t.end_time || t.end_time <= t.start_time; })) throw new Error('Each weekday needs an end time after its start time.');
+        const { data, error } = await supabase.from(p.table).insert(dates.map(d => ({ ...out, ...series, date: d, ...timeOf(d) }))).select();
         if (error) throw new Error(error.message);
         for (const d of data ?? []) await p.afterSave?.(d as Row, true);
       } else if (more.length) {
@@ -203,11 +206,17 @@ export function FieldInput({ f, v, set, L }: { f: Field; v: Row; set: (k: string
       break;
     }
     case 'repeat': {
-      const cur = (val ?? {}) as { until?: string; days?: number[] };
-      const days = cur.days ?? [];
+      const cur = (val ?? {}) as { until?: string; days?: number[]; times?: Record<number, { start?: string; end?: string }> };
+      const days = cur.days ?? [], times = cur.times ?? {};
+      const def = { start: String(v.start_time ?? '').slice(0, 5), end: String(v.end_time ?? '').slice(0, 5) };
+      const setT = (i: number, k: 'start' | 'end', x: string) => set(f.key, { ...cur, times: { ...times, [i]: { ...def, ...times[i], [k]: x } } });
       input = <div className="repeatbox">
-        <div className="pickgrid">{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => <label key={d} className="check"><input type="checkbox" checked={days.includes(i)}
-          onChange={e => set(f.key, { ...cur, days: e.target.checked ? [...days, i].sort() : days.filter(x => x !== i) })} />{d}</label>)}</div>
+        {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d, i) => { const on = days.includes(i), t = { ...def, ...times[i] };
+          return <div key={d} className={'repday' + (on ? ' on' : '')}>
+            <label className="check"><input type="checkbox" checked={on} onChange={e => set(f.key, { ...cur, days: e.target.checked ? [...days, i].sort() : days.filter(x => x !== i) })} />{d}</label>
+            {on && <><input type="time" aria-label={d + ' start'} value={t.start} onChange={e => setT(i, 'start', e.target.value)} />
+              <span className="small">to</span><input type="time" aria-label={d + ' end'} value={t.end} onChange={e => setT(i, 'end', e.target.value)} /></>}
+          </div>; })}
         <label className="small" htmlFor={id}>Until</label>
         <input id={id} type="date" min={v.date} value={cur.until ?? ''} onChange={e => set(f.key, { ...cur, until: e.target.value })} />
       </div>;

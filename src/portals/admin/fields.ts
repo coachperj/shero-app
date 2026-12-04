@@ -47,7 +47,7 @@ export const F: Record<string, Field[]> = {
     { key: 'status', label: 'Status', type: 'select', options: ['Pending', 'Confirmed', 'Completed', 'Cancelled'], required: true },
     { key: 'start_time', label: 'Start', type: 'time', required: true },
     { key: 'end_time', label: 'End', type: 'time', required: true },
-    { key: '_repeat', label: 'Repeat every week on', type: 'repeat', newOnly: true, series: 'series_id', hint: 'Optional. Tick the weekdays and pick the last date. Each day becomes its own booking at the same time.' },
+    { key: '_repeat', label: 'Repeat every week on', type: 'repeat', newOnly: true, series: 'series_id', hint: 'Optional. Tick the weekdays, change the time for any day that is different, and pick the last date. Each day becomes its own booking.' },
     { key: 'rate_per_hour_php', label: 'Rate per hour (₱)', type: 'number' },
     { key: 'total_php', label: 'Total (₱)', type: 'number' },
     { key: 'paid_php', label: 'Paid (₱)', type: 'number' },
