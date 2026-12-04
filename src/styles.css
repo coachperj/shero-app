@@ -378,3 +378,6 @@ a.card{text-decoration:none}
 .slotgrid .chip{text-align:center}
 .dayact{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin:18px 0 8px}
 .dayact .sec{margin:0}
+.sessrows{display:grid;gap:8px}
+.sessrow{display:grid;grid-template-columns:1.4fr 1fr 1fr auto;gap:6px;align-items:center}
+.sessrow input{min-width:0}

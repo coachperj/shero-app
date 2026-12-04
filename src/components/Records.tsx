@@ -8,8 +8,9 @@ import Loading from './Loading';
 import Icon from './Icon';
 
 export type FieldType = 'text' | 'number' | 'date' | 'time' | 'select' | 'textarea' | 'bool' | 'email'
-  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days' | 'photo';
-export type Field = { key: string; label: string; type?: FieldType; options?: string[]; labels?: string[]; required?: boolean; full?: boolean; hint?: string };
+  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days' | 'photo' | 'sessions';
+type Sess = { date: string; start: string; end: string };
+export type Field = { key: string; label: string; type?: FieldType; options?: string[]; labels?: string[]; required?: boolean; full?: boolean; hint?: string; newOnly?: boolean };
 export type Row = Record<string, any>;
 export type Col = { label: string; render: (r: Row, L: Lookups) => ReactNode; className?: string };
 
@@ -89,14 +90,24 @@ function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () =>
       return setMsg(`${f.label} is required.`);
     setBusy(true); setMsg('');
     let out: Row = {};
-    for (const f of p.fields) out[f.key] = clean(v[f.key], f.type);
+    for (const f of p.fields) if (f.type !== 'sessions') out[f.key] = clean(v[f.key], f.type);
+    // Extra dates: one more record per date, same details, its own time.
+    const more = isNew ? p.fields.filter(f => f.type === 'sessions').flatMap(f => (v[f.key] ?? []) as Sess[]) : [];
+    if (more.some(m => !m.date || !m.start || !m.end || m.end <= m.start)) { setBusy(false); return setMsg('Each extra date needs a day, a start and an end time after the start.'); }
     if (!isNew) out[p.idKey] = p.row[p.idKey]; else if (p.idKey !== 'id') out[p.idKey] = v[p.idKey];
     try {
       if (p.beforeSave) out = await p.beforeSave(out, isNew);
-      const { data, error } = isNew ? await supabase.from(p.table).insert(out).select().single()
-        : await supabase.from(p.table).update(out).eq(p.idKey, p.row[p.idKey]).select().single();
-      if (error) throw new Error(error.message);
-      await p.afterSave?.(data as Row, isNew);
+      if (more.length) {
+        const rows = [out, ...more.map(m => ({ ...out, date: m.date, start_time: m.start, end_time: m.end }))];
+        const { data, error } = await supabase.from(p.table).insert(rows).select();
+        if (error) throw new Error(error.message);
+        for (const d of data ?? []) await p.afterSave?.(d as Row, true);
+      } else {
+        const { data, error } = isNew ? await supabase.from(p.table).insert(out).select().single()
+          : await supabase.from(p.table).update(out).eq(p.idKey, p.row[p.idKey]).select().single();
+        if (error) throw new Error(error.message);
+        await p.afterSave?.(data as Row, isNew);
+      }
       p.onSaved();
     } catch (e) { setMsg(e instanceof Error ? e.message : String(e)); setBusy(false); }
   }
@@ -113,7 +124,7 @@ function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () =>
       <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}>
     <div className="form">
       {p.idKey !== 'id' && isNew && <FieldInput f={{ key: p.idKey, label: p.idKey.toUpperCase(), required: true }} v={v} set={set} L={p.L} />}
-      {p.fields.map(f => <FieldInput key={f.key} f={f} v={v} set={set} L={p.L} />)}
+      {p.fields.filter(f => isNew || !f.newOnly).map(f => <FieldInput key={f.key} f={f} v={v} set={set} L={p.L} />)}
     </div>
     {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
   </Dialog>;
@@ -176,9 +187,23 @@ export function FieldInput({ f, v, set, L }: { f: Field; v: Row; set: (k: string
           onChange={e => set(f.key, e.target.checked ? [...cur, i].sort() : cur.filter(x => x !== i))} />{d}</label>)}</div>;
       break;
     }
+    case 'sessions': {
+      const cur: Sess[] = Array.isArray(val) ? val : [];
+      const put = (i: number, k: keyof Sess, x: string) => set(f.key, cur.map((m, j) => j === i ? { ...m, [k]: x } : m));
+      const next = (): Sess => { const last = cur[cur.length - 1] ?? { date: v.date, start: String(v.start_time ?? '').slice(0, 5), end: String(v.end_time ?? '').slice(0, 5) };
+        const d = last.date ? new Date(last.date + 'T00:00:00Z') : null; if (d) d.setUTCDate(d.getUTCDate() + 7);
+        return { date: d ? d.toISOString().slice(0, 10) : '', start: last.start, end: last.end }; };
+      input = <div className="sessrows">{cur.map((m, i) => <div className="sessrow" key={i}>
+        <input type="date" aria-label={`Date ${i + 2}`} value={m.date} onChange={e => put(i, 'date', e.target.value)} />
+        <input type="time" aria-label={`Start ${i + 2}`} value={m.start} onChange={e => put(i, 'start', e.target.value)} />
+        <input type="time" aria-label={`End ${i + 2}`} value={m.end} onChange={e => put(i, 'end', e.target.value)} />
+        <button type="button" className="btn ghost sm" aria-label="Remove this date" onClick={() => set(f.key, cur.filter((_, j) => j !== i))}>✕</button></div>)}
+        <button type="button" className="btn ghost sm" onClick={() => set(f.key, [...cur, next()])}>+ Add another date</button></div>;
+      break;
+    }
     default: input = <input {...common} />;
   }
-  return <div className={'field' + (f.full || f.type === 'photo' || f.type === 'textarea' || f.type === 'coaches' || f.type === 'days' ? ' full' : '')}>
+  return <div className={'field' + (f.full || f.type === 'photo' || f.type === 'textarea' || f.type === 'coaches' || f.type === 'days' || f.type === 'sessions' ? ' full' : '')}>
     <label htmlFor={id}>{f.label}{f.required ? ' *' : ''}</label>{input}{f.hint && <span className="small">{f.hint}</span>}</div>;
 }
 

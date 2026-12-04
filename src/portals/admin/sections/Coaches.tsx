@@ -233,9 +233,11 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
     }
     for (const p of data.priv) if (p.head_coach_id === c.id || (p.assistant_coach_ids ?? []).includes(c.id)) {
       const isExtra = String(p.session_type).toLowerCase().startsWith('extra');
-      if (isExtra) extra++; else priv++; act += Number(p.coach_rate_php ?? 0);
+      const head = p.head_coach_id === c.id;
+      const amt = Number((head ? p.coach_rate_php : p.assistant_rate_php ?? p.coach_rate_php) ?? 0);
+      if (isExtra) extra++; else priv++; act += amt;
       lines.push({ date: p.date, name: p.class_name ?? 'Private class', start: p.start_time, end: p.end_time, hours: p.start_time && p.end_time ? hrs(p.start_time, p.end_time) : 0,
-        type: isExtra ? 'Extra training' : 'Private class', role: p.head_coach_id === c.id ? 'Head' : 'Assistant', amount: Number(p.coach_rate_php ?? 0) });
+        type: isExtra ? 'Extra training' : 'Private class', role: head ? 'Head' : 'Assistant', amount: amt });
     }
     lines.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     const total = c.pay_basis === 'monthly' ? (fullMonth ? Number(c.monthly_rate_php ?? 0) + act + specialPay : null) : pay + act + specialPay;
