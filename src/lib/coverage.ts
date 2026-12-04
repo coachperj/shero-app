@@ -1,3 +1,4 @@
+import { eventCoaches } from './schedule';
 import { notify } from './notify';
 import { supabase } from './supabase';
 import { addDays, loadSchedule, weekday, type ClassItem } from './schedule';
@@ -22,7 +23,7 @@ export async function findCoverage(from: string, to: string) {
     supabase.from('availability_rules').select('coach_id,start_date,end_date,days_of_week,start_time,end_time,status,approval_status,active')
       .eq('active', true).eq('status', 'Unavailable').lte('start_date', to).gte('end_date', from),
     supabase.from('private_classes').select('date,start_time,end_time,class_name,head_coach_id,assistant_coach_ids,status').gte('date', from).lte('date', to).in('status', ['Scheduled', 'Completed']),
-    supabase.from('special_events').select('title,start_date,end_date,start_time,end_time,participating_coach_ids,status').neq('status', 'Cancelled').lte('start_date', to),
+    supabase.from('special_events').select('title,start_date,end_date,start_time,end_time,participating_coach_ids,day_coaches,status').neq('status', 'Cancelled').lte('start_date', to),
   ]);
   const C = (coaches.data ?? []) as { id: string; name: string; active: boolean; qualifications: string[] }[];
   const qual = new Map((slots.data ?? []).map(s => [s.id, String(s.required_qualification ?? '').toLowerCase()]));
@@ -39,7 +40,7 @@ export async function findCoverage(from: string, to: string) {
     if ((leave.data ?? []).some(l => l.coach_id === coachId && l.start_date <= date && l.end_date >= date)) out.push('approved leave');
     if (rulesOk.some(r => r.coach_id === coachId && r.start_date <= date && r.end_date >= date && (r.days_of_week ?? []).includes(weekday(date))
       && clash(span, { start: r.start_time, end: r.end_time }))) out.push('unavailable');
-    for (const e of evs) if (e.start_date <= date && (e.end_date || e.start_date) >= date && (e.participating_coach_ids ?? []).includes(coachId)
+    for (const e of evs) if (e.start_date <= date && (e.end_date || e.start_date) >= date && eventCoaches(e, date).includes(coachId)
       && clash(span, { start: e.start_time, end: e.end_time })) out.push('event · ' + e.title);
     for (const k of sched.days[date] ?? []) if (!k.cancelled && k.slotId !== slotId && people(k).includes(coachId) && clash(span, k)) out.push('another class · ' + k.name);
     for (const p of priv.data ?? []) if (p.date === date && people({ head: p.head_coach_id, assistants: p.assistant_coach_ids }).includes(coachId)

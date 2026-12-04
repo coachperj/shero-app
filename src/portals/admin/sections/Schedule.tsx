@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useLoad } from '../../../lib/useQuery';
 import { manilaToday, peso, time12 } from '../../../lib/format';
-import { addDays, loadSchedule, weekday, type ClassItem } from '../../../lib/schedule';
+import { eventCoaches, addDays, loadSchedule, weekday, type ClassItem } from '../../../lib/schedule';
 import { useLookups, DAY, slotLabel, type Lookups } from '../../../lib/lookups';
 import Records, { EditRecord, FieldInput, coachName, coachNames, studentName, Status, type Row } from '../../../components/Records';
 import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
@@ -102,7 +102,7 @@ export default function Schedule() {
         { label: 'Date', render: r => r.end_date && r.end_date !== r.start_date ? `${r.start_date} – ${r.end_date}` : r.start_date, className: 'nowrap' },
         { label: 'Title', render: r => r.title },
         { label: 'Type', render: r => r.event_type },
-        { label: 'Coaches', render: (r, L) => coachNames(L, r.participating_coach_ids) },
+        { label: 'Coaches', render: (r, L) => coachNames(L, r.participating_coach_ids) + (Object.keys(r.day_coaches ?? {}).length ? ' · varies by day' : '') },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
     {t === 'Training' && tv === 'Lesson plans' && <Records table="class_lessons" title="Lesson plans" fields={F.class_lessons} addLabel="Lesson plan"
@@ -172,7 +172,7 @@ function MasterCalendar() {
       title: 'Rental · ' + r.client_name, who: r.activity ?? '', off: r.status === 'Cancelled', row: r });
     for (const r of data.ev) for (let d = r.start_date; d <= (r.end_date || r.start_date); d = addDays(d, 1))
       (byDay[d] ??= []).push({ key: 'e' + r.id + d, kind: 'event', date: d, start: r.start_time ?? '00:00', end: r.end_time ?? '', title: r.title,
-        who: r.event_type ?? 'Event', off: r.status === 'Cancelled', row: r });
+        who: [r.event_type ?? 'Event', coachNames(Ld, eventCoaches(r, d))].filter(Boolean).join(' · '), off: r.status === 'Cancelled', row: r });
     for (const k in byDay) byDay[k].sort((a, b) => a.start.localeCompare(b.start));
   }
   const days: string[] = []; for (let d = range.from; d <= range.to; d = addDays(d, 1)) days.push(d);

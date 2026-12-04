@@ -63,6 +63,7 @@ export const F: Record<string, Field[]> = {
     { key: 'venue', label: 'Venue' },
     { key: 'location_type', label: 'Location', type: 'select', options: ['Inside', 'Outside'] },
     { key: 'participating_coach_ids', label: 'Coaches involved (blocks them from classes)', type: 'coaches' },
+    { key: 'day_coaches', label: 'Different coaches on some days?', type: 'daycoaches', hint: 'For events over several days. Days left unticked use the coaches above.' },
     { key: 'family_visible', label: 'Show to families', type: 'bool' },
     { key: 'family_enrollment', label: 'Families can sign up', type: 'bool' },
     { key: 'notes', label: 'Notes', type: 'textarea' },

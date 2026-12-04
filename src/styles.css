@@ -381,3 +381,5 @@ a.card{text-decoration:none}
 .sessrows{display:grid;gap:8px}
 .sessrow{display:grid;grid-template-columns:1.4fr 1fr 1fr auto;gap:6px;align-items:center}
 .sessrow input{min-width:0}
+.daycoaches{display:grid;gap:10px}
+.dayc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}

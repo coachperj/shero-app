@@ -8,7 +8,7 @@ import Loading from './Loading';
 import Icon from './Icon';
 
 export type FieldType = 'text' | 'number' | 'date' | 'time' | 'select' | 'textarea' | 'bool' | 'email'
-  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days' | 'photo' | 'sessions';
+  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days' | 'photo' | 'sessions' | 'daycoaches';
 type Sess = { date: string; start: string; end: string };
 export type Field = { key: string; label: string; type?: FieldType; options?: string[]; labels?: string[]; required?: boolean; full?: boolean; hint?: string; newOnly?: boolean };
 export type Row = Record<string, any>;
@@ -133,6 +133,7 @@ function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () =>
 function clean(x: any, t?: FieldType) {
   if (t === 'bool') return !!x;
   if (t === 'coaches' || t === 'days') return Array.isArray(x) ? x : [];
+  if (t === 'daycoaches') return Object.fromEntries(Object.entries((x ?? {}) as Record<string, string[]>).filter(([, ids]) => ids?.length));
   if (t === 'list') return Array.isArray(x) ? x : String(x ?? '').split(/[,;\n]/).map(s => s.trim()).filter(Boolean);
   if (x === '' || x === undefined) return null;
   if (t === 'number') return x == null ? null : Number(x);
@@ -187,6 +188,19 @@ export function FieldInput({ f, v, set, L }: { f: Field; v: Row; set: (k: string
           onChange={e => set(f.key, e.target.checked ? [...cur, i].sort() : cur.filter(x => x !== i))} />{d}</label>)}</div>;
       break;
     }
+    case 'daycoaches': {
+      const cur = (val ?? {}) as Record<string, string[]>;
+      const from = v.start_date as string | undefined, to = (v.end_date as string | undefined) || from;
+      const days: string[] = [];
+      if (from && to) for (let d = new Date(from + 'T00:00:00Z'); d.toISOString().slice(0, 10) <= to && days.length < 31; d.setUTCDate(d.getUTCDate() + 1)) days.push(d.toISOString().slice(0, 10));
+      if (days.length < 2) return null; // one-day event: the main coach list is enough
+      input = <div className="daycoaches">{days.map(d => { const ids = cur[d] ?? [];
+        return <div key={d} className="dayc"><b>{new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })}</b>
+          <div className="pickgrid">{L.coaches.filter(c => c.active).map(c => <label key={c.id} className="check"><input type="checkbox" checked={ids.includes(c.id)}
+            onChange={e => set(f.key, { ...cur, [d]: e.target.checked ? [...ids, c.id] : ids.filter(x => x !== c.id) })} />{c.name}</label>)}</div>
+          {!ids.length && <span className="small">Same as above</span>}</div>; })}</div>;
+      break;
+    }
     case 'sessions': {
       const cur: Sess[] = Array.isArray(val) ? val : [];
       const put = (i: number, k: keyof Sess, x: string) => set(f.key, cur.map((m, j) => j === i ? { ...m, [k]: x } : m));
@@ -203,7 +217,7 @@ export function FieldInput({ f, v, set, L }: { f: Field; v: Row; set: (k: string
     }
     default: input = <input {...common} />;
   }
-  return <div className={'field' + (f.full || f.type === 'photo' || f.type === 'textarea' || f.type === 'coaches' || f.type === 'days' || f.type === 'sessions' ? ' full' : '')}>
+  return <div className={'field' + (f.full || f.type === 'photo' || f.type === 'textarea' || f.type === 'coaches' || f.type === 'days' || f.type === 'sessions' || f.type === 'daycoaches' ? ' full' : '')}>
     <label htmlFor={id}>{f.label}{f.required ? ' *' : ''}</label>{input}{f.hint && <span className="small">{f.hint}</span>}</div>;
 }
 

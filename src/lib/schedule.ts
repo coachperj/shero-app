@@ -44,3 +44,9 @@ export async function loadSchedule(from: string, to: string) {
   }
   return { days, coaches: (coaches.data ?? []) as Coach[] };
 }
+
+// Coaches at an event on one day: that day's own list if set, otherwise the event's main list.
+export function eventCoaches(e: { participating_coach_ids?: string[] | null; day_coaches?: Record<string, string[]> | null }, date: string): string[] {
+  const d = e.day_coaches?.[date];
+  return d && d.length ? d : (e.participating_coach_ids ?? []);
+}

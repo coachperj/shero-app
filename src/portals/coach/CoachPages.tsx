@@ -1,3 +1,4 @@
+import { eventCoaches } from '../../lib/schedule';
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -33,7 +34,7 @@ export function CoachCalendar() {
     const [sched, pv, ev, ls] = await Promise.all([
       loadSchedule(from, to),
       supabase.from('private_classes').select('id,date,start_time,end_time,class_name,session_type,status,student_name,head_coach_id,assistant_coach_ids').gte('date', from).lte('date', to).in('status', ['Scheduled', 'Completed', 'Awaiting coach', 'Awaiting payment']),
-      supabase.from('special_events').select('id,title,start_date,end_date,start_time,end_time,venue,participating_coach_ids,status').lte('start_date', to).neq('status', 'Cancelled'),
+      supabase.from('special_events').select('id,title,start_date,end_date,start_time,end_time,venue,participating_coach_ids,day_coaches,status').lte('start_date', to).neq('status', 'Cancelled'),
       supabase.from('class_lessons').select('slot_id,period_start,cadence,title,plan').order('period_start', { ascending: false }),
     ]);
     return { sched, privates: pv.data ?? [], events: (ev.data ?? []).filter(e => (e.end_date ?? e.start_date) >= from), lessons: ls.data ?? [] };
@@ -56,7 +57,7 @@ export function CoachCalendar() {
       if (!classes.length && !pv.length && !ev.length) return null;
       return <div key={d}><h3 className="sec" style={d === today ? { color: 'var(--plum-2)' } : undefined}>{d === today ? 'Today · ' : ''}{fmt(d)}</h3>
         <div className="card flush"><div className="list">
-          {ev.map(e => <div className="item" key={e.id}><div className="time">{e.start_time ? time12(e.start_time) : 'All day'}</div><div className="grow"><div className="title">{e.title}</div><div className="sub">Event{e.venue ? ' · ' + e.venue : ''}{(e.participating_coach_ids ?? []).includes(me.id) ? ' · You are involved' : ''}</div></div><span className="pill n">Event</span></div>)}
+          {ev.map(e => <div className="item" key={e.id}><div className="time">{e.start_time ? time12(e.start_time) : 'All day'}</div><div className="grow"><div className="title">{e.title}</div><div className="sub">Event{e.venue ? ' · ' + e.venue : ''}{eventCoaches(e, d).includes(me.id) ? ' · You are involved' : ''}</div></div><span className="pill n">Event</span></div>)}
           {classes.map(c => { const key = c.slotId + d; const p = plan(c.slotId, d);
             return <div key={key}><button className={'item' + (c.cancelled ? ' off' : '')} style={{ width: '100%', display: 'flex', gap: 12, alignItems: 'center', background: 'none', border: 0, textAlign: 'left', padding: '13px 0', color: 'inherit', font: 'inherit', cursor: 'pointer' }} onClick={() => setOpen(open === key ? '' : key)} aria-expanded={open === key}>
               <div className="time">{time12(c.start)}<small>{time12(c.end)}</small></div>
