@@ -47,7 +47,7 @@ export default function Coaches() {
         { label: 'Status', render: r => <Status s={r.status} /> },
         { label: 'Reason', render: r => <span className="muted">{r.reason}</span> },
       ]} />}
-    {t === 'To-dos' && <Records table="coach_todos" title="Coach to-dos" addLabel="To-do" cacheKey="rec:todos" order={[{ col: 'created_at', asc: false }]}
+    {t === 'To-dos' && <Records table="coach_todos" title="Coach to-dos" addLabel="To-do" cacheKey="rec:todos" order={[{ col: 'created_at', asc: false }]} filter={q => q.neq('coach_ids', '{}')}
       fields={[
         { key: 'title', label: 'To-do', required: true, full: true },
         { key: 'notes', label: 'Details', type: 'textarea' },

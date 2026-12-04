@@ -127,7 +127,7 @@ function Todos({ coachId, email }: { coachId: string; email: string }) {
     setTitle(''); setDue(''); refresh();
   }
   async function toggle(t: Todo) { const { error } = await supabase.rpc('todo_toggle', { p_id: t.id }); if (error) alert(error.message); refresh(); }
-  async function remove(t: Todo) { if (!confirm('Remove this to-do?')) return; await supabase.from('coach_todos').delete().eq('id', t.id); refresh(); }
+  async function remove(t: Todo) { if (!confirm('Remove this to-do?')) return; const { error } = await supabase.rpc('todo_remove', { p_id: t.id }); if (error) alert(error.message); refresh(); }
   const open = data.filter(t => !done(t)), closed = data.filter(done);
   return <>
     <h3 className="sec">To-do list</h3>

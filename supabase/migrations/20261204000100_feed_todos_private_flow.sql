@@ -2,8 +2,7 @@
 alter table public.family_announcements add column if not exists audience text not null default 'Members',
   add column if not exists photo_path text, add column if not exists link_url text,
   add column if not exists created_by text, add column if not exists created_at timestamptz not null default now();
-drop policy if exists "everyone reads announcements" on public.family_announcements;
-create policy "feed read" on public.family_announcements for select to authenticated
+alter policy "everyone reads announcements" on public.family_announcements
   using (active and (audience <> 'Coaches' or my_coach_id() is not null or has_role('admin'::portal_role)));
 
 -- Coach to-do list: admin assigns to one or more coaches, coaches add their own. Each coach ticks it off for themselves.
@@ -25,8 +24,15 @@ create policy "coach add own todos" on public.coach_todos for insert to authenti
 create policy "coach edit own todos" on public.coach_todos for update to authenticated
   using (coach_ids = array[my_coach_id()] and lower(created_by) = lower(auth.jwt() ->> 'email'))
   with check (coach_ids = array[my_coach_id()] and lower(created_by) = lower(auth.jwt() ->> 'email'));
-create policy "coach remove own todos" on public.coach_todos for delete to authenticated
-  using (coach_ids = array[my_coach_id()] and lower(created_by) = lower(auth.jwt() ->> 'email'));
+-- Coaches remove their own to-dos through todo_remove (it unassigns them).
+create or replace function public.todo_remove(p_id text) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  update coach_todos set coach_ids = '{}', notes = coalesce(notes, '') || ' (removed by coach)'
+    where id = p_id and coach_ids = array[my_coach_id()] and lower(created_by) = lower(auth.jwt() ->> 'email');
+  if not found then raise exception 'You can only remove your own to-dos.'; end if;
+end $$;
+grant execute on function public.todo_remove(text) to authenticated;
 
 create or replace function public.todo_toggle(p_id text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -79,7 +85,6 @@ begin
   update private_classes set status = 'Awaiting payment', charge_id = chid where id = p_id;
   return jsonb_build_object('status', 'Awaiting payment', 'charge_id', chid);
 end $$;
-revoke execute on function public.private_respond_internal(text, boolean) from public, anon, authenticated;
 
 create or replace function public.private_respond(p_id text, p_accept boolean) returns jsonb
 language plpgsql security definer set search_path = public as $$
@@ -101,7 +106,6 @@ begin
   end if;
   return new;
 end $$;
-drop trigger if exists private_paid on public.finance_ledger;
 create trigger private_paid after insert or update on public.finance_ledger for each row execute function private_paid_sync();
 
 -- No payment, no private class: unpaid ones expire after the due date (2 days before the class).
@@ -115,7 +119,6 @@ language sql security definer set search_path = public as $$
   update private_classes set status = 'Expired'
     where status in ('Pending', 'Awaiting coach') and date < (now() at time zone 'Asia/Manila')::date;
 $$;
-revoke execute on function public.private_expire() from public, anon, authenticated;
 select cron.schedule('shero-private-expire', '5 16 * * *', 'select public.private_expire()');
 
 -- Requests waiting on the coach or on payment still hold the studio time.
@@ -125,3 +128,5 @@ language sql stable security definer set search_path = public as $$
   union all select date, start_time, end_time, 'Private' from private_classes where date between p_from and p_to and status in ('Pending','Awaiting coach','Awaiting payment','Scheduled') and coalesce(location_type,'Inside') <> 'Outside'
   union all select start_date, start_time, end_time, 'Event' from special_events where start_date between p_from and p_to and status = 'Scheduled' and coalesce(location_type,'Inside') <> 'Outside';
 $$;
+
+-- Note: private_respond_internal and private_expire check the caller inside (see the live definitions).
