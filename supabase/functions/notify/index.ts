@@ -19,20 +19,41 @@ const peso = (n: number) => '₱' + Number(n).toLocaleString('en-PH', { maximumF
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 type Cta = { label: string; url: string };
-// SHERO-branded email: plum header with the logo, white card, optional button, simple footer.
-function branded(heading: string, text: string, cta?: Cta, hero?: string) {
-  const body = esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#6d3a70">$1</a>').split(/\n{2,}/).map(p => `<p style="margin:0 0 14px">${p.replace(/\n/g, '<br>')}</p>`).join('');
-  return `<!doctype html><html><body style="margin:0;background:#f4f1f5;font-family:Inter,Segoe UI,Arial,sans-serif;color:#231c25">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1f5;padding:24px 12px"><tr><td align="center">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:560px;background:#ffffff;border-radius:16px;overflow:hidden">
-<tr><td style="background:#3f2141;padding:22px 28px"><img src="${APP}/logo-white.png" alt="SHERO" height="30" style="display:block;height:30px"></td></tr>
-${hero ? `<tr><td style="background:#3f2141;padding:0 28px 26px;color:#fff;font-size:40px;line-height:1">${hero}</td></tr>` : ''}
-<tr><td style="padding:28px 28px 8px"><h1 style="margin:0 0 16px;font-size:22px;line-height:1.25;color:#3f2141">${esc(heading)}</h1>
-<div style="font-size:15px;line-height:1.6;color:#3a3140">${body}</div>
-${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 18px"><tr><td style="background:#3f2141;border-radius:10px"><a href="${cta.url}" style="display:inline-block;padding:12px 22px;color:#fff;text-decoration:none;font-weight:600;font-size:15px">${esc(cta.label)}</a></td></tr></table>` : ''}
+type Look = { eyebrow?: string; banner?: { emoji: string; kicker: string; title: string }; rows?: [string, string][]; total?: [string, string]; preheader?: string };
+// SHERO email: plum header with logo and a small label, optional celebration banner, headline, message,
+// optional details table, button, and a proper footer. Table layout and inline styles so every mail app shows it the same.
+function branded(heading: string, text: string, cta?: Cta, hero?: string, look: Look = {}) {
+  const body = esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#7b3f7a;text-decoration:underline">$1</a>').split(/\n{2,}/)
+    .map(p => `<p style="margin:0 0 16px">${p.replace(/\n/g, '<br>')}</p>`).join('');
+  const banner = look.banner ?? (hero ? { emoji: hero, kicker: '', title: '' } : undefined);
+  const rows = look.rows?.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 22px;border:1px solid #ece4ee;border-radius:12px;border-collapse:separate;overflow:hidden">
+${look.rows.map(([k, v], i) => `<tr><td style="padding:12px 16px;font-size:14px;color:#6b6170;${i ? 'border-top:1px solid #f1ebf2;' : ''}">${esc(k)}</td><td align="right" style="padding:12px 16px;font-size:14px;color:#231c25;font-weight:600;${i ? 'border-top:1px solid #f1ebf2;' : ''}">${esc(v)}</td></tr>`).join('')}
+${look.total ? `<tr><td style="padding:14px 16px;font-size:14px;font-weight:700;color:#3f2141;background:#f7f2f8;border-top:1px solid #ece4ee">${esc(look.total[0])}</td><td align="right" style="padding:14px 16px;font-size:17px;font-weight:800;color:#3f2141;background:#f7f2f8;border-top:1px solid #ece4ee">${esc(look.total[1])}</td></tr>` : ''}
+</table>` : '';
+  const pre = look.preheader ?? text.replace(/\s+/g, ' ').slice(0, 110);
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(heading)}</title></head>
+<body style="margin:0;padding:0;background:#f3eff4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#231c25;-webkit-font-smoothing:antialiased">
+<div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(pre)}</div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3eff4;padding:32px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;box-shadow:0 2px 6px rgba(63,33,65,.06)">
+<tr><td style="background:#3f2141;padding:24px 32px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td><img src="${APP}/logo-white.png" alt="SHERO" height="28" style="display:block;height:28px;border:0;color:#ffffff;font-size:20px;font-weight:800;letter-spacing:2px"></td>
+${look.eyebrow ? `<td align="right" style="color:#d9c3da;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase">${esc(look.eyebrow)}</td>` : ''}</tr></table></td></tr>
+${banner ? `<tr><td align="center" style="background:#5a2d5c;background-image:linear-gradient(135deg,#3f2141 0%,#7b3f7a 60%,#b0679f 100%);padding:34px 32px 38px;color:#ffffff">
+<div style="font-size:52px;line-height:1">${banner.emoji}</div>
+${banner.kicker ? `<div style="margin-top:14px;font-size:12px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#f3d9a4">${esc(banner.kicker)}</div>` : ''}
+${banner.title ? `<div style="margin-top:6px;font-size:30px;line-height:1.15;font-weight:800">${esc(banner.title)}</div>` : ''}</td></tr>` : ''}
+<tr><td style="padding:34px 32px 10px"><h1 style="margin:0 0 18px;font-size:23px;line-height:1.3;font-weight:800;color:#3f2141">${esc(heading)}</h1>
+<div style="font-size:15px;line-height:1.65;color:#3a3140">${body}</div>${rows}
+${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 26px"><tr><td style="background:#3f2141;border-radius:10px"><a href="${cta.url}" style="display:inline-block;padding:14px 26px;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px">${esc(cta.label)} &rarr;</a></td></tr></table>` : ''}
 </td></tr>
-<tr><td style="padding:18px 28px 26px;border-top:1px solid #eee7ef;font-size:12px;color:#8a7f8d;line-height:1.5">SHERO Taekwondo · BGC, Taguig<br>Questions? Just reply to this email.</td></tr>
-</table></td></tr></table></body></html>`;
+<tr><td style="padding:0 32px"><div style="border-top:1px solid #efe8f0"></div></td></tr>
+<tr><td style="padding:22px 32px 28px;font-size:12px;line-height:1.6;color:#8a7f8d">
+<b style="color:#3f2141;font-size:13px">SHERO Taekwondo</b><br>BGC, Taguig · <a href="mailto:info@shero.com.ph" style="color:#7b3f7a;text-decoration:none">info@shero.com.ph</a><br>
+<a href="${APP}" style="color:#7b3f7a;text-decoration:none;font-weight:600">Open the SHERO app</a> · Questions? Just reply to this email.</td></tr>
+</table>
+<div style="max-width:600px;padding:16px 12px 0;font-size:11px;line-height:1.5;color:#a397a6;text-align:center">You're receiving this because you're part of the SHERO family.</div>
+</td></tr></table></body></html>`;
 }
 
 // A formal invoice: number, dates, bill-to, line item, totals, how to pay.
@@ -70,9 +91,9 @@ ${due ? `<tr><td style="padding:20px 28px 0"><table role="presentation" cellpadd
   return { no, html, text };
 }
 
-async function sendEmail(to: string[], subject: string, text: string, bcc = false, opts: { heading?: string; cta?: Cta; hero?: string; html?: string } = {}) {
+async function sendEmail(to: string[], subject: string, text: string, bcc = false, opts: { heading?: string; cta?: Cta; hero?: string; html?: string; look?: Look } = {}) {
   if (!gmail && !RESEND) return { ok: false, reason: 'no-email-sender' };
-  const html = opts.html ?? branded(opts.heading ?? subject, text, opts.cta, opts.hero);
+  const html = opts.html ?? branded(opts.heading ?? subject, text, opts.cta, opts.hero, opts.look);
   let sent = 0;
   for (let i = 0; i < to.length; i += 49) {
     const chunk = to.slice(i, i + 49);
@@ -150,7 +171,8 @@ async function daily() {
     if (!to.length) continue;
     const first = String(s.name).split(' ')[0];
     if (s.birth_date && String(s.birth_date).slice(5) === md && await once(`bday:${s.id}:${year}`)) {
-      await sendEmail(to, `Happy birthday, ${first}! 🎂`, `Everyone at SHERO is wishing ${first} the happiest birthday!\n\nWe're so proud of how hard ${first} trains. Have a wonderful day, and we'll see you on the mat.\n\nWith love,\nThe SHERO coaches`, false, { heading: `Happy birthday, ${first}!`, hero: '🎂🎉' });
+      await sendEmail(to, `Happy birthday, ${first}! 🎂`, `Everyone at SHERO is wishing you the happiest birthday!\n\nWe're so proud of how hard you train, on the mat and off it. Enjoy your special day, and we can't wait to see you at your next class.\n\nWith love,\nYour SHERO coaches`, false,
+        { heading: `Have an amazing day, ${first}!`, cta: { label: 'See your birthday card', url: `${APP}/member/feed` }, look: { eyebrow: 'Birthday', banner: { emoji: '🎂', kicker: 'Happy birthday', title: s.name }, preheader: `Happy birthday from everyone at SHERO, ${first}!` } });
       await push(to, `Happy birthday, ${first}! 🎂`, 'From all of us at SHERO.', '/member/feed'); out.birthdays++;
       // A greeting card in the Feed, tagging the birthday student, for a week.
       await db.from('family_announcements').insert({ title: `Happy birthday, ${first}! 🎂`, message: `Today we celebrate ${s.name}! Wishing you a year full of strong kicks, new belts and lots of fun on the mat. Leave a greeting below! 🥋🎉`,
@@ -161,7 +183,8 @@ async function daily() {
     const since = starts[0] as string | undefined;
     if (since && since.slice(5) === md && year > Number(since.slice(0, 4)) && await once(`anniv:${s.id}:${year}`)) {
       const n = year - Number(since.slice(0, 4));
-      await sendEmail(to, `Happy ${n}-year SHERO anniversary, ${first}!`, `${n} year${n > 1 ? 's' : ''} ago today, ${first} started training at SHERO.\n\nThank you for being part of our community. Here's to many more kicks, belts and medals together!\n\nThe SHERO team`, false, { heading: `${n} year${n > 1 ? 's' : ''} with SHERO!`, hero: '🥋✨' });
+      await sendEmail(to, `Happy ${n}-year SHERO anniversary, ${first}!`, `${n} year${n > 1 ? 's' : ''} ago today, ${first} stepped onto the SHERO mat for the first time.\n\nThank you for being part of our community. Here's to many more kicks, belts and medals together!\n\nThe SHERO team`, false,
+        { heading: `Thank you for ${n} year${n > 1 ? 's' : ''}, ${first}!`, look: { eyebrow: 'Anniversary', banner: { emoji: '🥋', kicker: 'SHERO anniversary', title: `${n} year${n > 1 ? 's' : ''} strong` } } });
       await push(to, `Happy SHERO anniversary, ${first}!`, `${n} year${n > 1 ? 's' : ''} of training with us.`, '/member/home'); out.anniversaries++;
     }
   }
@@ -178,8 +201,9 @@ async function daily() {
     if (!to.length) continue;
     const first = String(s.name).split(' ')[0];
     const what = left === 0 ? `${first} has used all ${inc} sessions` : `${first} has ${left} session${left > 1 ? 's' : ''} left`;
-    await sendEmail(to, `${what} · ${p.description}`, `${what} in ${p.description}.\n\n${left === 0 ? 'Renew now so training continues without a break.' : 'Plan ahead and renew so training continues without a break.'}\n\nSee you on the mat,\nSHERO`, false,
-      { heading: left === 0 ? 'Time to renew' : `${left} session${left > 1 ? 's' : ''} left`, cta: { label: 'Renew in the app', url: `${APP}/member/profiles` } });
+    await sendEmail(to, `${what} · ${p.description}`, `Hi! A quick update on ${first}'s package.\n\n${left === 0 ? 'All sessions in this period have been used. Renew now so training continues without a break.' : 'Plan ahead and renew so training continues without a break.'}\n\nSee you on the mat,\nSHERO`, false,
+      { heading: left === 0 ? 'Time to renew' : `${left} session${left > 1 ? 's' : ''} left`, cta: { label: 'Renew in the app', url: `${APP}/member/profiles` },
+        look: { eyebrow: 'Package update', rows: [['Student', s.name], ['Package', p.description], ['Sessions included', String(inc)], ['Used', String(use.used)]], total: ['Sessions left', String(Math.max(left, 0))] } });
     await push(to, left === 0 ? 'Package used up' : `${left} session${left > 1 ? 's' : ''} left`, `${what} in ${p.description}.`, '/member/profiles'); out.sessions++;
   }
   // Payment reminders: 3 days before the due date and on the day.
@@ -213,13 +237,13 @@ Deno.serve(async req => {
     switch (b.kind) {
       case 'test': { // staff: check that sending works, to their own email
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
-        return json(await sendEmail([email], 'SHERO app test email', 'This is a test from the SHERO app. Emails are working, and this is how they look.', false, { heading: 'Emails are working!', cta: { label: 'Open the SHERO app', url: APP } }));
+        return json(await sendEmail([email], 'SHERO app test email', 'This is a test from the SHERO app. Emails are working, and this is how they look.', false, { heading: 'Emails are working!', cta: { label: 'Open the SHERO app', url: APP }, look: { eyebrow: 'Test' } }));
       }
       case 'email': { // staff: invoices, blasts, anything
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const to = (b.to as string[]).filter(x => /@/.test(x));
         return json(await sendEmail(to, String(b.subject), String(b.text), to.length > 1 && b.bcc !== false,
-          { heading: b.heading ? String(b.heading) : undefined, cta: b.ctaLabel && b.ctaUrl ? { label: String(b.ctaLabel), url: String(b.ctaUrl) } : undefined }));
+          { heading: b.heading ? String(b.heading) : undefined, cta: b.ctaLabel && b.ctaUrl ? { label: String(b.ctaLabel), url: String(b.ctaUrl) } : undefined, look: { eyebrow: 'News' } }));
       }
       case 'push': { // staff: announcements, schedule changes
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
@@ -253,9 +277,11 @@ Deno.serve(async req => {
       case 'order': { // anyone: the order's own invoice, once (staff can resend)
         const { data: o } = await db.from('merch_orders').select('*').eq('id', b.id).single();
         if (!o || (o.invoice_status?.startsWith('Sent') && !staff)) return json({ ok: false, reason: 'already-sent' });
-        const lines = (o.items as { qty: number; name: string; price: number }[]).map(i => `${i.qty}× ${i.name} · ${peso(i.qty * i.price)}`).join('\n');
-        const text = `Hi ${o.name},\n\nThank you for your SHERO order.\n\n${lines}\nTotal: ${peso(o.total_php)}\nFulfilment: ${o.fulfillment}\n\nPlease pay within 3 days, then send your payment screenshot using the button below.\n\nThank you,\nSHERO`;
-        const r = await sendEmail([o.email], 'Your SHERO order', text, false, { heading: 'Thank you for your order!', cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` } });
+        const items = o.items as { qty: number; name: string; price: number }[];
+        const lines = items.map(i => `${i.qty}× ${i.name} · ${peso(i.qty * i.price)}`).join('\n');
+        const text = `Hi ${o.name},\n\nThank you for your SHERO order! Here's your summary.\n\nPlease pay within 3 days, then send your payment screenshot using the button below. We'll let you know when it's ready.\n\nThank you,\nSHERO`;
+        const r = await sendEmail([o.email], 'Your SHERO order', text + `\n\n${lines}\nTotal: ${peso(o.total_php)}`, false, { heading: 'Thank you for your order!', cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` },
+          look: { eyebrow: 'Order', rows: [...items.map(i => [`${i.qty} × ${i.name}`, peso(i.qty * i.price)] as [string, string]), ['Fulfilment', String(o.fulfillment ?? '')]], total: ['Total', peso(o.total_php)] }, html: undefined });
         if (r.ok) await db.from('merch_orders').update({ invoice_status: 'Sent ' + new Date().toISOString().slice(0, 10) }).eq('id', o.id);
         if (!staff) await push(await roleEmails(['admin']), 'New shop order', `${o.name} · ${peso(o.total_php)}`, '/admin/merch?t=Orders');
         return json(r);
@@ -263,8 +289,10 @@ Deno.serve(async req => {
       case 'registration': { // anyone: receipt for their own registration, once
         const { data: g } = await db.from('registration_requests').select('*').eq('id', b.id).single();
         if (!g || g.receipt_email_status) return json({ ok: false, reason: 'already-sent' });
-        const text = `Hi,\n\nWe received the SHERO registration for ${[g.first_name, g.last_name].filter(Boolean).join(' ')}.\nPackage: ${g.package ?? ''}\nPreferred start: ${g.preferred_start ?? ''}\n\nWe'll email you once your enrolment is confirmed.\n\nThank you,\nSHERO`;
-        const r = await sendEmail([g.email], 'SHERO registration received', text, false, { heading: 'Welcome to SHERO!', hero: '🥋' });
+        const who = [g.first_name, g.last_name].filter(Boolean).join(' ');
+        const text = `Hi,\n\nThank you for registering with SHERO! We've received ${who}'s registration and our team will review it shortly.\n\nWe'll email you as soon as the enrolment is confirmed.\n\nThank you,\nSHERO`;
+        const r = await sendEmail([g.email], 'SHERO registration received', text + `\n\nPackage: ${g.package ?? ''}\nPreferred start: ${g.preferred_start ?? ''}`, false, { heading: `Welcome to SHERO, ${g.first_name ?? who}!`,
+          look: { eyebrow: 'Registration', banner: { emoji: '🥋', kicker: 'Registration received', title: 'Welcome to the family' }, rows: [['Student', who], ['Package', String(g.package ?? '—')], ['Preferred start', String(g.preferred_start ?? '—')]] } });
         await db.from('registration_requests').update({ receipt_email_status: r.ok ? 'Sent' : 'Not sent' }).eq('id', g.id);
         await push(await roleEmails(['admin']), 'New registration', [g.first_name, g.last_name].filter(Boolean).join(' '), '/admin/members?t=Registrations');
         return json(r);
