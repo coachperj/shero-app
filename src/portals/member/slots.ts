@@ -19,10 +19,13 @@ export async function freeSlots(date: string, today: string) {
     ...((busy.data ?? []) as { start_time: string; end_time: string }[]).map(b => [toMin(b.start_time), toMin(b.end_time)]),
   ];
   const earliest = date === today ? Math.ceil((nowMin() + 60) / 30) * 30 : 0; // at least an hour's notice today
-  return (len: number) => {
-    const out: string[] = [];
-    for (let m = Math.max(open, earliest); m + len <= close; m += 30)
-      if (!taken.some(([a, b]) => m < b && m + len > a)) out.push(toTime(m));
-    return out;
-  };
+  return { open: Math.max(open, earliest), close, taken }; // plain data: useLoad caches it as JSON
+}
+export type Free = { open: number; close: number; taken: number[][] };
+export function startTimes(f: Free | null | undefined, len: number) {
+  const out: string[] = [];
+  if (!f || !Array.isArray(f.taken)) return out;
+  for (let m = f.open; m + len <= f.close; m += 30)
+    if (!f.taken.some(([a, b]) => m < b && m + len > a)) out.push(toTime(m));
+  return out;
 }

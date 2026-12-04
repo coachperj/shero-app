@@ -4,7 +4,7 @@ import { useLoad } from '../../lib/useQuery';
 import { manilaToday, time12 } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { useFamily } from './family';
-import { freeSlots, toTime } from './slots';
+import { freeSlots, startTimes, toTime } from './slots';
 
 const LEN: Record<string, number[]> = { 'Private class': [60, 90, 120], 'Studio rental': [60, 120, 180, 240] };
 const hrs = (m: number) => (m % 60 ? (m / 60).toFixed(1) : String(m / 60)) + (m === 60 ? ' hour' : ' hours');
@@ -15,9 +15,9 @@ export default function SlotRequest({ kind: k0 = 'Private class', date: fixed, o
   const [kind, setKind] = useState(k0); const [date, setDate] = useState(fixed ?? '');
   const [len, setLen] = useState(60); const [start, setStart] = useState('');
   const [v, setV] = useState({ student: '', activity: '', names: '', notes: '' }); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
-  const { data: slots } = useLoad('free:' + date, async () => date ? { at: await freeSlots(date, today) } : null);
+  const { data: slots } = useLoad('free2:' + date, async () => date ? await freeSlots(date, today) : null);
   const rental = kind === 'Studio rental';
-  const times = slots ? slots.at(len) : [];
+  const times = startTimes(slots, len);
   async function send() {
     setMsg('');
     if (!date || !start) return setMsg('Choose a day and a time.');
