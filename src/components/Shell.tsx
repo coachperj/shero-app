@@ -1,6 +1,7 @@
 import InstallBanner from './Install';
 import { useState, type ReactNode } from 'react';
 import { isDarkNow, setTheme } from '../lib/theme';
+import Tour, { tourSeen } from './Tour';
 import { NavLink, Route, Routes, Navigate, useNavigate, useLocation } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useAuth, type Role } from '../lib/auth';
@@ -79,6 +80,8 @@ function Bell() {
 // wide: Admin and Finance get a website layout (sidebar, wide content) on computers.
 export default function Shell({ label, tabs, wide }: { who?: string; label: string; tabs: Tab[]; wide?: boolean }) {
   const { session } = useAuth();
+  const [tour, setTour] = useState(false);
+  useEffect(() => { const t = setTimeout(() => { if (!tourSeen(label)) setTour(true); }, 1200); return () => clearTimeout(t); }, [label]);
   return (
     <div className={'screen' + (wide ? ' wide' : '')}>
       <header className="appbar">
@@ -86,6 +89,7 @@ export default function Shell({ label, tabs, wide }: { who?: string; label: stri
         <PortalSwitch label={label} />
         <div className="who">{session?.user.email}</div>
         <Bell />
+        <button className="iconbtn tourbtn" aria-label="Guided tour" title="Guided tour" onClick={() => setTour(true)}>?</button>
         <ThemeButton />
         <button className="iconbtn" aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={17} /></button>
       </header>
@@ -102,6 +106,7 @@ export default function Shell({ label, tabs, wide }: { who?: string; label: stri
             <Icon name={t.icon} />{t.label}</NavLink>
         ))}
       </nav>
+      <Tour label={label} open={tour} onClose={() => setTour(false)} paths={tabs.map(t => ({ path: t.path.replace('/*', ''), label: t.label }))} />
     </div>
   );
 }
