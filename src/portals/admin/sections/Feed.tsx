@@ -91,6 +91,18 @@ function EmailBlasts() {
   const open = () => { location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(stripMarks(body))}`; };
   return <>
     <div className="card">
+      <b>Message</b>
+      <div className="field"><label htmlFor="bs">Subject</label><input id="bs" value={subject} onChange={e => setSubject(e.target.value)} /></div>
+      <div className="field"><label htmlFor="bh">Headline in the email (optional, the subject is used if blank)</label><input id="bh" value={heading} onChange={e => setHeading(e.target.value)} placeholder="e.g. Belt testing is on Dec 14!" /></div>
+      <div className="field"><label htmlFor="bb">Message</label><FormatText id="bb" value={body} onChange={setBody} /></div>
+      <div className="form">
+        <div className="field"><label htmlFor="bcl">Button text (optional)</label><input id="bcl" value={ctaLabel} onChange={e => setCtaLabel(e.target.value)} placeholder="e.g. Sign up now" /></div>
+        <div className="field"><label htmlFor="bcu">Button link</label><input id="bcu" type="url" value={ctaUrl} onChange={e => setCtaUrl(e.target.value)} placeholder="https://…" /></div>
+      </div>
+      <div className="small">"Send from SHERO" sends the branded email: SHERO header and logo, your headline, message and button, and the studio footer.</div>
+      <div className="btns"><button className="btn ghost" disabled={!subject && !body} onClick={preview}>Preview email</button></div>
+    </div>
+    <div className="card">
       <b>Recipients</b>
       <div className="toolbar">
         <input className="search" type="search" placeholder="Search students or emails" value={find} onChange={e => setFind(e.target.value)} aria-label="Search students" />
@@ -109,18 +121,7 @@ function EmailBlasts() {
           <td>{x.s.name}</td><td className="muted">{x.classes.map(c => L.data!.slots.find(s => s.id === c)?.class_name).filter(Boolean).join(', ')}</td>
           <td className="muted">{[...x.s.guardian_emails, ...x.s.student_emails].join(', ')}</td></tr>)}
       </tbody></table></div>
-    </div>
-    <div className="card">
-      <b>Message</b>
-      <div className="field"><label htmlFor="bs">Subject</label><input id="bs" value={subject} onChange={e => setSubject(e.target.value)} /></div>
-      <div className="field"><label htmlFor="bh">Headline in the email (optional, the subject is used if blank)</label><input id="bh" value={heading} onChange={e => setHeading(e.target.value)} placeholder="e.g. Belt testing is on Dec 14!" /></div>
-      <div className="field"><label htmlFor="bb">Message</label><FormatText id="bb" value={body} onChange={setBody} /></div>
-      <div className="form">
-        <div className="field"><label htmlFor="bcl">Button text (optional)</label><input id="bcl" value={ctaLabel} onChange={e => setCtaLabel(e.target.value)} placeholder="e.g. Sign up now" /></div>
-        <div className="field"><label htmlFor="bcu">Button link</label><input id="bcu" type="url" value={ctaUrl} onChange={e => setCtaUrl(e.target.value)} placeholder="https://…" /></div>
-      </div>
-      <div className="small">"Send from SHERO" sends the branded email: SHERO header and logo, your headline, message and button, and the studio footer.</div>
-      <div className="btns"><button className="btn ghost" disabled={!subject && !body} onClick={preview}>Preview email</button><button className="btn" disabled={!emails.length || !subject} onClick={send}>Send from SHERO</button><button className="btn ghost" disabled={!emails.length} onClick={open}>Open in my email app</button>{note && <span className="small" role="status">{note}</span>}
+      <div className="btns"><button className="btn" disabled={!emails.length || !subject} onClick={send}>Send from SHERO</button><button className="btn ghost" disabled={!emails.length} onClick={open}>Open in my email app</button>{note && <span className="small" role="status">{note}</span>}
         <button className="btn ghost" disabled={!emails.length} onClick={() => navigator.clipboard.writeText(emails.join(', '))}>Copy emails</button></div>
       <div className="small">Everyone is sent as BCC, so families don't see each other's addresses.</div>
     </div>

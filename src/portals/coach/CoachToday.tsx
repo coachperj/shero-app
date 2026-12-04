@@ -118,7 +118,33 @@ export function CoachTodos() {
   const { data } = useLoad('coach-me-todo:' + email, async () => (await supabase.from('coaches').select('id').ilike('email', email).eq('active', true).maybeSingle()).data ?? { id: '' });
   if (!data) return <Loading />;
   if (!data.id) return <div className="empty">This email isn't linked to a coach yet. Ask SHERO admin.</div>;
-  return <><h2 className="h">To-do</h2><Todos coachId={data.id} email={email} /></>;
+  return <><h2 className="h">To-do</h2><PrivateToConfirm coachId={data.id} /><Todos coachId={data.id} email={email} /></>;
+}
+
+// Private classes the admin assigned to this coach: accept (the family then gets the invoice) or decline (back to admin).
+function PrivateToConfirm({ coachId }: { coachId: string }) {
+  const { data, refresh } = useLoad('coach-priv:' + coachId, async () =>
+    (await supabase.from('private_classes').select('id,class_name,date,start_time,end_time,notes,rate_php,assistant_coach_ids').eq('head_coach_id', coachId).eq('status', 'Awaiting coach').order('date')).data ?? []);
+  const [busy, setBusy] = useState('');
+  if (!data?.length) return null;
+  async function respond(id: string, accept: boolean) {
+    if (!accept && !confirm('Decline this private class? Admin will pick another coach.')) return;
+    setBusy(id);
+    const { data: r, error } = await supabase.rpc('private_respond', { p_id: id, p_accept: accept });
+    if (error) { setBusy(''); return alert(error.message); }
+    if (accept && r?.charge_id) await notify({ kind: 'private-invoice', id: r.charge_id });
+    if (!accept) notify({ kind: 'alert', type: 'private-declined' });
+    setBusy(''); refresh();
+    alert(accept ? (r?.charge_id ? 'Accepted. The family has been sent the invoice.' : 'Accepted. The class is booked.') : 'Declined. Admin will pick another coach.');
+  }
+  return <div className="card">
+    <b>Private classes to approve <span className="pill warn">{data.length}</span></b>
+    <div className="list">{data.map(p => <div className="item" key={p.id} style={{ flexWrap: 'wrap' }}>
+      <div className="grow"><div className="title">{p.class_name}</div>
+        <div className="sub">{day(p.date)} · {time12(p.start_time)}–{time12(p.end_time)}{p.notes ? ' · ' + p.notes : ''}</div></div>
+      <div className="btns"><button className="btn sm" disabled={busy === p.id} onClick={() => respond(p.id, true)}>Approve</button>
+        <button className="btn ghost sm" disabled={busy === p.id} onClick={() => respond(p.id, false)}>Decline</button></div></div>)}</div>
+  </div>;
 }
 function Todos({ coachId, email }: { coachId: string; email: string }) {
   const { data, refresh } = useLoad('coach-todos:' + coachId, async () =>
