@@ -39,6 +39,7 @@ export const F: Record<string, Field[]> = {
   studio_rentals: [
     { key: 'client_name', label: 'Client', required: true },
     { key: 'activity', label: 'Activity' },
+    { key: 'participants', label: 'People coming (one per line)', type: 'textarea' },
     { key: 'date', label: 'Date', type: 'date', required: true },
     { key: 'status', label: 'Status', type: 'select', options: ['Pending', 'Confirmed', 'Completed', 'Cancelled'], required: true },
     { key: 'start_time', label: 'Start', type: 'time', required: true },

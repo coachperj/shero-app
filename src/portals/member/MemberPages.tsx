@@ -15,67 +15,41 @@ import { useFamily, type Student } from './family';
 import { Link, Route, Routes } from 'react-router-dom';
 import { titleCase } from '../admin/ClassList';
 import MemberCalendar from './Calendar';
+import SlotRequest from './Request';
 
 const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
 const pill = (s: string) => <span className={'pill ' + (/approved|paid|enrolled|confirmed|scheduled/i.test(s) ? 'ok' : /declined|cancel|expired/i.test(s) ? 'bad' : 'warn')}>{s}</span>;
 const NoKids = () => <div className="empty">Student profiles will show here once SHERO links them to this email. You can ask for that under Profiles.</div>;
 
 // ── Schedule: upcoming classes, sign-ups for events and extra training, class requests ──
-const STABS = ['Calendar', 'Events', 'Private & rentals', 'Join a class'];
+const STABS = ['Calendar', 'Extra classes & events', 'Private & rentals', 'Join a class'];
+const SALIAS = { Events: ['Extra classes & events'] } as Record<string, [string]>;
 export function MemberSchedule() {
-  const [t, setT] = useSubTab(STABS);
+  const [t, setT] = useSubTab(STABS, SALIAS);
   return <><h2 className="h">Schedule</h2><SubTabs tabs={STABS} cur={t} set={setT} />
-    {t === 'Calendar' && <MemberCalendar />}{t === 'Events' && <SignUps />}{t === 'Private & rentals' && <Book />}{t === 'Join a class' && <ClassRequests />}</>;
+    {t === 'Calendar' && <MemberCalendar />}{t === 'Extra classes & events' && <SignUps />}{t === 'Private & rentals' && <Book />}{t === 'Join a class' && <ClassRequests />}</>;
 }
 
 
-// Members ask for a private class or a studio rental. SHERO confirms it and sends the invoice.
+// Members ask for a private class or a studio rental, picking from the studio's free times.
 function Book() {
   const fam = useFamily();
   const today = manilaToday();
-  const [v, setV] = useState({ kind: 'Private class', date: '', start: '', end: '', student: '', activity: '', notes: '' });
-  const [msg, setMsg] = useState('');
-  const { data, error, refresh } = useLoad('member-book:' + fam.email + v.date, async () => {
-    const [r, p, busy] = await Promise.all([
+  const { data, error, refresh } = useLoad('member-book:' + fam.email, async () => {
+    const [r, p] = await Promise.all([
       supabase.from('studio_rentals').select('id,date,start_time,end_time,activity,status').eq('requested_by', fam.email).gte('date', today).order('date'),
       supabase.from('private_classes').select('id,date,start_time,end_time,class_name,status').eq('created_by', fam.email).gte('date', today).order('date'),
-      v.date ? supabase.rpc('busy_times', { p_from: v.date, p_to: v.date }) : Promise.resolve({ data: [] }),
     ]);
-    const mine = [...(r.data ?? []).map(x => ({ ...x, what: 'Studio rental' + (x.activity ? ': ' + x.activity : '') })), ...(p.data ?? []).map(x => ({ ...x, what: x.class_name }))]
+    return [...(r.data ?? []).map(x => ({ ...x, what: 'Studio rental' + (x.activity ? ': ' + x.activity : '') })), ...(p.data ?? []).map(x => ({ ...x, what: x.class_name }))]
       .sort((a, b) => (a.date + a.start_time).localeCompare(b.date + b.start_time));
-    return { mine, busy: (busy.data ?? []) as { start_time: string; end_time: string; kind: string }[] };
   });
   if (!fam.data || !data) return <Loading error={fam.error || error} />;
-  const rental = v.kind === 'Studio rental';
-  async function send() {
-    setMsg('');
-    if (!v.date || !v.start || !v.end) return setMsg('Choose the date and times.');
-    if (v.end <= v.start) return setMsg('The end time must be after the start time.');
-    if (data!.busy.some(b => v.start < b.end_time.slice(0, 5) && v.end > b.start_time.slice(0, 5))) return setMsg('The studio is already booked at that time. Try another time.');
-    const who = fam.data!.students.find(s => s.id === v.student) ?? fam.data!.students[0];
-    const { error } = rental
-      ? await supabase.from('studio_rentals').insert({ date: v.date, start_time: v.start, end_time: v.end, client_name: fam.data!.students[0]?.contact_name || fam.email, activity: v.activity || null, notes: v.notes || null, status: 'Pending', requested_by: fam.email })
-      : await supabase.from('private_classes').insert({ date: v.date, start_time: v.start, end_time: v.end, class_name: 'Private class' + (who ? ' · ' + who.name : ''), student_name: who?.name ?? null, student_id: who?.id ?? null, session_type: 'Private', status: 'Pending', family_visible: false, notes: v.notes || null, created_by: fam.email });
-    if (error) return setMsg(error.message);
-    notify({ kind: 'alert', type: 'booking' });
-    setMsg(rental ? 'Request sent. SHERO will confirm it and send the details.' : 'Request sent. SHERO checks the time and the coach confirms, then you get the invoice. The class is booked once it is paid.'); setV({ ...v, start: '', end: '', notes: '', activity: '' }); refresh();
-  }
   return <>
-    <div className="card"><b>Book the studio or a coach</b>
-      <div className="small">For extra training and events, see Sign-ups.</div>
-      <div className="btns" role="group" style={{ margin: "10px 0" }}>{['Private class', 'Studio rental'].map(k => <button key={k} className={'btn sm' + (v.kind === k ? '' : ' ghost')} aria-pressed={v.kind === k} onClick={() => setV({ ...v, kind: k })}>{k}</button>)}</div>
-      <div className="form">
-        {!rental && fam.data.students.length > 0 && <div className="field"><label htmlFor="bk-s">Student</label><select id="bk-s" value={v.student} onChange={e => setV({ ...v, student: e.target.value })}>{fam.data.students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>}
-        {rental && <div className="field"><label htmlFor="bk-a">What is it for?</label><input id="bk-a" value={v.activity} onChange={e => setV({ ...v, activity: e.target.value })} placeholder="e.g. Birthday party, dance practice" /></div>}
-        <div className="field"><label htmlFor="bk-d">Date</label><input id="bk-d" type="date" min={today} value={v.date} onChange={e => setV({ ...v, date: e.target.value })} /></div>
-        <div className="field"><label htmlFor="bk-st">From</label><input id="bk-st" type="time" step={1800} value={v.start} onChange={e => setV({ ...v, start: e.target.value })} /></div>
-        <div className="field"><label htmlFor="bk-en">To</label><input id="bk-en" type="time" step={1800} value={v.end} onChange={e => setV({ ...v, end: e.target.value })} /></div>
-        <div className="field"><label htmlFor="bk-n">Notes (optional)</label><input id="bk-n" value={v.notes} onChange={e => setV({ ...v, notes: e.target.value })} placeholder={rental ? 'Number of people, equipment' : 'Preferred coach, goals'} /></div>
-      </div>
-      {v.date && <div className="small">{data.busy.length ? 'Already booked that day: ' + data.busy.map(b => `${time12(b.start_time)}–${time12(b.end_time)}`).join(', ') + '. Regular classes are in the Timetable.' : 'No rentals or private classes booked that day yet. Regular classes are in the Timetable.'}</div>}
-      <div className="btns"><button className="btn" onClick={send}>Send request</button>{msg && <span className="small" role="status">{msg}</span>}</div>
+    <div className="card"><b>Book a private class or the studio</b>
+      <div className="small">Only free times are shown. For extra classes and events, see Extra classes & events.</div>
+      <SlotRequest onDone={() => refresh()} />
     </div>
-    {data.mine.length > 0 && <><h3 className="sec">Your bookings</h3><div className="card flush"><div className="list">{data.mine.map(b => <div className="item" key={b.id}>
+    {data.length > 0 && <><h3 className="sec">Your bookings</h3><div className="card flush"><div className="list">{data.map(b => <div className="item" key={b.id}>
       <div className="grow"><div className="title">{b.what}</div><div className="sub">{fmt(b.date)} · {time12(b.start_time)}–{time12(b.end_time)}{b.status === 'Awaiting payment' ? <> · <Link to="../payments">Pay now to confirm</Link></> : ''}</div></div>{pill(STEP[b.status ?? ''] ?? b.status ?? 'Pending')}</div>)}</div></div></>}
   </>;
 }

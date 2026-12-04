@@ -8,6 +8,10 @@ import Loading from '../../components/Loading';
 import Dialog from '../../components/Dialog';
 import { useFamily, type Student } from './family';
 import { titleCase } from '../admin/ClassList';
+import SlotRequest from './Request';
+
+// Families can book a single class only for these: adult and teen classes. Kids' extra classes are under Extra classes & events.
+const bookable = (name: string) => /adult|teen/i.test(name);
 
 type Booking = { id: string; student_id: string; slot_id: string; date: string; status: string; covered_by: string | null; charge_id: string | null };
 const WD = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -23,7 +27,7 @@ export default function MemberCalendar() {
   const [month, setMonth] = useState(monthStart(today));
   const [day, setDay] = useState(today);
   const [book, setBook] = useState<ClassItem | null>(null);
-  const [note, setNote] = useState('');
+  const [note, setNote] = useState(''); const [priv, setPriv] = useState(false);
   const { data, error, refresh } = useLoad('member-cal:' + fam.email + month, async () => {
     const [s, b] = await Promise.all([
       loadSchedule(month, lastDay(month)),
@@ -71,7 +75,8 @@ export default function MemberCalendar() {
       </div>
       <div className="small calkey"><span><b className="dot" /> Classes</span><span><b className="dot mine" /> Your class</span></div>
     </div>
-    <h3 className="sec">{new Date(day + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}</h3>
+    <div className="dayact"><h3 className="sec">{new Date(day + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}</h3>
+      {day >= today && kids.length > 0 && <button className="btn sm" onClick={() => setPriv(true)}>Request a private class</button>}</div>
     {note && <div className="small" role="status">{note}</div>}
     {list.length === 0 ? <div className="empty">No classes on this day.</div> :
       <div className="card flush"><div className="list">{list.map(c => {
@@ -86,11 +91,14 @@ export default function MemberCalendar() {
           {c.cancelled ? <span className="pill bad" title={c.reason ?? ''}>Cancelled</span>
             : started(c) ? null
             : kids.every(k => m.regular.some(x => x.id === k.id) || m.booked.some(b => b.student_id === k.id)) ? null
+            : !bookable(c.name) ? null
             : <button className="btn sm" onClick={() => setBook(c)}>Book</button>}
           {c.cancelled && c.reason && <div className="small" style={{ flexBasis: '100%' }}>{titleCase(c.reason)}</div>}
         </div>;
       })}</div></div>}
     {kids.length === 0 && <div className="small">To book, SHERO first needs to link your student profile to this email. You can ask under Profiles.</div>}
+    {priv && <Dialog title={'Private class · ' + new Date(day + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })} onClose={() => setPriv(false)}>
+      <SlotRequest date={day} onDone={m => { setPriv(false); setNote(m); }} /></Dialog>}
     {book && <BookDialog c={book} kids={kids} taken={[...mine(book).booked.map(b => b.student_id), ...mine(book).regular.map(k => k.id)]} onClose={() => setBook(null)}
       onDone={msg => { setBook(null); setNote(msg); refresh(); }} />}
   </>;

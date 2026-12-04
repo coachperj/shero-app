@@ -7,11 +7,11 @@ import { qrUrl, type Qr } from '../../components/PayInfo';
 export default function Settings() {
   const [pay, setPay] = useState(''); const [qr, setQr] = useState<Qr[]>([]); const [msg, setMsg] = useState('');
   const [label, setLabel] = useState('GCash');
-  const [auto, setAuto] = useState('off'); const [drop, setDrop] = useState('700');
-  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price']).then(r => {
+  const [auto, setAuto] = useState('off'); const [drop, setDrop] = useState('700'); const [hours, setHours] = useState(['07:00', '21:00']);
+  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price', 'studio_hours']).then(r => {
     for (const x of r.data ?? []) {
       if (x.key === 'payment_qr') setQr(JSON.parse(x.value)); else if (x.key === 'auto_emails') setAuto(x.value);
-      else if (x.key === 'dropin_price') setDrop(x.value); else setPay(x.value);
+      else if (x.key === 'dropin_price') setDrop(x.value); else if (x.key === 'studio_hours') setHours(x.value.split('-')); else setPay(x.value);
     }
   }); }, []);
   async function setOne(key: string, value: string) {
@@ -37,6 +37,10 @@ export default function Settings() {
     <div className="field"><label htmlFor="drop">Price of one class booked outside a package (₱)</label>
       <div className="btns"><input id="drop" type="number" min={0} value={drop} onChange={e => setDrop(e.target.value)} style={{ maxWidth: 140 }} />
         <button className="btn ghost sm" onClick={() => setOne('dropin_price', String(Number(drop) || 0))}>Save price</button></div></div>
+    <div className="field"><label htmlFor="oh">Studio hours (families can request private classes and rentals only inside these hours)</label>
+      <div className="btns"><input id="oh" type="time" step={1800} value={hours[0]} onChange={e => setHours([e.target.value, hours[1]])} style={{ maxWidth: 130 }} aria-label="Opens" />
+        <span className="small">to</span><input type="time" step={1800} value={hours[1]} onChange={e => setHours([hours[0], e.target.value])} style={{ maxWidth: 130 }} aria-label="Closes" />
+        <button className="btn ghost sm" onClick={() => hours[1] > hours[0] ? setOne('studio_hours', hours.join('-')) : setMsg('Closing time must be after opening time.')}>Save hours</button></div></div>
   </div>
   <div className="card">
     <b>How families pay</b>
