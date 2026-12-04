@@ -9,6 +9,7 @@ import Records, { coachName, coachNames, Status, type Row } from '../../../compo
 import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
 import { PrivateApprove } from './Schedule';
 import Loading from '../../../components/Loading';
+import Dialog from '../../../components/Dialog';
 import { F } from '../fields';
 import { titleCase } from '../ClassList';
 import SubConflicts from '../SubConflicts';
@@ -152,7 +153,7 @@ function CoachAttendance() {
         <div className="list">{data.classes.flatMap(c => [c.head, ...c.assistants].filter(Boolean).map(id => {
           const cur = data.att.find(a => a.slot_id === c.slotId && a.coach_id === id)?.status;
           return <div className="item" key={c.slotId + id} style={{ flexWrap: 'wrap' }}>
-            <div className="grow"><div className="title">{coachName(L.data!, id)}</div><div className="sub">{time12(c.start)} · {titleCase(c.name)}{id === c.head ? ' · head' : ''}</div></div>
+            <div className="grow"><div className="title">{coachName(L.data!, id)}</div><div className="sub" style={{ whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip' }}>{time12(c.start)}–{time12(c.end)} · {titleCase(c.name)}{id === c.head ? ' · head' : ' · assistant'}</div></div>
             <div className="chips">{['Present', 'Late', 'Absent', 'Substitute'].map(s => <button key={s} className="chip" aria-pressed={cur === s} onClick={() => mark(c.slotId, id!, s)}>{s}</button>)}</div>
           </div>;
         }))}</div>}</div>
@@ -163,11 +164,39 @@ function CoachAttendance() {
   </>;
 }
 
+type Line = { date: string; name: string; start: string; end: string; hours: number; type: string; role: string; amount: number | null };
+const fmtD = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+const h = (n: number) => (Math.round(n * 100) / 100).toString();
+
+// One coach's payroll, class by class.
+function PayDetail({ r, start, end, onClose }: { r: { c: { name: string; pay_basis?: string | null; monthly_rate_php?: number | null }; total: number | null; lines: Line[] }; start: string; end: string; onClose: () => void }) {
+  const hours = r.lines.reduce((n, l) => n + l.hours, 0);
+  const monthly = r.c.pay_basis === 'monthly';
+  function csv() {
+    const rows = [['Date', 'Class', 'Time', 'Hours', 'Type', 'Role', 'Amount (PHP)'], ...r.lines.map(l => [l.date, titleCase(l.name), `${time12(l.start)}-${time12(l.end)}`, h(l.hours), l.type, l.role, l.amount == null ? 'Monthly' : String(l.amount)]),
+      ...(monthly ? [['', 'Monthly rate', '', '', '', '', String(r.c.monthly_rate_php ?? '')]] : []), ['', 'Total', '', h(hours), '', '', r.total == null ? '' : String(r.total)]];
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([rows.map(x => x.map(v => `"${String(v).replace(/"/g, '""')}"`).join(',')).join('\n')], { type: 'text/csv' }));
+    a.download = `payroll-${r.c.name.replace(/\s+/g, '-')}-${start}-to-${end}.csv`; a.click();
+  }
+  return <Dialog title={`${r.c.name} · ${fmtD(start)} to ${fmtD(end)}`} onClose={onClose}
+    footer={<><button className="btn ghost" onClick={csv}>Download for Excel</button><button className="btn" onClick={onClose}>Done</button></>}>
+    {r.lines.length === 0 ? <div className="empty">No paid classes in this period yet.</div> :
+      <div className="tblwrap"><table className="tbl"><thead><tr><th>Date</th><th>Class</th><th>Time</th><th className="num">Hours</th><th>Type</th><th className="num">Amount</th></tr></thead>
+        <tbody>{r.lines.map((l, i) => <tr key={i}><td style={{ whiteSpace: 'nowrap' }}>{fmtD(l.date)}</td><td>{titleCase(l.name)}{l.role === 'Assistant' ? <span className="muted"> · assistant</span> : ''}</td>
+          <td style={{ whiteSpace: 'nowrap' }}>{time12(l.start)}–{time12(l.end)}</td><td className="num">{h(l.hours)}</td><td className="muted">{l.type}</td>
+          <td className="num">{l.amount == null ? <span className="muted">Monthly</span> : peso(l.amount)}</td></tr>)}
+          {monthly && <tr><td /><td><b>Monthly rate</b></td><td /><td /><td /><td className="num">{r.total == null ? 'Full month only' : peso(Number(r.c.monthly_rate_php ?? 0))}</td></tr>}
+          <tr><td /><td><b>Total · {r.lines.length} {r.lines.length === 1 ? 'class' : 'classes'}</b></td><td /><td className="num"><b>{h(hours)}</b></td><td /><td className="num"><b>{r.total == null ? '—' : peso(r.total)}</b></td></tr></tbody></table></div>}
+  </Dialog>;
+}
+
 // Same rules as the old payroll: regular classes count when the coach was marked Present/Late/Substitute (or timed in by GPS that day);
 // privates and extra training count when Completed, paid at their coach rate; fixed monthly coaches are paid for full months.
 export function Payroll({ readOnly }: { readOnly?: boolean }) {
   const L = useLookups();
   const today = manilaToday();
+  const [detail, setDetail] = useState('');
   const [start, setStart] = useState(today.slice(0, 8) + '01');
   const [end, setEnd] = useState(() => { const d = new Date(today.slice(0, 8) + '01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); return addDays(d.toISOString().slice(0, 10), -1); });
   const { data, refresh } = useLoad(`pay:${start}:${end}`, async () => {
@@ -187,19 +216,30 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   const mins = (a: string, b: string) => { const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - h1 * 60 - m1; };
   const rows = L.data.coaches.filter(c => c.active).map(c => {
     let regular = 0, pay = 0, priv = 0, extra = 0, act = 0, special = 0, specialPay = 0;
+    const lines: Line[] = [];
+    const hrs = (a: string, b: string) => mins(a.slice(0, 5), b.slice(0, 5)) / 60;
     for (const [d, list] of Object.entries(data.sched.days)) for (const k of list) {
       if (k.cancelled || !(k.head === c.id || k.assistants.includes(c.id))) continue;
       if (!worked.has(d + k.slotId + c.id) && !timedIn.has(d + c.id)) continue;
-      if (k.special) { special++; specialPay += Number((k.head === c.id ? k.headRate : k.assistantRate) ?? 0); continue; }
+      const role = k.head === c.id ? 'Head' : 'Assistant';
+      if (k.special) { const amt = Number((k.head === c.id ? k.headRate : k.assistantRate) ?? 0); special++; specialPay += amt;
+        lines.push({ date: d, name: k.name, start: k.start, end: k.end, hours: hrs(k.start, k.end), type: 'Special class', role, amount: amt }); continue; }
       regular++;
-      if (c.pay_basis === 'hourly_tiered') { const m = mins(k.start, k.end); pay += Number(c.first_hour_rate_php ?? 0) + Math.max(0, Math.ceil((m - 60) / 60)) * Number(c.next_hour_rate_php ?? 0); }
-      else if (c.pay_basis !== 'monthly') pay += Number(c.rate_per_session_php ?? 0);
+      let amt: number | null = null;
+      if (c.pay_basis === 'hourly_tiered') { const m = mins(k.start, k.end); amt = Number(c.first_hour_rate_php ?? 0) + Math.max(0, Math.ceil((m - 60) / 60)) * Number(c.next_hour_rate_php ?? 0); }
+      else if (c.pay_basis !== 'monthly') amt = Number(c.rate_per_session_php ?? 0);
+      pay += amt ?? 0;
+      lines.push({ date: d, name: k.name, start: k.start, end: k.end, hours: hrs(k.start, k.end), type: 'Class', role, amount: amt });
     }
     for (const p of data.priv) if (p.head_coach_id === c.id || (p.assistant_coach_ids ?? []).includes(c.id)) {
-      if (String(p.session_type).toLowerCase().startsWith('extra')) extra++; else priv++; act += Number(p.coach_rate_php ?? 0);
+      const isExtra = String(p.session_type).toLowerCase().startsWith('extra');
+      if (isExtra) extra++; else priv++; act += Number(p.coach_rate_php ?? 0);
+      lines.push({ date: p.date, name: p.class_name ?? 'Private class', start: p.start_time, end: p.end_time, hours: p.start_time && p.end_time ? hrs(p.start_time, p.end_time) : 0,
+        type: isExtra ? 'Extra training' : 'Private class', role: p.head_coach_id === c.id ? 'Head' : 'Assistant', amount: Number(p.coach_rate_php ?? 0) });
     }
+    lines.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
     const total = c.pay_basis === 'monthly' ? (fullMonth ? Number(c.monthly_rate_php ?? 0) + act + specialPay : null) : pay + act + specialPay;
-    return { c, regular, special, specialPay, priv, extra, total, saved: data.runs.find(r => r.coach_id === c.id) };
+    return { c, regular, special, specialPay, priv, extra, total, lines, saved: data.runs.find(r => r.coach_id === c.id) };
   });
   async function save() {
     const pay = rows.filter(r => r.total != null);
@@ -214,6 +254,7 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   }
   async function approve() { await supabase.from('payroll_runs').update({ status: 'Approved' }).eq('period_start', start).eq('period_end', end); refresh(); }
   const sum = rows.reduce((n, r) => n + (r.total ?? 0), 0);
+  const open = rows.find(r => r.c.id === detail);
   return <>
     <div className="toolbar">
       <input type="date" className="search" value={start} onChange={e => setStart(e.target.value)} aria-label="From" />
@@ -223,9 +264,10 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
       <button className="btn sm" disabled={!data.runs.length} onClick={approve}>Approve</button></>}
     </div>
     <div className="card flush tblwrap"><table className="tbl"><thead><tr><th>Coach</th><th>Basis</th><th>Classes</th><th>Special classes</th><th>Special pay</th><th>Private</th><th>Extra</th><th>Total</th><th>Saved</th></tr></thead>
-      <tbody>{rows.map(r => <tr key={r.c.id}><td><b><i className="dot" style={{ background: r.c.color ?? '#ccc' }} />{r.c.name}</b></td><td className="muted">{payText(r.c)}</td>
+      <tbody>{rows.map(r => <tr key={r.c.id}><td><button className="linkbtn" onClick={() => setDetail(r.c.id)} title="See the details"><b><i className="dot" style={{ background: r.c.color ?? '#ccc' }} />{r.c.name}</b></button></td><td className="muted">{payText(r.c)}</td>
         <td className="num">{r.regular}</td><td className="num">{r.special}</td><td className="num">{r.specialPay ? peso(r.specialPay) : ''}</td><td className="num">{r.priv}</td><td className="num">{r.extra}</td>
         <td className="num"><b>{r.total == null ? 'Full month only' : peso(r.total)}</b></td><td><Status s={r.saved?.status} /></td></tr>)}</tbody></table></div>
-    <div className="small">Classes count when the coach is marked Present, Late or Substitute in Coach attendance, or timed in by GPS that day. Privates and extra training count when marked Completed. Special classes (like Pebble Brook) are paid at their own head and assistant rates, on top of a monthly coach's pay.</div>
+    {open && <PayDetail r={open} start={start} end={end} onClose={() => setDetail('')} />}
+    <div className="small">Tap a coach to see each class, the hours and the pay. Classes count when the coach is marked Present, Late or Substitute in Coach attendance, or timed in by GPS that day. Privates and extra training count when marked Completed. Special classes (like Pebble Brook) are paid at their own head and assistant rates, on top of a monthly coach's pay.</div>
   </>;
 }
