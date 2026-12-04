@@ -13,7 +13,7 @@ export default function SubConflicts() {
   const today = manilaToday();
   const [from, setFrom] = useState(today);
   const to = addDays(from, COVER_DAYS);
-  const { data, error, refresh } = useLoad(`cover:${from}`, () => findCoverage(from, to));
+  const { data, error, refresh } = useLoad(`cover2:${from}`, () => findCoverage(from, to));
   const nm = (id: string) => data?.names?.[id] ?? id;
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');

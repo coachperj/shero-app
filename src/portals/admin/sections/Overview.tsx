@@ -30,7 +30,7 @@ export default function Overview() {
       n: { leave: leave.count ?? 0, avail: avail.count ?? 0, privReq: privReq.count ?? 0, regs: regs.count ?? 0, links: links.count ?? 0, cls: cls.count ?? 0, pkgs: pkgs.count ?? 0, proofs: proofs.count ?? 0, shop: shop.count ?? 0 },
       overdue: (overdue.data ?? []).reduce((s, r) => s + Number(r.balance_php), 0) };
   });
-  const cover = useLoad('cover:' + today, () => findCoverage(today, addDays(today, COVER_DAYS)));
+  const cover = useLoad('cover2:' + today, () => findCoverage(today, addDays(today, COVER_DAYS)));
   if (!data) return <Loading error={error} />;
   const coaches = data.sched.coaches;
   const classes = Object.values(data.sched.days).flat().filter(c => !c.cancelled);
