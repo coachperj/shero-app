@@ -15,7 +15,7 @@ export async function sendEmail(to: string[], subject: string, text: string, ext
   if (r.ok) return 'sent';
   if (r.reason === 'no-email-sender' || /fetch|network|Failed to send/i.test(r.reason ?? '')) {
     const one = to.length === 1;
-    location.href = `mailto:${one ? encodeURIComponent(to[0]) : ''}?${one ? '' : 'bcc=' + encodeURIComponent(to.join(',')) + '&'}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+    location.href = `mailto:${one ? encodeURIComponent(to[0]) : ''}?${one ? '' : 'bcc=' + encodeURIComponent(to.join(',')) + '&'}subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1'))}`;
     return 'opened';
   }
   return r.reason ?? 'Could not send.';

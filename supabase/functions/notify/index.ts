@@ -19,18 +19,35 @@ const peso = (n: number) => '₱' + Number(n).toLocaleString('en-PH', { maximumF
 const esc = (s: string) => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 type Cta = { label: string; url: string };
+// Simple formatting typed in the app: **bold**, *italic*, __underline__, lines starting "- " (bullets) or "1. " (numbered).
+const inline = (s: string) => s
+  .replace(/(https?:\/\/[^\s<]+)/g, u => `<a href="${u}" style="color:#7b3f7a;text-decoration:underline">${u.replace(/_/g, '&#95;').replace(/\*/g, '&#42;')}</a>`)
+  .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/__(.+?)__/g, '<u>$1</u>').replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, '$1<i>$2</i>');
+function rich(text: string) {
+  const out: string[] = []; let para: string[] = []; let list: { tag: 'ul' | 'ol'; items: string[] } | null = null;
+  const flushP = () => { if (para.length) out.push(`<p style="margin:0 0 16px">${para.map(inline).join('<br>')}</p>`); para = []; };
+  const flushL = () => { if (list) out.push(`<${list.tag} style="margin:0 0 16px;padding-left:22px">${list.items.map(i => `<li style="margin:0 0 6px">${inline(i)}</li>`).join('')}</${list.tag}>`); list = null; };
+  for (const raw of esc(text).split('\n')) {
+    const b = raw.match(/^\s*[-•]\s+(.*)$/), n = raw.match(/^\s*\d+[.)]\s+(.*)$/);
+    if (b || n) { flushP(); const tag = b ? 'ul' : 'ol'; if (list && list.tag !== tag) flushL(); (list ??= { tag, items: [] }).items.push((b ?? n)![1]); }
+    else if (!raw.trim()) { flushP(); flushL(); }
+    else { flushL(); para.push(raw); }
+  }
+  flushP(); flushL();
+  return out.join('');
+}
+const plain = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, '$1$2');
 type Look = { eyebrow?: string; banner?: { emoji: string; kicker: string; title: string }; rows?: [string, string][]; total?: [string, string]; preheader?: string };
 // SHERO email: plum header with logo and a small label, optional celebration banner, headline, message,
 // optional details table, button, and a proper footer. Table layout and inline styles so every mail app shows it the same.
 function branded(heading: string, text: string, cta?: Cta, hero?: string, look: Look = {}) {
-  const body = esc(text).replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1" style="color:#7b3f7a;text-decoration:underline">$1</a>').split(/\n{2,}/)
-    .map(p => `<p style="margin:0 0 16px">${p.replace(/\n/g, '<br>')}</p>`).join('');
+  const body = rich(text);
   const banner = look.banner ?? (hero ? { emoji: hero, kicker: '', title: '' } : undefined);
   const rows = look.rows?.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 22px;border:1px solid #ece4ee;border-radius:12px;border-collapse:separate;overflow:hidden">
 ${look.rows.map(([k, v], i) => `<tr><td style="padding:12px 16px;font-size:14px;color:#6b6170;${i ? 'border-top:1px solid #f1ebf2;' : ''}">${esc(k)}</td><td align="right" style="padding:12px 16px;font-size:14px;color:#231c25;font-weight:600;${i ? 'border-top:1px solid #f1ebf2;' : ''}">${esc(v)}</td></tr>`).join('')}
 ${look.total ? `<tr><td style="padding:14px 16px;font-size:14px;font-weight:700;color:#3f2141;background:#f7f2f8;border-top:1px solid #ece4ee">${esc(look.total[0])}</td><td align="right" style="padding:14px 16px;font-size:17px;font-weight:800;color:#3f2141;background:#f7f2f8;border-top:1px solid #ece4ee">${esc(look.total[1])}</td></tr>` : ''}
 </table>` : '';
-  const pre = look.preheader ?? text.replace(/\s+/g, ' ').slice(0, 110);
+  const pre = look.preheader ?? plain(text).replace(/\s+/g, ' ').slice(0, 110);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(heading)}</title></head>
 <body style="margin:0;padding:0;background:#f3eff4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#231c25;-webkit-font-smoothing:antialiased">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">${esc(pre)}</div>
@@ -98,13 +115,13 @@ async function sendEmail(to: string[], subject: string, text: string, bcc = fals
   for (let i = 0; i < to.length; i += 49) {
     const chunk = to.slice(i, i + 49);
     if (gmail) {
-      try { await gmail.sendMail({ from: FROM, replyTo: REPLY_TO, ...(bcc ? { to: GMAIL_USER, bcc: chunk } : { to: chunk }), subject, text, html }); }
+      try { await gmail.sendMail({ from: FROM, replyTo: REPLY_TO, ...(bcc ? { to: GMAIL_USER, bcc: chunk } : { to: chunk }), subject, text: plain(text), html }); }
       catch (e) { return { ok: false, reason: String(e), sent }; }
       sent += chunk.length; continue;
     }
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${RESEND}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(bcc ? { from: FROM, reply_to: REPLY_TO, to: [FROM.match(/<(.+)>/)?.[1] ?? FROM], bcc: chunk, subject, text, html } : { from: FROM, reply_to: REPLY_TO, to: chunk, subject, text, html }),
+      body: JSON.stringify(bcc ? { from: FROM, reply_to: REPLY_TO, to: [FROM.match(/<(.+)>/)?.[1] ?? FROM], bcc: chunk, subject, text: plain(text), html } : { from: FROM, reply_to: REPLY_TO, to: chunk, subject, text: plain(text), html }),
     });
     if (!r.ok) return { ok: false, reason: await r.text(), sent };
     sent += chunk.length;
@@ -244,6 +261,10 @@ Deno.serve(async req => {
         const to = (b.to as string[]).filter(x => /@/.test(x));
         return json(await sendEmail(to, String(b.subject), String(b.text), to.length > 1 && b.bcc !== false,
           { heading: b.heading ? String(b.heading) : undefined, cta: b.ctaLabel && b.ctaUrl ? { label: String(b.ctaLabel), url: String(b.ctaUrl) } : undefined, look: { eyebrow: 'News' } }));
+      }
+      case 'preview': { // staff: how an email blast will look, without sending
+        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        return json({ ok: true, html: branded(String(b.heading || b.subject || ''), String(b.text ?? ''), b.ctaLabel && b.ctaUrl ? { label: String(b.ctaLabel), url: String(b.ctaUrl) } : undefined, undefined, { eyebrow: 'News' }) });
       }
       case 'push': { // staff: announcements, schedule changes
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);

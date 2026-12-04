@@ -11,6 +11,7 @@ import Loading from '../../../components/Loading';
 import Dialog from '../../../components/Dialog';
 import Feed, { PostCard, type Post } from '../../../components/Feed';
 import { F } from '../fields';
+import FormatText, { stripMarks } from '../../../components/FormatBar';
 
 const TABS = ['Feed', 'Manage posts', 'Email blast'];
 // New posts go to the bell (and phones) of whoever the post is for.
@@ -60,6 +61,7 @@ function EmailBlasts() {
   const [sel, setSel] = useState<string[]>([]);
   const [subject, setSubject] = useState(sp.get('subject') ?? ''); const [body, setBody] = useState(sp.get('body') ?? '');
   const [note, setNote] = useState('');
+  const [pv, setPv] = useState('');
   const [heading, setHeading] = useState(''); const [ctaLabel, setCtaLabel] = useState(''); const [ctaUrl, setCtaUrl] = useState('');
   const today = manilaToday();
   const rows = useMemo(() => {
@@ -73,7 +75,12 @@ function EmailBlasts() {
   if (!L.data || !data) return <Loading />;
   const emails = [...new Set(L.data.students.filter(s => sel.includes(s.id)).flatMap(s => [...s.guardian_emails, ...s.student_emails]).map(e => e.toLowerCase()))];
   const send = async () => { setNote('Sending…'); const r = await sendEmail(emails, subject, body, { heading: heading || subject, ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }); setNote(r === 'sent' ? `Sent to ${emails.length} contacts.` : r === 'opened' ? 'Opened in your email app.' : r); };
-  const open = () => { location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`; };
+  const preview = async () => {
+    setPv('loading');
+    const r = await notify({ kind: 'preview', subject, text: body, heading: heading || subject, ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }) as { ok?: boolean; html?: string; reason?: string };
+    setPv(r.html ?? 'error:' + (r.reason ?? 'Could not load the preview.'));
+  };
+  const open = () => { location.href = `mailto:?bcc=${encodeURIComponent(emails.join(','))}&subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(stripMarks(body))}`; };
   return <>
     <div className="card">
       <b>Recipients</b>
@@ -99,15 +106,21 @@ function EmailBlasts() {
       <b>Message</b>
       <div className="field"><label htmlFor="bs">Subject</label><input id="bs" value={subject} onChange={e => setSubject(e.target.value)} /></div>
       <div className="field"><label htmlFor="bh">Headline in the email (optional, the subject is used if blank)</label><input id="bh" value={heading} onChange={e => setHeading(e.target.value)} placeholder="e.g. Belt testing is on Dec 14!" /></div>
-      <div className="field"><label htmlFor="bb">Message</label><textarea id="bb" rows={6} value={body} onChange={e => setBody(e.target.value)} /></div>
+      <div className="field"><label htmlFor="bb">Message</label><FormatText id="bb" value={body} onChange={setBody} /></div>
       <div className="form">
         <div className="field"><label htmlFor="bcl">Button text (optional)</label><input id="bcl" value={ctaLabel} onChange={e => setCtaLabel(e.target.value)} placeholder="e.g. Sign up now" /></div>
         <div className="field"><label htmlFor="bcu">Button link</label><input id="bcu" type="url" value={ctaUrl} onChange={e => setCtaUrl(e.target.value)} placeholder="https://…" /></div>
       </div>
       <div className="small">"Send from SHERO" sends the branded email: SHERO header and logo, your headline, message and button, and the studio footer.</div>
-      <div className="btns"><button className="btn" disabled={!emails.length || !subject} onClick={send}>Send from SHERO</button><button className="btn ghost" disabled={!emails.length} onClick={open}>Open in my email app</button>{note && <span className="small" role="status">{note}</span>}
+      <div className="btns"><button className="btn ghost" disabled={!subject && !body} onClick={preview}>Preview email</button><button className="btn" disabled={!emails.length || !subject} onClick={send}>Send from SHERO</button><button className="btn ghost" disabled={!emails.length} onClick={open}>Open in my email app</button>{note && <span className="small" role="status">{note}</span>}
         <button className="btn ghost" disabled={!emails.length} onClick={() => navigator.clipboard.writeText(emails.join(', '))}>Copy emails</button></div>
       <div className="small">Everyone is sent as BCC, so families don't see each other's addresses.</div>
     </div>
+    {pv && <Dialog title={'Preview · ' + (subject || 'No subject')} onClose={() => setPv('')}
+      footer={<><span className="small grow">{emails.length ? `Will go to ${emails.length} contacts.` : 'Tick some students first.'}</span><button className="btn ghost" onClick={() => setPv('')}>Keep editing</button>
+        <button className="btn" disabled={!emails.length || !subject} onClick={() => { setPv(''); send(); }}>Send now</button></>}>
+      {pv === 'loading' ? <Loading /> : pv.startsWith('error:') ? <div className="notice change"><p>{pv.slice(6)}</p></div>
+        : <iframe className="emailframe" title="Email preview" srcDoc={pv} sandbox="" />}
+    </Dialog>}
   </>;
 }
