@@ -386,3 +386,17 @@ a.card{text-decoration:none}
 .evrow{display:grid;gap:4px}
 .evrow .ev{min-width:0;margin:0}
 .evrow .ev b,.evrow .ev span,.evrow .ev small{overflow-wrap:anywhere}
+/* Calendar colours by kind */
+.t-class{--tone:var(--plum-tint);--tone-s:#8c4f8a}
+.t-special{--tone:hsla(175,55%,42%,.17);--tone-s:#1f9e94}
+.t-private{--tone:var(--gold-tint);--tone-s:var(--gold)}
+.t-extra{--tone:hsla(22,90%,55%,.17);--tone-s:#e0742c}
+.t-rental{--tone:var(--ok-bg);--tone-s:#2e9d62}
+.t-ev-event{--tone:hsla(212,80%,55%,.16);--tone-s:#3a7bd5}
+.t-ev-competition{--tone:hsla(355,75%,55%,.15);--tone-s:#d6455a}
+.t-ev-seminar{--tone:hsla(262,60%,60%,.17);--tone-s:#7b5cd6}
+.t-ev-promotion-test{--tone:hsla(46,95%,50%,.22);--tone-s:#c99a06}
+.t-ev-holiday{--tone:hsla(0,0%,50%,.15);--tone-s:#8a8a8a}
+.ev[class*=" t-"]{background:var(--tone);border-left-color:var(--c,var(--tone-s))}
+.ev.k-event[class*=" t-"],.ev.t-special,.ev.t-extra{border-left-color:var(--tone-s)}
+.legend .dot[class*="t-"]{background:var(--tone-s);box-shadow:none}

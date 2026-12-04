@@ -13,10 +13,10 @@ import Icon from '../../../components/Icon';
 import { F } from '../fields';
 import { titleCase } from '../ClassList';
 
-const TABS = ['Calendar', 'Classes', 'Bookings', 'Events', 'Training'];
+const TABS = ['Calendar', 'Classes', 'Bookings', 'Training'];
 const CV = ['Regular', 'Special'], BV = ['Private classes', 'Studio rentals', 'Class bookings'], TV = ['Lesson plans', 'Programs'];
 const ALIAS: Alias = { 'Special classes': ['Classes', 'Special'], 'Privates & extra training': ['Bookings', 'Private classes'], 'Studio rentals': ['Bookings', 'Studio rentals'],
-  Lessons: ['Training', 'Lesson plans'] };
+  Lessons: ['Training', 'Lesson plans'], Events: ['Calendar'] };
 
 export default function Schedule() {
   const [t, setT] = useSubTab(TABS, ALIAS);
@@ -96,15 +96,6 @@ export default function Schedule() {
         { label: 'Booked by', render: r => <span className="muted">{r.booked_by}</span> },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
-    {t === 'Events' && <Records table="special_events" title="Events and blackouts" fields={F.special_events} addLabel="Event"
-      defaults={{ status: 'Scheduled', start_date: manilaToday(), participating_coach_ids: [], all_day: true }} order={[{ col: 'start_date', asc: false }]}
-      columns={[
-        { label: 'Date', render: r => r.end_date && r.end_date !== r.start_date ? `${r.start_date} – ${r.end_date}` : r.start_date, className: 'nowrap' },
-        { label: 'Title', render: r => r.title },
-        { label: 'Type', render: r => r.event_type },
-        { label: 'Coaches', render: (r, L) => coachNames(L, r.participating_coach_ids) + (Object.keys(r.day_coaches ?? {}).length ? ' · varies by day' : '') },
-        { label: 'Status', render: r => <Status s={r.status} /> },
-      ]} />}
     {t === 'Training' && tv === 'Lesson plans' && <Records table="class_lessons" title="Lesson plans" fields={F.class_lessons} addLabel="Lesson plan"
       defaults={{ cadence: 'Weekly', period_start: manilaToday() }} order={[{ col: 'period_start', asc: false }]}
       columns={[
@@ -125,8 +116,11 @@ export default function Schedule() {
 }
 
 // ---------- Master calendar: week or month, every class, private, rental and event ----------
-type Item = { key: string; kind: 'class' | 'private' | 'rental' | 'event'; date: string; start: string; end: string; title: string; who: string;
+type Item = { key: string; tone?: string; kind: 'class' | 'private' | 'rental' | 'event'; date: string; start: string; end: string; title: string; who: string;
   off: boolean; color?: string | null; cls?: ClassItem; row?: Row };
+
+const LEGEND: [string, string][] = [['class', 'Class'], ['special', 'Special class'], ['private', 'Private'], ['extra', 'Extra training'], ['rental', 'Rental'],
+  ['ev-event', 'Event'], ['ev-competition', 'Competition'], ['ev-seminar', 'Seminar'], ['ev-promotion-test', 'Promotion test'], ['ev-holiday', 'Holiday']];
 
 // Items that start at the same time sit side by side.
 function groupByStart<T extends { start: string }>(items: T[]) {
@@ -171,14 +165,14 @@ function MasterCalendar() {
     const Ld = L.data;
     const color = (id?: string | null) => Ld.coaches.find(c => c.id === id)?.color;
     for (const [d, list] of Object.entries(data.sched.days)) for (const c of list)
-      (byDay[d] ??= []).push({ key: 'c' + c.slotId + d, kind: 'class', date: d, start: c.start, end: c.end, title: titleCase(c.name),
+      (byDay[d] ??= []).push({ key: 'c' + c.slotId + d, kind: 'class', tone: c.special ? 'special' : 'class', date: d, start: c.start, end: c.end, title: titleCase(c.name),
         who: [coachName(Ld, c.head), coachNames(Ld, c.assistants)].filter(Boolean).join(' · '), off: c.cancelled, color: color(c.head), cls: c });
-    for (const r of data.priv) (byDay[r.date] ??= []).push({ key: 'p' + r.id, kind: 'private', date: r.date, start: r.start_time, end: r.end_time,
+    for (const r of data.priv) (byDay[r.date] ??= []).push({ key: 'p' + r.id, kind: 'private', tone: String(r.session_type).toLowerCase().startsWith('extra') ? 'extra' : 'private', date: r.date, start: r.start_time, end: r.end_time,
       title: r.class_name, who: coachName(Ld, r.head_coach_id), off: r.status === 'Cancelled', color: color(r.head_coach_id), row: r });
-    for (const r of data.rent) (byDay[r.date] ??= []).push({ key: 'r' + r.id, kind: 'rental', date: r.date, start: r.start_time, end: r.end_time,
+    for (const r of data.rent) (byDay[r.date] ??= []).push({ key: 'r' + r.id, kind: 'rental', tone: 'rental', date: r.date, start: r.start_time, end: r.end_time,
       title: 'Rental · ' + r.client_name, who: r.activity ?? '', off: r.status === 'Cancelled', row: r });
     for (const r of data.ev) for (let d = r.start_date; d <= (r.end_date || r.start_date); d = addDays(d, 1))
-      (byDay[d] ??= []).push({ key: 'e' + r.id + d, kind: 'event', date: d, start: r.start_time ?? '00:00', end: r.end_time ?? '', title: r.title,
+      (byDay[d] ??= []).push({ key: 'e' + r.id + d, kind: 'event', tone: 'ev-' + String(r.event_type ?? 'Event').toLowerCase().replace(/\s+/g, '-'), date: d, start: r.start_time ?? '00:00', end: r.end_time ?? '', title: r.title,
         who: [r.event_type ?? 'Event', coachNames(Ld, eventCoaches(r, d))].filter(Boolean).join(' · '), off: r.status === 'Cancelled', row: r });
     for (const k in byDay) byDay[k].sort((a, b) => a.start.localeCompare(b.start));
   }
@@ -202,8 +196,7 @@ function MasterCalendar() {
       <button className="btn ghost sm" onClick={() => setAdd({ table: 'studio_rentals', title: 'Rental', row: { status: 'Confirmed', date: today } })}><Icon name="plus" size={14} />Rental</button>
       <button className="btn ghost sm" onClick={() => setAdd({ table: 'special_events', title: 'Event', row: { status: 'Scheduled', start_date: today, participating_coach_ids: [], all_day: true } })}><Icon name="plus" size={14} />Event</button>
     </div>
-    <div className="legend"><span><i className="dot" style={{ background: 'var(--plum-tint)' }} />Class</span><span><i className="dot" style={{ background: 'var(--gold-tint)' }} />Private / extra</span>
-      <span><i className="dot" style={{ background: 'var(--ok-bg)' }} />Rental</span><span><i className="dot" style={{ background: 'var(--warn-bg)' }} />Event</span>
+    <div className="legend">{LEGEND.map(([t, l]) => <span key={t}><i className={'dot t-' + t} />{l}</span>)}
       <span>Left stripe = head coach colour. Tap anything to edit, sub or cancel.</span></div>
     {!data || !L.data ? <Loading error={error} /> :
       <div className="cal">
@@ -212,7 +205,7 @@ function MasterCalendar() {
           const items = (byDay[d] ?? []).filter(i => show === 'General' || (show === 'Events') === (i.kind === 'event'));
           return <div key={d} className={'dc' + (mode === 'Month' && d.slice(0, 7) !== month ? ' out' : '') + (d === today ? ' today' : '') + (items.length ? '' : ' empty-day')}>
             <span className="dn" data-wd={new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'short' })}>{Number(d.slice(8))}</span>
-            {groupByStart(items).map(g => { const one = (i: Item) => <button key={i.key} className={'ev k-' + i.kind + (i.off ? ' off' : '')} style={i.color ? { ['--c' as any]: i.color } : undefined} onClick={() => setOpen(i)}>
+            {groupByStart(items).map(g => { const one = (i: Item) => <button key={i.key} className={'ev k-' + i.kind + ' t-' + (i.tone ?? i.kind) + (i.off ? ' off' : '')} style={i.color ? { ['--c' as any]: i.color } : undefined} onClick={() => setOpen(i)}>
               <small>{i.kind !== 'event' || i.end ? `${time12(i.start)}${i.end ? '–' + time12(i.end) : ''}` : 'All day'}</small><b>{i.title}</b><span>{i.off ? (i.cls?.reason ? titleCase(i.cls.reason) : 'Cancelled') : i.who}</span></button>;
               return g.length === 1 ? one(g[0]) : <div key={g[0].key + 'g'} className="evrow" style={{ gridTemplateColumns: `repeat(${g.length}, minmax(0, 1fr))` }}>{g.map(one)}</div>; })}
           </div>;

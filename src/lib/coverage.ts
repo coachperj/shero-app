@@ -66,7 +66,7 @@ export async function findCoverage(from: string, to: string) {
     }
     if (problems.length) alerts.push({ cls: k, problems });
   }
-  return { alerts, name };
+  return { alerts, names: Object.fromEntries(C.map(c => [c.id, c.name])) as Record<string, string> }; // plain data: cached as JSON
 }
 
 // Admin confirms a suggestion: the sub replaces the conflicted coach on that date only.

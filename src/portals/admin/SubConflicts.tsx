@@ -14,14 +14,15 @@ export default function SubConflicts() {
   const [from, setFrom] = useState(today);
   const to = addDays(from, COVER_DAYS);
   const { data, error, refresh } = useLoad(`cover:${from}`, () => findCoverage(from, to));
+  const nm = (id: string) => data?.names?.[id] ?? id;
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState('');
   async function pick(a: Alert, outId: string, inId: string, reasons: string[]) {
     if (!data) return;
-    if (!confirm(`Assign ${data.name(inId)} to cover ${data.name(outId)} on ${a.cls.date} (${titleCase(a.cls.name)})?`)) return;
+    if (!confirm(`Assign ${nm(inId)} to cover ${nm(outId)} on ${a.cls.date} (${titleCase(a.cls.name)})?`)) return;
     setBusy(a.cls.date + a.cls.slotId);
-    const { error } = await assignSub(a.cls, outId, inId, `Sub for ${data.name(outId)} (${reasons[0]})`);
-    setBusy(''); setMsg(error ? error.message : `${data.name(inId)} now covers ${titleCase(a.cls.name)} on ${a.cls.date}.`); refresh();
+    const { error } = await assignSub(a.cls, outId, inId, `Sub for ${nm(outId)} (${reasons[0]})`);
+    setBusy(''); setMsg(error ? error.message : `${nm(inId)} now covers ${titleCase(a.cls.name)} on ${a.cls.date}.`); refresh();
   }
   return <div className="card">
     <div className="toolbar"><b className="grow">Substitute conflicts · next 8 weeks</b>
@@ -32,7 +33,7 @@ export default function SubConflicts() {
       <div className="list">{data.alerts.map(a => <div className="item" key={a.cls.date + a.cls.slotId} style={{ alignItems: 'flex-start', flexDirection: 'column', gap: 8 }}>
         <div><b>{new Date(a.cls.date + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' })} · {time12(a.cls.start)} · {titleCase(a.cls.name)}</b></div>
         {a.problems.map(p => <div key={p.coachId} style={{ display: 'grid', gap: 6, width: '100%' }}>
-          <div className="small"><span className="pill bad">{data.name(p.coachId)}</span> {p.reasons.join(', ')}</div>
+          <div className="small"><span className="pill bad">{nm(p.coachId)}</span> {p.reasons.join(', ')}</div>
           {p.candidates.length === 0 ? <div className="small">Nobody is free at this time. Consider cancelling or moving the class.</div> :
             <div className="chips" style={{ flexWrap: 'wrap' }}>{p.candidates.slice(0, 6).map(c =>
               <button key={c.id} className="chip" disabled={busy === a.cls.date + a.cls.slotId} title={`${c.load} classes in this period${c.qualified ? '' : ' · not listed as qualified'}`}
