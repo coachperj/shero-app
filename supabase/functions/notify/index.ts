@@ -35,9 +35,44 @@ ${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margi
 </table></td></tr></table></body></html>`;
 }
 
-async function sendEmail(to: string[], subject: string, text: string, bcc = false, opts: { heading?: string; cta?: Cta; hero?: string } = {}) {
+// A formal invoice: number, dates, bill-to, line item, totals, how to pay.
+type Inv = { id: string; legacy_id?: string | null; description: string; due_date: string; amount_php: number; paid_php: number; balance_php: number; created_at?: string };
+function invoiceHtml(c: Inv, student: string, billTo: string, payText: string) {
+  const no = 'SHR-' + String(c.due_date).slice(0, 7).replace('-', '') + '-' + String(c.id).replace(/-/g, '').slice(0, 6).toUpperCase();
+  const issued = manila();
+  const fmt = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
+  const paid = Number(c.paid_php) > 0, due = Number(c.balance_php) > 0;
+  const row = (l: string, v: string, b = false) => `<tr><td style="padding:6px 0;color:#6b6170;font-size:14px">${l}</td><td align="right" style="padding:6px 0;font-size:${b ? 17 : 14}px;${b ? 'font-weight:700;color:#3f2141' : 'color:#231c25'}">${v}</td></tr>`;
+  const cell = 'padding:12px 0;border-bottom:1px solid #eee7ef;font-size:14px';
+  const html = `<!doctype html><html><body style="margin:0;background:#f4f1f5;font-family:Inter,Segoe UI,Arial,sans-serif;color:#231c25">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1f5;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden">
+<tr><td style="background:#3f2141;padding:22px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td><img src="${APP}/logo-white.png" alt="SHERO" height="30" style="display:block;height:30px"></td>
+<td align="right" style="color:#fff;font-size:20px;font-weight:700;letter-spacing:3px">INVOICE</td></tr></table></td></tr>
+<tr><td style="padding:24px 28px 8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td valign="top" style="font-size:13px;line-height:1.6;color:#6b6170"><b style="color:#231c25;font-size:14px">SHERO Taekwondo</b><br>BGC, Taguig<br>info@shero.com.ph</td>
+<td valign="top" align="right" style="font-size:13px;line-height:1.6;color:#6b6170">Invoice no. <b style="color:#231c25">${no}</b><br>Issued ${fmt(issued)}<br>Due <b style="color:#231c25">${fmt(c.due_date)}</b></td></tr></table></td></tr>
+<tr><td style="padding:12px 28px 0"><div style="font-size:11px;letter-spacing:1.5px;color:#8a7f8d;font-weight:700">BILL TO</div>
+<div style="font-size:15px;font-weight:600;margin-top:4px">${esc(student)}</div><div style="font-size:13px;color:#6b6170">${esc(billTo)}</div></td></tr>
+<tr><td style="padding:20px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="padding:8px 0;border-bottom:2px solid #3f2141;font-size:11px;letter-spacing:1.5px;color:#8a7f8d;font-weight:700">DESCRIPTION</td><td align="right" style="padding:8px 0;border-bottom:2px solid #3f2141;font-size:11px;letter-spacing:1.5px;color:#8a7f8d;font-weight:700">AMOUNT</td></tr>
+<tr><td style="${cell}">${esc(c.description)}</td><td align="right" style="${cell}">${peso(c.amount_php)}</td></tr></table></td></tr>
+<tr><td style="padding:10px 28px 0"><table role="presentation" width="55%" align="right" cellpadding="0" cellspacing="0">
+${row('Subtotal', peso(c.amount_php))}${paid ? row('Paid', '− ' + peso(c.paid_php)) : ''}
+<tr><td colspan="2" style="border-top:1px solid #eee7ef;height:4px"></td></tr>${row(due ? 'Balance due' : 'Balance', peso(c.balance_php), true)}</table></td></tr>
+<tr><td style="padding:20px 28px 0"><div style="background:#f7f2f8;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.6;color:#3a3140">
+<b style="color:#3f2141">${due ? 'How to pay' : 'Paid in full. Thank you!'}</b><br>${due ? esc(payText || 'Open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.').replace(/\n/g, '<br>') + `<br>Please include <b>${no}</b> in your payment reference.` : ''}</div></td></tr>
+${due ? `<tr><td style="padding:20px 28px 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#3f2141;border-radius:10px"><a href="${APP}/member/payments" style="display:inline-block;padding:12px 22px;color:#fff;text-decoration:none;font-weight:600;font-size:15px">Pay in the app</a></td></tr></table></td></tr>` : ''}
+<tr><td style="padding:24px 28px 26px;font-size:12px;color:#8a7f8d;line-height:1.5"><div style="border-top:1px solid #eee7ef;padding-top:16px">Thank you for training with SHERO. Questions about this invoice? Just reply to this email.</div></td></tr>
+</table></td></tr></table></body></html>`;
+  const text = `SHERO Taekwondo · INVOICE ${no}\nIssued: ${fmt(issued)}\nDue: ${fmt(c.due_date)}\n\nBill to: ${student} (${billTo})\n\n${c.description}: ${peso(c.amount_php)}\n${paid ? `Paid: ${peso(c.paid_php)}\n` : ''}Balance due: ${peso(c.balance_php)}\n\nHow to pay: ${payText || 'Open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.'}\nPlease include ${no} in your payment reference.\n\nPay in the app: ${APP}/member/payments\n\nThank you,\nSHERO`;
+  return { no, html, text };
+}
+
+async function sendEmail(to: string[], subject: string, text: string, bcc = false, opts: { heading?: string; cta?: Cta; hero?: string; html?: string } = {}) {
   if (!gmail && !RESEND) return { ok: false, reason: 'no-email-sender' };
-  const html = branded(opts.heading ?? subject, text, opts.cta, opts.hero);
+  const html = opts.html ?? branded(opts.heading ?? subject, text, opts.cta, opts.hero);
   let sent = 0;
   for (let i = 0; i < to.length; i += 49) {
     const chunk = to.slice(i, i + 49);
@@ -188,8 +223,9 @@ Deno.serve(async req => {
           b.to = s?.guardian_emails?.[0] ?? s?.student_emails?.[0] ?? pc.created_by;
           await push(await roleEmails(['admin']), 'Coach accepted a private class', `${s?.name} · ${c.description}`, '/admin/schedule?t=Bookings&v=Private+classes');
         } else if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
-        const text = `Hi,\n\nHere is SHERO's invoice for ${s?.name}.\n\nCharge: ${c.description}\nDue date: ${c.due_date}\nAmount: ${peso(c.amount_php)}\nBalance: ${peso(c.balance_php)}\n\nTo pay, open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.\n\nThank you,\nSHERO`;
-        const r = await sendEmail([b.to], `SHERO invoice · ${c.description}`, text, false, { heading: `Invoice for ${s?.name}`, cta: { label: 'Pay in the app', url: `${APP}/member/payments` } });
+        const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
+        const inv = invoiceHtml(c, s?.name ?? 'Student', b.to, pi?.value ?? '');
+        const r = await sendEmail([b.to], `SHERO invoice ${inv.no} · ${c.description}`, inv.text, false, { html: inv.html });
         if (r.ok) await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: b.to }).eq('id', b.id);
         await push([b.to], 'New SHERO invoice', `${c.description} · ${peso(c.balance_php)} due ${c.due_date}`, '/member/payments');
         return json(r);
