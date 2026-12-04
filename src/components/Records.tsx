@@ -84,9 +84,13 @@ function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () =>
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
   const set = (k: string, x: any) => setV(o => ({ ...o, [k]: x }));
+  // When a new record repeats on chosen weekdays, each weekday has its own times, so the main start and end are hidden.
+  const repF = isNew ? p.fields.find(f => f.type === 'repeat') : undefined;
+  const repeating = !!repF && ((v[repF.key]?.days ?? []) as number[]).length > 0;
+  const hiddenByRepeat = (f: Field) => repeating && f.type === 'time';
 
   async function save() {
-    for (const f of p.fields) if (f.required && (v[f.key] == null || v[f.key] === '' || (Array.isArray(v[f.key]) && !v[f.key].length)))
+    for (const f of p.fields) if (f.required && !hiddenByRepeat(f) && (v[f.key] == null || v[f.key] === '' || (Array.isArray(v[f.key]) && !v[f.key].length)))
       return setMsg(`${f.label} is required.`);
     setBusy(true); setMsg('');
     let out: Row = {};
@@ -141,7 +145,7 @@ function Editor(p: Props & { idKey: string; row: Row; L: Lookups; onClose: () =>
       <button className="btn" onClick={save} disabled={busy}>{busy ? 'Saving…' : 'Save'}</button></>}>
     <div className="form">
       {p.idKey !== 'id' && isNew && <FieldInput f={{ key: p.idKey, label: p.idKey.toUpperCase(), required: true }} v={v} set={set} L={p.L} />}
-      {p.fields.filter(f => (isNew || !f.newOnly) && !(f.hideIf && v[f.hideIf])).map(f => <FieldInput key={f.key} f={f} v={v} set={set} L={p.L} />)}
+      {p.fields.filter(f => (isNew || !f.newOnly) && !(f.hideIf && v[f.hideIf]) && !hiddenByRepeat(f)).map(f => <FieldInput key={f.key} f={f} v={v} set={set} L={p.L} />)}
     </div>
     {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
   </Dialog>;
