@@ -128,6 +128,13 @@ export default function Schedule() {
 type Item = { key: string; kind: 'class' | 'private' | 'rental' | 'event'; date: string; start: string; end: string; title: string; who: string;
   off: boolean; color?: string | null; cls?: ClassItem; row?: Row };
 
+// Items that start at the same time sit side by side.
+function groupByStart<T extends { start: string }>(items: T[]) {
+  const out: T[][] = [];
+  for (const i of items) { const last = out[out.length - 1]; if (last && last[0].start.slice(0, 5) === i.start.slice(0, 5)) last.push(i); else out.push([i]); }
+  return out;
+}
+
 function MasterCalendar() {
   const today = manilaToday();
   const [mode, setMode] = useState<'Week' | 'Month'>(() => matchMedia('(max-width:760px)').matches ? 'Week' : 'Month');
@@ -205,8 +212,9 @@ function MasterCalendar() {
           const items = (byDay[d] ?? []).filter(i => show === 'General' || (show === 'Events') === (i.kind === 'event'));
           return <div key={d} className={'dc' + (mode === 'Month' && d.slice(0, 7) !== month ? ' out' : '') + (d === today ? ' today' : '') + (items.length ? '' : ' empty-day')}>
             <span className="dn" data-wd={new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'short' })}>{Number(d.slice(8))}</span>
-            {items.map(i => <button key={i.key} className={'ev k-' + i.kind + (i.off ? ' off' : '')} style={i.color ? { ['--c' as any]: i.color } : undefined} onClick={() => setOpen(i)}>
-              <small>{i.kind !== 'event' || i.end ? `${time12(i.start)}${i.end ? '–' + time12(i.end) : ''}` : 'All day'}</small><b>{i.title}</b><span>{i.off ? (i.cls?.reason ? titleCase(i.cls.reason) : 'Cancelled') : i.who}</span></button>)}
+            {groupByStart(items).map(g => { const one = (i: Item) => <button key={i.key} className={'ev k-' + i.kind + (i.off ? ' off' : '')} style={i.color ? { ['--c' as any]: i.color } : undefined} onClick={() => setOpen(i)}>
+              <small>{i.kind !== 'event' || i.end ? `${time12(i.start)}${i.end ? '–' + time12(i.end) : ''}` : 'All day'}</small><b>{i.title}</b><span>{i.off ? (i.cls?.reason ? titleCase(i.cls.reason) : 'Cancelled') : i.who}</span></button>;
+              return g.length === 1 ? one(g[0]) : <div key={g[0].key + 'g'} className="evrow" style={{ gridTemplateColumns: `repeat(${g.length}, minmax(0, 1fr))` }}>{g.map(one)}</div>; })}
           </div>;
         })}
       </div>}

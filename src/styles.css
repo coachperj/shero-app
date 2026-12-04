@@ -383,3 +383,6 @@ a.card{text-decoration:none}
 .sessrow input{min-width:0}
 .daycoaches{display:grid;gap:10px}
 .dayc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;display:grid;gap:6px}
+.evrow{display:grid;gap:4px}
+.evrow .ev{min-width:0;margin:0}
+.evrow .ev b,.evrow .ev span,.evrow .ev small{overflow-wrap:anywhere}
