@@ -54,7 +54,7 @@ export const F: Record<string, Field[]> = {
   ],
   special_events: [
     { key: 'title', label: 'Title', required: true, full: true },
-    { key: 'event_type', label: 'Type', type: 'select', options: ['Event', 'Competition', 'Seminar', 'Belt Test', 'Holiday', 'Blackout'] },
+    { key: 'event_type', label: 'Type', type: 'select', options: ['Event', 'Competition', 'Seminar', 'Promotion Test', 'Holiday'] },
     { key: 'status', label: 'Status', type: 'select', options: ['Scheduled', 'Cancelled'], required: true },
     { key: 'start_date', label: 'Start date', type: 'date', required: true },
     { key: 'end_date', label: 'End date', type: 'date' },

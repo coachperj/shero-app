@@ -148,6 +148,7 @@ function MasterCalendar() {
     return { sched, priv: priv.data ?? [], rent: rent.data ?? [], ev: ev.data ?? [] };
   });
   const [open, setOpen] = useState<Item | null>(null);
+  const [show, setShow] = useState<'General' | 'Sessions' | 'Events'>('General');
   const [add, setAdd] = useState<{ table: string; title: string; row: Row } | null>(null);
 
   const shift = (n: number) => {
@@ -179,11 +180,15 @@ function MasterCalendar() {
 
   return <>
     <div className="toolbar">
+      <div className="chips" role="group" aria-label="Show">{(['General', 'Sessions', 'Events'] as const).map(m => <button key={m} className="chip" aria-pressed={show === m} title={m === 'General' ? 'Everything' : m === 'Sessions' ? 'Classes, privates, extra training and rentals' : 'Events, competitions, seminars, promotion tests, holidays'} onClick={() => setShow(m)}>{m === 'General' ? 'General (all)' : m}</button>)}</div>
+      <span className="grow" />
       <div className="chips">{(['Week', 'Month'] as const).map(m => <button key={m} className="chip" aria-pressed={mode === m} onClick={() => setMode(m)}>{m}</button>)}</div>
+    </div>
+    <div className="toolbar">
       <button className="btn ghost sm icon" aria-label="Previous" onClick={() => shift(-1)}><Icon name="left" size={16} /></button>
       <button className="btn ghost sm" onClick={() => setAnchor(today)}>Today</button>
       <button className="btn ghost sm icon" aria-label="Next" onClick={() => shift(1)}><Icon name="chevron" size={16} /></button>
-      <b className="grow">{label}</b>
+      <b className="grow" style={{ whiteSpace: 'nowrap' }}>{label}</b>
       <button className="btn ghost sm" onClick={() => setAdd({ table: 'class_slots', title: 'Recurring class', row: { active: true, location_type: 'Inside', assistant_coach_ids: [] } })}><Icon name="plus" size={14} />Recurring class</button>
       <button className="btn ghost sm" onClick={() => setAdd({ table: 'private_classes', title: 'Private class', row: { session_type: 'Private', status: 'Scheduled', date: today, assistant_coach_ids: [], location_type: 'Inside' } })}><Icon name="plus" size={14} />Private</button>
       <button className="btn ghost sm" onClick={() => setAdd({ table: 'private_classes', title: 'Extra training', row: { session_type: 'Extra Training', status: 'Scheduled', date: today, assistant_coach_ids: [], location_type: 'Inside', family_visible: true } })}><Icon name="plus" size={14} />Extra training</button>
@@ -197,7 +202,7 @@ function MasterCalendar() {
       <div className="cal">
         {DAY.map(d => <div key={d} className="dh">{d}</div>)}
         {days.map(d => {
-          const items = byDay[d] ?? [];
+          const items = (byDay[d] ?? []).filter(i => show === 'General' || (show === 'Events') === (i.kind === 'event'));
           return <div key={d} className={'dc' + (mode === 'Month' && d.slice(0, 7) !== month ? ' out' : '') + (d === today ? ' today' : '') + (items.length ? '' : ' empty-day')}>
             <span className="dn" data-wd={new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'short' })}>{Number(d.slice(8))}</span>
             {items.map(i => <button key={i.key} className={'ev k-' + i.kind + (i.off ? ' off' : '')} style={i.color ? { ['--c' as any]: i.color } : undefined} onClick={() => setOpen(i)}>
