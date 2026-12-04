@@ -99,6 +99,7 @@ export const F: Record<string, Field[]> = {
     { key: 'link_url', label: 'Button link (optional)', full: true },
     { key: 'instagram_url', label: 'Instagram post link', full: true },
     { key: 'pinned', label: 'Pin to top', type: 'bool' },
+    { key: 'comments_enabled', label: 'Allow comments', type: 'bool' },
     { key: 'active', label: 'Active', type: 'bool' },
   ],
   student_roster: [

@@ -61,7 +61,6 @@ export default function CoachToday() {
         <div className="card flush">{mine.length ? <ClassList items={mine} coaches={data.sched.coaches} /> :
           <div className="empty" style={{ padding: '20px 0' }}>No classes for you today.</div>}</div></>;
     })()}
-    {coachId && <Todos coachId={coachId} email={email} />}
   </>;
 }
 
@@ -113,6 +112,14 @@ function NeedsAction({ coachId }: { coachId: string }) {
 }
 
 // To-dos from admin plus the coach's own. Each coach ticks off their own copy.
+export function CoachTodos() {
+  const { session } = useAuth();
+  const email = session?.user.email?.toLowerCase() ?? '';
+  const { data } = useLoad('coach-me-todo:' + email, async () => (await supabase.from('coaches').select('id').ilike('email', email).eq('active', true).maybeSingle()).data ?? { id: '' });
+  if (!data) return <Loading />;
+  if (!data.id) return <div className="empty">This email isn't linked to a coach yet. Ask SHERO admin.</div>;
+  return <><h2 className="h">To-do</h2><Todos coachId={data.id} email={email} /></>;
+}
 function Todos({ coachId, email }: { coachId: string; email: string }) {
   const { data, refresh } = useLoad('coach-todos:' + coachId, async () =>
     ((await supabase.from('coach_todos').select('*').contains('coach_ids', [coachId]).order('due_date', { ascending: true, nullsFirst: false }).order('created_at', { ascending: false })).data ?? []) as Todo[]);
@@ -130,12 +137,11 @@ function Todos({ coachId, email }: { coachId: string; email: string }) {
   async function remove(t: Todo) { if (!confirm('Remove this to-do?')) return; const { error } = await supabase.rpc('todo_remove', { p_id: t.id }); if (error) alert(error.message); refresh(); }
   const open = data.filter(t => !done(t)), closed = data.filter(done);
   return <>
-    <h3 className="sec">To-do list</h3>
     <div className="card">
-      <div className="toolbar" style={{ margin: 0 }}>
-        <input className="search grow" style={{ flex: 1, minWidth: 0 }} placeholder="Add a to-do" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} aria-label="New to-do" />
-        <input className="search" type="date" value={due} onChange={e => setDue(e.target.value)} aria-label="Due date" style={{ width: 150 }} />
-        <button className="btn sm" onClick={add} disabled={!title.trim()}>Add</button></div>
+      <div className="todoadd">
+        <input placeholder="Add a to-do" value={title} onChange={e => setTitle(e.target.value)} onKeyDown={e => e.key === 'Enter' && add()} aria-label="New to-do" />
+        <div className="row"><label className="small" htmlFor="td-due">Due</label><input id="td-due" type="date" value={due} onChange={e => setDue(e.target.value)} />
+          <span className="grow" /><button className="btn sm" onClick={add} disabled={!title.trim()}>Add</button></div></div>
       {open.length === 0 && <div className="small">Nothing on your list.</div>}
       {[...open, ...(showDone ? closed : [])].map(t => <div key={t.id} className={'todo' + (done(t) ? ' done' : '')}>
         <input type="checkbox" checked={done(t)} onChange={() => toggle(t)} aria-label={'Done: ' + t.title} />

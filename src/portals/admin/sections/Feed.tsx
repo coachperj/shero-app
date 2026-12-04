@@ -9,21 +9,22 @@ import Records, { Status } from '../../../components/Records';
 import SubTabs, { useSubTab } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import Dialog from '../../../components/Dialog';
-import { PostCard, type Post } from '../../../components/Feed';
+import Feed, { PostCard, type Post } from '../../../components/Feed';
 import { F } from '../fields';
 
-const TABS = ['Posts', 'Email blast'];
+const TABS = ['Feed', 'Manage posts', 'Email blast'];
 
 // One place for news: posts show in the Feed of the members, coaches or everyone; email blasts go to the families you tick.
 export default function FeedAdmin() {
-  const [t, setT] = useSubTab(TABS, { Announcements: ['Posts'], 'Email blasts': ['Email blast'] });
+  const [t, setT] = useSubTab(TABS, { Posts: ['Manage posts'], Announcements: ['Manage posts'], 'Email blasts': ['Email blast'] });
   const [preview, setPreview] = useState<Post | null>(null);
   return <>
     <div><div className="eyebrow">Feed</div><h2 className="h">{t}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} />
-    {t === 'Posts' && <>
+    {t === 'Feed' && <><div className="small">How everyone sees the feed. You can react, reply and remove any comment. Add or edit posts in Manage posts.</div><Feed audience="All" moderator /></>}
+    {t === 'Manage posts' && <>
       <Records table="family_announcements" title="Posts" fields={F.family_announcements} addLabel="New post" cacheKey="rec:posts"
-        defaults={{ active: true, pinned: false, audience: 'Everyone', start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }]}
+        defaults={{ active: true, pinned: false, comments_enabled: true, audience: 'Everyone', start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }]}
         search={r => [r.title, r.message, r.audience].join(' ')}
         beforeSave={async (r, isNew) => isNew ? { ...r, created_by: (await supabase.auth.getUser()).data.user?.email } : r}
         actions={r => r.active ? <>
@@ -38,6 +39,7 @@ export default function FeedAdmin() {
           { label: 'Date', render: r => r.start_date, className: 'nowrap' },
           { label: 'Post', render: r => <div style={{ minWidth: 220 }}><b>{r.pinned ? '📌 ' : ''}{r.title}</b><div className="muted">{String(r.message).slice(0, 90)}</div></div> },
           { label: 'For', render: r => r.audience },
+          { label: 'Comments', render: r => r.comments_enabled === false ? 'Off' : 'On' },
           { label: 'Status', render: r => r.active ? <Status s={r.end_date && r.end_date < manilaToday() ? 'Ended' : 'Active'} /> : <Status s="Hidden" /> },
         ]} />
       {preview && <Dialog title="How it looks in the Feed" onClose={() => setPreview(null)}><PostCard n={preview} showAudience /></Dialog>}
