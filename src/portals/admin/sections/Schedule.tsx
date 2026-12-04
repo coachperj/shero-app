@@ -70,6 +70,7 @@ export default function Schedule() {
         { label: 'Time', render: r => `${time12(r.start_time)}–${time12(r.end_time)}`, className: 'nowrap' },
         { label: 'Title', render: (r, L) => <>{r.class_name}<div className="muted">{studentName(L, r.student_id) || r.student_name}{r.created_by ? ' · asked by ' + r.created_by : ''}</div></> },
         { label: 'Coach', render: (r, L) => coachName(L, r.head_coach_id) },
+        { label: 'Assistants', render: (r, L) => coachNames(L, r.assistant_coach_ids ?? []) },
         { label: 'Price', render: r => r.rate_php != null ? peso(r.rate_php) : '', className: 'num' },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
@@ -168,7 +169,7 @@ function MasterCalendar() {
       (byDay[d] ??= []).push({ key: 'c' + c.slotId + d, kind: 'class', tone: c.special ? 'special' : 'class', date: d, start: c.start, end: c.end, title: titleCase(c.name),
         who: [coachName(Ld, c.head), coachNames(Ld, c.assistants)].filter(Boolean).join(' · '), off: c.cancelled, color: color(c.head), cls: c });
     for (const r of data.priv) (byDay[r.date] ??= []).push({ key: 'p' + r.id, kind: 'private', tone: String(r.session_type).toLowerCase().startsWith('extra') ? 'extra' : 'private', date: r.date, start: r.start_time, end: r.end_time,
-      title: r.class_name, who: coachName(Ld, r.head_coach_id), off: r.status === 'Cancelled', color: color(r.head_coach_id), row: r });
+      title: r.class_name, who: [coachName(Ld, r.head_coach_id), coachNames(Ld, r.assistant_coach_ids ?? [])].filter(Boolean).join(' · '), off: r.status === 'Cancelled', color: color(r.head_coach_id), row: r });
     for (const r of data.rent) (byDay[r.date] ??= []).push({ key: 'r' + r.id, kind: 'rental', tone: 'rental', date: r.date, start: r.start_time, end: r.end_time,
       title: 'Rental · ' + r.client_name, who: r.activity ?? '', off: r.status === 'Cancelled', row: r });
     for (const r of data.ev) for (let d = r.start_date; d <= (r.end_date || r.start_date); d = addDays(d, 1))
