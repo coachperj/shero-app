@@ -44,7 +44,7 @@ export const F: Record<string, Field[]> = {
     { key: 'activity', label: 'Activity' },
     { key: 'participants', label: 'People coming (one per line)', type: 'textarea' },
     { key: 'date', label: 'Date (first day)', type: 'date', required: true },
-    { key: 'status', label: 'Status', type: 'select', options: ['Pending', 'Confirmed', 'Completed', 'Cancelled'], required: true },
+    { key: 'status', label: 'Status', type: 'select', options: ['Pending', 'Awaiting payment', 'For verification', 'Confirmed', 'Completed', 'Cancelled'], required: true },
     { key: 'start_time', label: 'Start', type: 'time', required: true },
     { key: 'end_time', label: 'End', type: 'time', required: true },
     { key: '_repeat', label: 'Repeat every week on', type: 'repeat', newOnly: true, series: 'series_id', hint: 'Optional. Tick the weekdays, change the time for any day that is different, and pick the last date. Each day becomes its own booking.' },

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLoad } from '../../lib/useQuery';
-import { manilaToday, time12 } from '../../lib/format';
+import { Link } from 'react-router-dom';
+import { manilaToday, peso, time12 } from '../../lib/format';
 import { addDays } from '../../lib/schedule';
 import { notify } from '../../lib/notify';
 import { useFamily } from './family';
@@ -22,6 +23,7 @@ export default function RentalRequest({ onDone }: { onDone?: (msg: string) => vo
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [sent, setSent] = useState('');
   const maxUntil = date ? addDays(date, 91) : '';
   const last = repeat && until && until > date ? (until > maxUntil ? maxUntil : until) : date;
+  const rate = useLoad('rental-rate', async () => Number((await supabase.from('app_settings').select('value').eq('key', 'rental_rate').maybeSingle()).data?.value ?? 1500)).data ?? 1500;
   const { data: free } = useLoad(`rent-free:${date}:${last}`, async () => date ? await freeRange(date, last, today) : null);
   const f0 = free?.[date];
   // Every date in the request: the first day plus the ticked weekdays up to the last date.
@@ -34,6 +36,8 @@ export default function RentalRequest({ onDone }: { onDone?: (msg: string) => vo
   }, [date, repeat, days, last]);
   const ok = (d: string) => !!free && !!start && !!end && isFree(free[d], start, end);
   const chosen = dates.filter(d => ok(d) && !skip.includes(d));
+  const hours = start && end ? (Number(end.slice(0, 2)) * 60 + Number(end.slice(3)) - Number(start.slice(0, 2)) * 60 - Number(start.slice(3))) / 60 : 0;
+  const total = rate * hours * chosen.length;
   const set = (k: keyof typeof v, x: string) => setV(o => ({ ...o, [k]: x }));
   async function send() {
     setMsg('');
@@ -43,18 +47,16 @@ export default function RentalRequest({ onDone }: { onDone?: (msg: string) => vo
     if (!start || !end) return setMsg('Pick a start and an end time.');
     if (!chosen.length) return setMsg('None of the dates are free at that time. Try another time.');
     setBusy(true);
-    const series = chosen.length > 1 ? crypto.randomUUID() : null;
     const client = v.client.trim() || fam.data?.students[0]?.contact_name || fam.email;
-    const { error } = await supabase.from('studio_rentals').insert(chosen.map(d => ({ date: d, start_time: start, end_time: end, client_name: client, activity: v.activity.trim(),
-      participants: names.join('\n'), notes: v.notes || null, status: 'Pending', requested_by: fam.email, series_id: series })));
+    const { data, error } = await supabase.rpc('request_rental', { p_dates: chosen, p_start: start, p_end: end, p_client: client, p_activity: v.activity.trim(), p_people: names.join('\n'), p_notes: v.notes || '' });
     setBusy(false);
     if (error) return setMsg(error.message);
     notify({ kind: 'alert', type: 'booking', receipt: { kind: 'rental', date: chosen[0], start, end, who: v.activity.trim(), people: names.length } });
-    const done = `✓ Rental request sent for ${chosen.length === 1 ? nice(chosen[0]) : chosen.length + ' dates'}. SHERO will confirm it and send the details. We emailed you a copy.`;
+    const done = `✓ Your ${chosen.length === 1 ? nice(chosen[0]) : chosen.length + '-date'} rental is on hold. Pay ${peso((data as { total: number }).total)} within 24 hours under Payments to confirm it.`;
     setSent(done); onDone?.(done);
   }
   if (!fam.data) return null;
-  if (sent) return <div className="notice ok" role="status"><p><b>{sent}</b></p><button className="btn ghost sm" onClick={() => { setSent(''); setStart(''); setEnd(''); setSkip([]); }}>Make another request</button></div>;
+  if (sent) return <div className="notice ok" role="status"><p><b>{sent}</b></p><Link className="btn sm" to="/member/payments">Pay now</Link> <button className="btn ghost sm" onClick={() => { setSent(''); setStart(''); setEnd(''); setSkip([]); }}>Make another request</button></div>;
   return <div className="form">
     <div className="field"><label htmlFor="rt-c">Your name or group</label><input id="rt-c" value={v.client} onChange={e => set('client', e.target.value)} placeholder={fam.data.students[0]?.contact_name ?? 'Name'} /></div>
     <div className="field"><label htmlFor="rt-a">What is it for?</label><input id="rt-a" value={v.activity} onChange={e => set('activity', e.target.value)} placeholder="e.g. Muay Thai, birthday party, dance practice" /></div>
@@ -77,7 +79,8 @@ export default function RentalRequest({ onDone }: { onDone?: (msg: string) => vo
       {!free ? <div className="small">Checking the studio…</div> : <div className="rentdates">{dates.map(d => { const free_ = ok(d);
         return <label key={d} className={'check' + (free_ ? '' : ' taken')}><input type="checkbox" disabled={!free_} checked={free_ && !skip.includes(d)}
           onChange={e => setSkip(e.target.checked ? skip.filter(x => x !== d) : [...skip, d])} />{nice(d)}{free_ ? '' : ' · not available'}</label>; })}</div>}</div>}
+    {end && chosen.length > 0 && <div className="notice"><b>{peso(total)}</b><p>{peso(rate)} an hour × {hours} hour{hours === 1 ? '' : 's'}{chosen.length > 1 ? ` × ${chosen.length} dates` : ''}. Pay within 24 hours of sending to confirm. Unpaid requests are released.</p></div>}
     <div className="field full"><label htmlFor="rt-x">Notes (optional)</label><input id="rt-x" value={v.notes} onChange={e => set('notes', e.target.value)} placeholder="Equipment, anything we should know" /></div>
-    <div className="btns"><button className="btn" disabled={busy || !end || !chosen.length} onClick={send}>{busy ? 'Sending…' : !end ? 'Pick a time' : chosen.length > 1 ? `Request ${chosen.length} dates` : `Request ${time12(start)}–${time12(end)}`}</button>{msg && <span className="small" role="status">{msg}</span>}</div>
+    <div className="btns"><button className="btn" disabled={busy || !end || !chosen.length} onClick={send}>{busy ? 'Sending…' : !end ? 'Pick a time' : `Hold ${chosen.length > 1 ? chosen.length + ' dates' : time12(start) + '–' + time12(end)} · pay ${peso(total)}`}</button>{msg && <span className="small" role="status">{msg}</span>}</div>
   </div>;
 }

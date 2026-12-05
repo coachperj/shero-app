@@ -53,7 +53,7 @@ function Book() {
   return <>
     <div className="card"><b>Book a private class or the studio</b>
       <div className="small">Only free times are shown. For extra classes and events, see Extra classes & events.</div>
-      <SlotRequest onDone={() => refresh()} />
+      <SlotRequest kind={fam.data.students.length ? 'Private class' : 'Studio rental'} onDone={() => refresh()} />
     </div>
     {data.length > 0 && <><h3 className="sec">Your bookings</h3><div className="card flush"><div className="list">{data.map(b => <div className="item" key={b.id}>
       <div className="grow"><div className="title">{b.what}</div><div className="sub">{fmt(b.date)} · {time12(b.start_time)}–{time12(b.end_time)}{b.status === 'Awaiting payment' ? <> · <Link to="../payments">Pay now to confirm</Link></> : ''}</div></div>{pill(STEP[b.status ?? ''] ?? b.status ?? 'Pending')}</div>)}</div></div></>}
@@ -141,7 +141,7 @@ export function MemberPayments() {
   const [pay, setPay] = useState<Record<string, any> | null>(null);
   const [inv, setInv] = useState<Record<string, any> | null>(null);
   if (!fam.data || !raw) return <Loading error={fam.error || error} />;
-  if (!fam.data.students.length) return <><h2 className="h">Payments</h2><NoKids /></>;
+  if (!fam.data.students.length) return <><h2 className="h">Payments</h2><RentalPayments uid={session!.user.id} email={fam.email} /><NoKids /></>;
   const today = manilaToday();
   const ids = new Set(fam.data.students.map(s => s.id));
   const charges = raw.charges.filter(c => ids.has(c.student_id));
@@ -152,6 +152,7 @@ export function MemberPayments() {
   const pending = (id: string) => data.proofs.find(p => p.charge_id === id && p.status === 'Pending');
   return <>
     <h2 className="h">Payments</h2>
+    <RentalPayments uid={session!.user.id} email={fam.email} />
     <h3 className="sec">To pay</h3>
     <div className="card flush">{open.length === 0 ? <div className="empty" style={{ padding: '20px 0' }}>You're all paid up. Thank you!</div> :
       <div className="list">{open.map(c => <div className="item" key={c.id}>
@@ -204,6 +205,57 @@ function PayDialog({ c, uid, email, onClose, onDone }: { c: Record<string, any>;
       <div className="field full"><label htmlFor="p-r">Reference number</label><input id="p-r" value={ref} onChange={e => setRef(e.target.value)} /></div>
     </div>
     <div className="small">SHERO checks your screenshot and updates the balance.</div>
+    {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
+  </Dialog>;
+}
+
+// Studio rentals the signed-in person asked for: pay to confirm (a weekly series is paid in one go).
+type Rent = { id: string; series_id: string | null; date: string; start_time: string; end_time: string; activity: string | null; status: string; total_php: number | null; expires_at: string | null };
+function RentalPayments({ uid, email }: { uid: string; email: string }) {
+  const { data, refresh } = useLoad('my-rentals:' + email, async () => ((await supabase.from('studio_rentals').select('id,series_id,date,start_time,end_time,activity,status,total_php,expires_at')
+    .ilike('requested_by', email).gte('date', addDays(manilaToday(), -60)).order('date')).data ?? []) as Rent[]);
+  const [pay, setPay] = useState<Rent[] | null>(null);
+  if (!data?.length) return null;
+  const live = (r: Rent) => r.status !== 'Awaiting payment' || !r.expires_at || Date.parse(r.expires_at) > Date.now();
+  const groups = Object.values(data.filter(r => r.status !== 'Cancelled' && live(r)).reduce((m, r) => { (m[r.series_id ?? r.id] ??= []).push(r); return m; }, {} as Record<string, Rent[]>))
+    .filter(g => g.some(r => r.date >= manilaToday() || r.status !== 'Confirmed'));
+  if (!groups.length) return null;
+  const sum = (g: Rent[]) => g.reduce((n, r) => n + Number(r.total_php ?? 0), 0);
+  const when = (g: Rent[]) => g.length === 1 ? fmt(g[0].date) : `${g.length} dates, ${fmt(g[0].date)} to ${fmt(g[g.length - 1].date)}`;
+  return <><h3 className="sec">Studio rentals</h3>
+    <div className="card flush"><div className="list">{groups.map(g => { const r = g[0]; const due = g.filter(x => x.status === 'Awaiting payment');
+      return <div className="item" key={r.series_id ?? r.id}>
+        <div className="grow"><div className="title wrap">{r.activity || 'Studio rental'}</div>
+          <div className="sub wrap">{when(g)} · {time12(r.start_time)}–{time12(r.end_time)}{due.length && r.expires_at ? ' · pay by ' + new Date(r.expires_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : ''}</div></div>
+        <div className="amt">{peso(sum(g))}<small>{due.length ? 'To pay' : r.status === 'For verification' ? 'Checking' : r.status}</small></div>
+        {due.length ? <button className="btn sm" onClick={() => setPay(due)}>Pay</button> : pill(r.status === 'For verification' ? 'Checking payment' : r.status)}
+      </div>; })}</div></div>
+    {pay && <RentalPayDialog rs={pay} total={sum(pay)} uid={uid} onClose={() => setPay(null)} onDone={() => { setPay(null); refresh(); }} />}
+  </>;
+}
+function RentalPayDialog({ rs, total, uid, onClose, onDone }: { rs: Rent[]; total: number; uid: string; onClose: () => void; onDone: () => void }) {
+  const [file, setFile] = useState<File | null>(null); const [ref, setRef] = useState(''); const [date, setDate] = useState(manilaToday());
+  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  async function send() {
+    if (!file) return setMsg('Attach your payment screenshot.');
+    setBusy(true); setMsg('');
+    const path = `${uid}/rental-${rs[0].id}-${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+    const up = await supabase.storage.from('proofs').upload(path, file);
+    if (up.error) { setBusy(false); return setMsg(up.error.message); }
+    const { error } = await supabase.rpc('rental_proof', { p_ids: rs.map(r => r.id), p_path: path, p_ref: ref, p_date: date });
+    setBusy(false);
+    if (error) return setMsg(error.message);
+    notify({ kind: 'alert', type: 'booking' }); onDone();
+  }
+  return <Dialog title="Pay for the studio rental" onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send screenshot'}</button></>}>
+    <div className="small">{rs.length === 1 ? fmt(rs[0].date) : `${rs.length} dates`} · {time12(rs[0].start_time)}–{time12(rs[0].end_time)} · total <b>{peso(total)}</b></div>
+    <PayInfo />
+    <div className="form">
+      <div className="field full"><label htmlFor="rp-f">Payment screenshot</label><input id="rp-f" type="file" accept="image/*,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div>
+      <div className="field"><label htmlFor="rp-d">Date paid</label><input id="rp-d" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
+      <div className="field"><label htmlFor="rp-r">Reference number</label><input id="rp-r" value={ref} onChange={e => setRef(e.target.value)} /></div>
+    </div>
+    <div className="small">SHERO checks your screenshot, then confirms the rental by email.</div>
     {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
   </Dialog>;
 }

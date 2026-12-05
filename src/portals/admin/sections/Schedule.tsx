@@ -25,7 +25,7 @@ export default function Schedule() {
   const [cv, setCv] = useView(CV, ALIAS); const [bv, setBv] = useView(BV, ALIAS); const [tv, setTv] = useView(TV, ALIAS);
   const pend = useLoad('sched-pending', async () => {
     const c = (tb: string, col: string, v: string[]) => supabase.from(tb).select('*', { count: 'exact', head: true }).in(col, v).then(r => r.count ?? 0);
-    const [a, b] = await Promise.all([c('private_classes', 'status', ['Pending']), c('studio_rentals', 'status', ['Pending'])]);
+    const [a, b] = await Promise.all([c('private_classes', 'status', ['Pending']), c('studio_rentals', 'status', ['Pending', 'For verification'])]);
     return { 'Private classes': a, 'Studio rentals': b };
   });
   return <>
@@ -76,6 +76,8 @@ export default function Schedule() {
       ]} />}
     {t === 'Bookings' && bv === 'Studio rentals' && <Records table="studio_rentals" title="Studio rentals" fields={F.studio_rentals} addLabel="Rental"
       defaults={{ status: 'Confirmed', date: manilaToday() }} order={[{ col: 'date', asc: false }]}
+      actions={(r, reload) => r.status === 'For verification' ? <RentalCheck r={r} done={() => { reload(); pend.refresh(); }} />
+        : r.status === 'Awaiting payment' ? <span className="small">{r.expires_at && Date.parse(r.expires_at) < Date.now() ? 'Not paid, released' : 'Waiting for payment'}</span> : null}
       columns={[
         { label: 'When', render: r => <>{fmtDay(r.date)}<div className="muted">{time12(r.start_time)}–{time12(r.end_time)}</div></>, className: 'nowrap' },
         { label: 'Client', render: r => <b>{r.client_name}</b>, className: 'wide' },
@@ -319,3 +321,30 @@ const famEmail = (L: Lookups | null | undefined, sid: string, fallback?: string)
   const s = L?.students.find(x => x.id === sid);
   return (s?.guardian_emails?.[0] ?? s?.student_emails?.[0] ?? fallback ?? '') as string;
 };
+
+// A renter sent a payment screenshot: view it, then confirm (the whole weekly series at once) or send it back.
+function RentalCheck({ r, done }: { r: Row; done: () => void }) {
+  const [busy, setBusy] = useState(false);
+  async function view() {
+    const { data, error } = await supabase.storage.from('proofs').createSignedUrl(r.proof_path, 300);
+    if (error) return alert(error.message); window.open(data.signedUrl, '_blank', 'noopener');
+  }
+  async function decide(ok: boolean) {
+    if (!ok && !confirm('Send this back to the renter? They will need to pay and upload again.')) return;
+    setBusy(true);
+    const q = supabase.from('studio_rentals').select('id,date,total_php').eq('status', 'For verification').eq('proof_path', r.proof_path);
+    const { data: rows } = await q;
+    for (const x of rows ?? []) await supabase.from('studio_rentals').update(ok ? { status: 'Confirmed', paid_php: x.total_php ?? 0 } : { status: 'Awaiting payment', proof_path: null, expires_at: new Date(Date.now() + 86400000).toISOString() }).eq('id', x.id);
+    const dates = (rows ?? []).map(x => x.date).sort();
+    const total = (rows ?? []).reduce((n, x) => n + Number(x.total_php ?? 0), 0);
+    if (r.requested_by) notify({ kind: 'email', to: [r.requested_by], subject: ok ? 'Your SHERO studio rental is confirmed' : 'Please check your studio rental payment',
+      heading: ok ? 'Your studio rental is confirmed!' : 'We could not match your payment',
+      text: ok ? `Thank you! We received your payment of ${peso(total)}.\n\n${r.activity || 'Studio rental'}\n${dates.length === 1 ? dates[0] : dates.length + ' dates: ' + dates.join(', ')}\n${time12(r.start_time)} to ${time12(r.end_time)}\n\nSee you at the studio!`
+        : `We could not confirm the payment screenshot for your studio rental (${dates.join(', ')}). Please check the amount and upload it again under Payments in the SHERO app within 24 hours.`,
+      ctaLabel: 'Open the SHERO app', ctaUrl: location.origin + '/member/payments' });
+    setBusy(false); done();
+  }
+  return <><button className="btn ghost sm" onClick={view}>Screenshot</button>
+    <button className="btn sm" disabled={busy} onClick={() => decide(true)}>Confirm paid</button>
+    <button className="btn ghost sm" disabled={busy} onClick={() => decide(false)}>Reject</button></>;
+}
