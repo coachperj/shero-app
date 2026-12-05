@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useLoad } from '../../../lib/useQuery';
 import { beltColor, manilaToday, peso } from '../../../lib/format';
+import { notify } from '../../../lib/notify';
 import { useLookups, slotLabel } from '../../../lib/lookups';
 import Records, { studentName, Status, type Row } from '../../../components/Records';
 import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
@@ -40,7 +41,7 @@ export default function Members() {
       order={[{ col: 'submitted_at', asc: false }]} empty="No registrations yet. New sign-ups from the registration form land here."
       search={r => [r.first_name, r.last_name, r.email, r.package, r.status].join(' ')}
       actions={(r, reload) => r.status === 'Pending' || r.status === 'Processing' ? <>
-        <button className="btn sm" onClick={() => approveRegistration(r).then(reload)}>Approve</button>
+        <button className="btn sm" onClick={() => confirm(r.package_id && Number(r.price_php) !== 0 ? `Enroll and email the first invoice${r.package ? ' for ' + r.package : ''}${r.price_php ? ' (' + peso(r.price_php) + ')' : ''} to ${r.email}?` : `Enroll ${r.email}'s student? No package was picked, so no invoice goes out.`) && approveRegistration(r).then(reload)}>Approve</button>
         <button className="btn ghost sm" onClick={() => setStatus('registration_requests', r.id, 'Declined').then(reload)}>Decline</button></> : null}
       columns={[
         { label: 'Submitted', render: r => String(r.submitted_at).slice(0, 10), className: 'nowrap' },
@@ -101,9 +102,29 @@ async function approveRegistration(r: Row) {
   }
   const start = r.preferred_start || manilaToday();
   if (r.preferred_class_ids?.length) await supabase.from('student_roster').insert(r.preferred_class_ids.map((slot_id: string) => ({ student_id: sid, slot_id, start_date: start })));
-  await supabase.from('portal_access').upsert({ email: String(r.email).toLowerCase(), role: 'member', active: true }, { onConflict: 'email,role' });
+  const email = String(r.email).toLowerCase();
+  await supabase.from('portal_access').upsert({ email, role: 'member', active: true }, { onConflict: 'email,role' });
+  // First invoice from the package they picked. Monthly packages also get a billing plan, keyed so next month's "Generate" won't bill this month twice.
+  let charge_id = r.charge_id ?? null, billed = '';
+  if (!charge_id && r.package_id) {
+    const { data: pkg } = await supabase.from('packages').select('id,name,price_php,cadence').eq('id', r.package_id).maybeSingle();
+    const amount = Number(r.price_php ?? pkg?.price_php ?? 0), desc = pkg?.name ?? r.package ?? 'SHERO package';
+    if (amount > 0) {
+      let plan: string | null = null, legacy = `reg-${r.id}`;
+      if (/monthly/i.test(pkg?.cadence ?? '')) {
+        const { data: bp } = await supabase.from('billing_plans').insert({ student_id: sid, package_id: r.package_id, description: desc, amount_php: amount,
+          first_due: start, renewal_day: Number(start.slice(8, 10)), invoice_email: email, active: true }).select('id').single();
+        plan = bp?.id ?? null; legacy = `monthly-${sid}-${start.slice(0, 7)}`;
+      }
+      const { data: ch, error } = await supabase.from('student_charges').insert({ legacy_id: legacy, student_id: sid, billing_plan_id: plan,
+        description: plan ? `${desc} · ${start.slice(0, 7)}` : desc, due_date: start, amount_php: amount }).select('id').single();
+      if (error) alert('Enrolled, but the first invoice could not be made: ' + error.message);
+      else { charge_id = ch.id; billed = `${peso(amount)} for ${desc}`; await notify({ kind: 'invoice', id: ch.id, to: email }); }
+    }
+  }
   const { data: u } = await supabase.auth.getUser();
-  await supabase.from('registration_requests').update({ status: 'Enrolled', student_id: sid, reviewed_by: u.user?.email, reviewed_at: new Date().toISOString() }).eq('id', r.id);
+  await supabase.from('registration_requests').update({ status: 'Enrolled', student_id: sid, charge_id, reviewed_by: u.user?.email, reviewed_at: new Date().toISOString() }).eq('id', r.id);
+  alert(billed ? `Enrolled. The first invoice (${billed}) was emailed to ${email}.` : 'Enrolled. No package price was picked, so no invoice was sent.');
 }
 
 function FamilyRequests() {
