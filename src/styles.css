@@ -628,3 +628,6 @@ button.item.rowbtn{width:100%;display:flex;gap:12px;align-items:center;backgroun
 /* Equal columns: long class names are cut with "…" instead of stretching a day. */
 .calgrid{grid-template-columns:repeat(7,minmax(0,1fr))}
 .calday{min-width:0;overflow:hidden}
+/* Weekly rental dates: taken dates can't be ticked */
+.rentdates{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 14px}
+.rentdates .check.taken{color:var(--faint);text-decoration:line-through}

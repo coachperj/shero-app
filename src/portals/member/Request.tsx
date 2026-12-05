@@ -4,6 +4,7 @@ import { useLoad } from '../../lib/useQuery';
 import { manilaToday, time12 } from '../../lib/format';
 import { notify } from '../../lib/notify';
 import { useFamily } from './family';
+import RentalRequest from './Rental';
 import { freeSlots, startTimes, toTime } from './slots';
 
 const LEN: Record<string, number[]> = { 'Private class': [60, 90, 120], 'Studio rental': [60, 120, 180, 240] };
@@ -38,9 +39,11 @@ export default function SlotRequest({ kind: k0 = 'Private class', date: fixed, o
     setStart(''); setV({ ...v, activity: '', names: '', notes: '' }); setMsg(''); setSent(done); onDone?.(done);
   }
   if (!fam.data) return null;
+  const toggle = !fixed && <div className="btns" role="group">{Object.keys(LEN).map(x => <button key={x} className={'btn sm' + (kind === x ? '' : ' ghost')} aria-pressed={kind === x} onClick={() => { setKind(x); setLen(60); setStart(''); }}>{x}</button>)}</div>;
+  if (rental) return <>{toggle}<div style={{ height: 12 }} /><RentalRequest onDone={onDone} /></>;
   if (sent) return <div className="notice ok" role="status"><p><b>{sent}</b></p><button className="btn ghost sm" onClick={() => setSent('')}>Make another request</button></div>;
   return <div className="form">
-    {!fixed && <div className="btns" role="group">{Object.keys(LEN).map(x => <button key={x} className={'btn sm' + (kind === x ? '' : ' ghost')} aria-pressed={kind === x} onClick={() => { setKind(x); setLen(60); setStart(''); }}>{x}</button>)}</div>}
+    {toggle}
     {!rental && fam.data.students.length > 1 && <div className="field"><label htmlFor="rq-s">Student</label><select id="rq-s" value={v.student} onChange={e => setV({ ...v, student: e.target.value })}>{fam.data.students.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}</select></div>}
     {rental && <>
       <div className="field"><label htmlFor="rq-a">What is it for?</label><input id="rq-a" value={v.activity} onChange={e => setV({ ...v, activity: e.target.value })} placeholder="e.g. Muay Thai, birthday party, dance practice" /></div>

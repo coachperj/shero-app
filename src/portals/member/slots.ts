@@ -29,3 +29,37 @@ export function startTimes(f: Free | null | undefined, len: number) {
     if (!f.taken.some(([a, b]) => m < b && m + len > a)) out.push(toTime(m));
   return out;
 }
+
+// Free times for every day in a range (for weekly rentals), loaded in one go.
+export async function freeRange(from: string, to: string, today: string) {
+  const [s, busy, h] = await Promise.all([
+    loadSchedule(from, to),
+    supabase.rpc('busy_times', { p_from: from, p_to: to }),
+    supabase.from('app_settings').select('value').eq('key', 'studio_hours').maybeSingle(),
+  ]);
+  const [open, close] = String(h.data?.value ?? '07:00-21:00').split('-').map(toMin);
+  const out: Record<string, Free> = {};
+  const rows = (busy.data ?? []) as { date: string; start_time: string; end_time: string }[];
+  for (let d = from; d <= to; d = new Date(Date.parse(d + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10)) {
+    const taken = [
+      ...(s.days[d] ?? []).filter(c => !c.cancelled && c.location !== 'Outside').map(c => [toMin(c.start), toMin(c.end)]),
+      ...rows.filter(b => String(b.date) === d).map(b => [toMin(b.start_time), toMin(b.end_time)]),
+    ];
+    const earliest = d === today ? Math.ceil((nowMin() + 60) / 30) * 30 : 0;
+    out[d] = { open: Math.max(open, earliest), close, taken };
+  }
+  return out;
+}
+// Is start–end (HH:MM) free on that day?
+export const isFree = (f: Free | undefined, start: string, end: string) => {
+  if (!f) return false;
+  const a = toMin(start), b = toMin(end);
+  return a >= f.open && b <= f.close && !f.taken.some(([x, y]) => a < y && b > x);
+};
+// Possible end times after a start: every 30 minutes, at least an hour, until the next booking or closing.
+export function endTimes(f: Free | null | undefined, start: string) {
+  const out: string[] = []; if (!f || !start) return out;
+  const a = toMin(start);
+  for (let m = a + 60; m <= f.close; m += 30) { if (f.taken.some(([x, y]) => a < y && m > x)) break; out.push(toTime(m)); }
+  return out;
+}
