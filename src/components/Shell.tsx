@@ -81,7 +81,7 @@ function Bell() {
 export default function Shell({ label, tabs, wide }: { who?: string; label: string; tabs: Tab[]; wide?: boolean }) {
   const { session } = useAuth();
   const [tour, setTour] = useState(false);
-  useEffect(() => { const t = setTimeout(() => { if (!tourSeen(label)) setTour(true); }, 1200); return () => clearTimeout(t); }, [label]);
+  useEffect(() => { const t = setTimeout(async () => { if (!await tourSeen(label)) setTour(true); }, 1200); return () => clearTimeout(t); }, [label]);
   return (
     <div className={'screen' + (wide ? ' wide' : '')}>
       <header className="appbar">

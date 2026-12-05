@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
 
 // A short guided tour for each portal. It points at the menu, one section at a time.
 // It starts by itself the first time someone opens a portal on a device, and the "?" button replays it.
@@ -51,7 +52,21 @@ const T: Record<string, { intro: string; tabs: Record<string, string>; extra?: S
 };
 
 const seenKey = (label: string) => 'tour1:' + label;
-export function tourSeen(label: string) { try { return !!localStorage.getItem(seenKey(label)); } catch { return true; } }
+// Seen is saved on the person's account, so the tour only starts by itself once, on their first sign-in, on any device.
+export async function tourSeen(label: string) {
+  try { if (localStorage.getItem(seenKey(label))) return true; } catch { /* private mode */ }
+  const { data } = await supabase.auth.getUser();
+  if (!data.user) return true;
+  const seen = ((data.user.user_metadata?.tours_seen ?? []) as string[]).includes(label);
+  if (seen) try { localStorage.setItem(seenKey(label), '1'); } catch { /* private mode */ }
+  return seen;
+}
+async function markSeen(label: string) {
+  try { localStorage.setItem(seenKey(label), '1'); } catch { /* private mode */ }
+  const { data } = await supabase.auth.getUser();
+  const list = (data.user?.user_metadata?.tours_seen ?? []) as string[];
+  if (data.user && !list.includes(label)) await supabase.auth.updateUser({ data: { tours_seen: [...list, label] } });
+}
 
 export default function Tour({ label, paths, open, onClose }: { label: string; paths: { path: string; label: string }[]; open: boolean; onClose: () => void }) {
   const cfg = T[label];
@@ -71,7 +86,7 @@ export default function Tour({ label, paths, open, onClose }: { label: string; p
     place(); addEventListener('resize', place); return () => removeEventListener('resize', place);
   }, [open, i]);
   if (!open || !s) return null;
-  const done = () => { try { localStorage.setItem(seenKey(label), '1'); } catch { /* private mode */ } onClose(); };
+  const done = () => { markSeen(label); onClose(); };
   const last = i === steps.length - 1;
   const pad = 6, vw = innerWidth, vh = innerHeight, W = Math.min(320, vw - 32);
   let card: React.CSSProperties = { width: W, left: (vw - W) / 2, top: vh / 2 - 90 };
