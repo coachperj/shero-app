@@ -7,7 +7,7 @@ import Icon from '../../../components/Icon';
 // Inventory grouped like the order form: product → design and colour → sizes with stock.
 export type StockRow = Record<string, any> & { sku: string; available: number; reserved: number; sold: number };
 const SIZES = ['Kids XS', 'Kids S', 'Kids M', 'Kids L', 'Kids XL', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL', 'Adult 2XL', 'Free size'];
-export const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i < 0 ? 99 : i; };
+export const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i >= 0 ? i : /^\d+$/.test(String(s)) ? 20 + Number(s) / 1000 : 99; };
 const keyOf = (r: Record<string, any>) => [r.product, r.variant ?? '', r.color ?? ''].join('|');
 export const titleOf = (r: Record<string, any>) => [r.product, r.variant, r.color].filter(Boolean).join(' · ');
 export const photo = (p?: string | null) => p?.startsWith('/') ? p : p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
@@ -87,7 +87,7 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
   const [v, setV] = useState({
     product: f?.product ?? '', variant: f?.variant ?? '', color: mode === 'colour' ? '' : f?.color ?? '', product_type: f?.product_type ?? 'Apparel',
     price_php: f ? String(f.price_php) : '', personalize_php: f?.personalize_php ? String(f.personalize_php) : '', low_stock: String(f?.low_stock ?? 2),
-    preorder: f?.preorder ?? false, active: mode === 'edit' ? g!.rows.some(r => r.active) : true, photos: (mode === 'colour' ? [] : f?.photo_paths?.length ? f.photo_paths : f?.photo_path ? [f.photo_path] : []) as string[],
+    preorder: f?.preorder ?? false, description: f?.description ?? '', active: mode === 'edit' ? g!.rows.some(r => r.active) : true, photos: (mode === 'colour' ? [] : f?.photo_paths?.length ? f.photo_paths : f?.photo_path ? [f.photo_path] : []) as string[],
   });
   const had = mode === 'edit' ? g!.rows : [];
   const startSizes = mode === 'new' ? ['Kids S', 'Kids M', 'Kids L', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL']
@@ -119,7 +119,7 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
     setBusy(true); setMsg('');
     const base = { product: v.product.trim(), variant: v.variant.trim() || null, color: v.color.trim() || null, product_type: v.product_type,
       price_php: Number(v.price_php), personalize_php: v.personalize_php ? Number(v.personalize_php) : null, low_stock: Number(v.low_stock) || 0,
-      preorder: v.preorder, photo_path: v.photos[0] ?? null, photo_paths: v.photos };
+      preorder: v.preorder, photo_path: v.photos[0] ?? null, photo_paths: v.photos, description: v.description.trim() || null };
     const taken = new Set(existing.map(r => r.sku));
     const by = await me();
     // Sizes already on this product: update details, switch sizes on or off.
@@ -163,6 +163,7 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
       <div className="field"><label htmlFor="pf-l">Low-stock alert at</label><input id="pf-l" type="number" inputMode="numeric" value={v.low_stock} onChange={e => set('low_stock', e.target.value)} /></div>
       <div className="field"><label>&nbsp;</label><label className="check"><input type="checkbox" checked={v.preorder} onChange={e => set('preorder', e.target.checked)} />Pre-order (sell without stock)</label>
         <label className="check"><input type="checkbox" checked={v.active} onChange={e => set('active', e.target.checked)} />Selling</label></div>
+      <div className="field full"><label htmlFor="pf-d">Description (shown in the shop)</label><textarea id="pf-d" rows={2} value={v.description} onChange={e => set('description', e.target.value)} placeholder="e.g. what's included, fabric, fit" /></div>
       <div className="field full"><label>Photos <span className="small">(the first one is the cover; the shop shows them as a slideshow)</span></label>
         <div className="photoedit">{v.photos.map((p, i) => <div key={p + i} className="photoitem"><img src={photo(p)} alt="" />
           <div className="btns"><button type="button" className="btn ghost sm icon" aria-label="Move left" disabled={i === 0} onClick={() => movePhoto(i, -1)}>‹</button>

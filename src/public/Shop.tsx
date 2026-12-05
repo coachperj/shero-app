@@ -9,7 +9,7 @@ import Dialog from '../components/Dialog';
 import { PublicFrame } from './Register';
 import PayInfo from '../components/PayInfo';
 
-type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; preorder: boolean | null; personalize_php: number | null };
+type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; description?: string | null; preorder: boolean | null; personalize_php: number | null };
 type Line = Item & { qty: number; personal: string };
 const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
 
@@ -17,7 +17,7 @@ const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storag
 export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: string; email?: string; base?: string }) {
   const nav = useNavigate();
   const { data, error } = useLoad('shop', async () => {
-    const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,product_type,price_php,photo_path,photo_paths,preorder,personalize_php').eq('active', true).order('product');
+    const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,product_type,description,price_php,photo_path,photo_paths,preorder,personalize_php').eq('active', true).order('product');
     if (r.error) throw r.error; return r.data as Item[];
   });
   // Cart key is the SKU, plus the printed name when the item is personalised.
@@ -63,7 +63,7 @@ type Product = { key: string; name: string; line: string; variants: Item[]; cat:
 const CATS = ['Shirts', 'Jackets & Hoodies', 'Uniforms', 'Gear', 'Accessories'];
 const category = (p: string, t?: string | null) => t === 'Uniform' || /dobok|uniform/i.test(p) ? 'Uniforms' : t === 'Gear' ? 'Gear' : /jacket|hoodie|sweat/i.test(p) ? 'Jackets & Hoodies' : /tee|shirt|drifit|jersey/i.test(p) ? 'Shirts' : 'Accessories';
 const SIZES = ['Kids XS', 'Kids S', 'Kids M', 'Kids L', 'Kids XL', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL', 'Adult 2XL', 'Free size'];
-const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i < 0 ? 99 : i; };
+const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i >= 0 ? i : /^\d+$/.test(String(s)) ? 20 + Number(s) / 1000 : 99; };
 const pics = (x: Item) => (x.photo_paths?.length ? x.photo_paths : x.photo_path ? [x.photo_path] : []);
 const isChart = (p: string) => /size-chart/i.test(p);
 // Swatch colours for colour names ("Black White" shows both).
@@ -123,7 +123,8 @@ function ProductView({ p, onClose, add }: { p: Product; onClose: () => void; add
         <div className="pview-price">{peso(v.price_php)}{v.preorder && <span className="pill warn">Pre-order</span>}</div>
         {colours.filter(Boolean).length > 0 && <div className="opt"><span className="optl">Colour · <b>{colour}</b></span>
           <div className="swatches">{colours.map(c => <button type="button" key={c} className={'swatch' + (c === colour ? ' on' : '')} style={{ background: swatch(c) }} title={c} aria-label={c} onClick={() => pickColour(c)} />)}</div></div>}
-        {sizes.length > 1 && <div className="opt"><span className="optl">Size{photos.some(isChart) ? ' · see the size chart in the photos' : ''}</span>{sizeRow('Kids', kids)}{sizeRow('Adult', adults)}</div>}
+        {v.description && <p className="pview-desc">{v.description}</p>}
+        {sizes.length > 1 && <div className="opt"><span className="optl">Size{sizes.every(x => /^\d+$/.test(x.size ?? '')) ? ' · height in cm' : photos.some(isChart) ? ' · see the size chart in the photos' : ''}</span>{sizeRow('Kids', kids)}{sizeRow('Adult', adults)}</div>}
         {v.personalize_php != null && <div className="opt"><span className="optl">Name on the back · +{peso(v.personalize_php)} (optional)</span>
           <input className="nameprint" aria-label="Name to print" placeholder="e.g. COACH PAULINE" maxLength={20} value={nm} onChange={e => setNm(e.target.value.replace('|', '').toUpperCase())} /></div>}
         <button className="btn big" disabled={!sku} onClick={() => { add(nm.trim() && v.personalize_php != null ? `${sku}|${nm.trim().toUpperCase()}` : sku); setNm(''); setAdded(true); setTimeout(() => { setAdded(false); onClose(); }, 700); }}>

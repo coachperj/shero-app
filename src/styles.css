@@ -594,3 +594,4 @@ h2.h,.h3{overflow-wrap:anywhere}
 .pview .nameprint{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;font:inherit;letter-spacing:.06em;background:var(--card);color:inherit}
 @media (min-width:700px){#root:has(.screen.public .store){max-width:none}.screen.public:has(.store) .view{max-width:1180px}}
 @media (max-width:600px){.store-cats{justify-content:flex-start}}
+.pview-desc{margin:-4px 0 0;font-size:.9rem;line-height:1.55;color:var(--ink-2)}
