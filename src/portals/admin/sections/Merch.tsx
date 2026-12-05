@@ -6,7 +6,7 @@ import Records, { Status, type Row } from '../../../components/Records';
 import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
-import Inventory, { type StockRow } from './Inventory';
+import Inventory, { groupStock, photo, titleOf, type StockRow } from './Inventory';
 
 const TABS = ['Inventory', 'Sales'];
 const IV = ['All items', 'Low stock', 'Stock history'], SV = ['POS', 'Orders', 'Payment proofs'];
@@ -89,7 +89,7 @@ function POS({ stock, onDone }: { stock: Row[]; onDone: () => void }) {
   const [name, setName] = useState(''); const [email, setEmail] = useState(''); const [ref, setRef] = useState('');
   const [method, setMethod] = useState('Cash'); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const { data: coaches } = useLoad('pos-coaches', async () => (await supabase.from('coach_names').select('name').eq('active', true).order('name')).data ?? []);
-  const items = Object.entries(cart).filter(([, q]) => q > 0).map(([sku, qty]) => { const s = stock.find(x => x.sku === sku)!; return { sku, qty, price: Number(s.price_php), name: s.product }; });
+  const items = Object.entries(cart).filter(([, q]) => q > 0).map(([sku, qty]) => { const s = stock.find(x => x.sku === sku)!; return { sku, qty, price: Number(s.price_php), name: [titleOf(s), s.size].filter(Boolean).join(' · ') }; });
   const total = items.reduce((n, i) => n + i.qty * i.price, 0);
   async function sell() {
     if (!items.length) return setMsg('Add at least one item.');
@@ -107,17 +107,26 @@ function POS({ stock, onDone }: { stock: Row[]; onDone: () => void }) {
     setCart({}); setName(''); setEmail(''); setRef('');
     setMsg(later ? `Recorded. ${name} owes ${peso(total)}; it shows in Orders as Awaiting payment.` : free ? `Recorded as free (value ${peso(total)}).` : `Sold for ${peso(total)}.`); onDone();
   }
-  return <div className="grid2">
-    <div className="card flush"><div className="list">{stock.filter(s => s.active).map(s =>
-      <div className="item" key={s.sku}><div className="grow"><div className="title">{s.product}</div><div className="sub">{[s.color, s.size].filter(Boolean).join(' · ')} · {s.preorder ? 'Pre-order' : s.available + ' left'}</div></div>
-        <div className="amt">{peso(s.price_php)}</div>
-        <div className="btns"><button className="btn ghost sm icon" aria-label="Less" onClick={() => setCart(c => ({ ...c, [s.sku]: Math.max(0, (c[s.sku] ?? 0) - 1) }))}>−</button>
-          <b className="num" style={{ minWidth: 18, textAlign: 'center', alignSelf: 'center' }}>{cart[s.sku] ?? 0}</b>
-          <button className="btn ghost sm icon" aria-label="More" disabled={!s.preorder && (cart[s.sku] ?? 0) >= s.available} onClick={() => setCart(c => ({ ...c, [s.sku]: (c[s.sku] ?? 0) + 1 }))}>+</button></div>
-      </div>)}</div></div>
+  const [q, setQ] = useState('');
+  const add = (sku: string, d: number) => setCart(c => ({ ...c, [sku]: Math.max(0, (c[sku] ?? 0) + d) }));
+  const groups = groupStock((stock as StockRow[]).filter(s => s.active)).filter(g => !q || titleOf(g.first).toLowerCase().includes(q.toLowerCase()));
+  return <div className="grid2 pos">
+    <div className="col">
+      <input className="search" type="search" placeholder="Search products" value={q} onChange={e => setQ(e.target.value)} aria-label="Search products" />
+      {groups.map(g => <div className="card" key={g.key}>
+        <div className="prodhead">{g.first.photo_path ? <img className="thumb" alt="" src={photo(g.first.photo_path)} /> : <div className="thumb" />}
+          <div className="grow"><b>{titleOf(g.first)}</b><div className="small">{peso(g.first.price_php)}{g.first.preorder ? ' · Pre-order' : ''}</div></div></div>
+        <div className="sizegrid">{g.rows.map(s => { const n = cart[s.sku] ?? 0, out = !s.preorder && n >= s.available;
+          return <button key={s.sku} className={'sizecell possize' + (n ? ' on' : '')} disabled={out} onClick={() => add(s.sku, 1)}>
+            <span className="sz">{s.size || 'One size'}</span><b className="av">{n ? '×' + n : '+'}</b><span className="rs">{Math.max(0, s.available)} left</span></button>; })}</div>
+      </div>)}
+    </div>
     <div className="card">
       <b>Sale</b>
-      {items.map(i => <div className="row" key={i.sku}><span className="grow">{i.qty}× {i.name}</span><span className="num">{peso(i.qty * i.price)}</span></div>)}
+      {!items.length && <div className="small">Tap a size to add it.</div>}
+      {items.map(i => <div className="row" key={i.sku}><span className="grow">{i.name}</span>
+        <button className="btn ghost sm icon" aria-label="Less" onClick={() => add(i.sku, -1)}>−</button><b className="num">{i.qty}</b>
+        <button className="btn ghost sm icon" aria-label="More" onClick={() => add(i.sku, 1)}>+</button><span className="num" style={{ minWidth: 64, textAlign: 'right' }}>{peso(i.qty * i.price)}</span></div>)}
       <div className="row"><b className="grow">Total</b><b className="num">{peso(total)}</b></div>
       <div className="form">
         <div className="field"><label htmlFor="pn">Customer name</label><input id="pn" list="pos-coaches" value={name} onChange={e => setName(e.target.value)} placeholder="Walk-in, or pick a coach" />

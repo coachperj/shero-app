@@ -7,23 +7,24 @@ import Icon from '../../../components/Icon';
 // Inventory grouped like the order form: product → design and colour → sizes with stock.
 export type StockRow = Record<string, any> & { sku: string; available: number; reserved: number; sold: number };
 const SIZES = ['Kids XS', 'Kids S', 'Kids M', 'Kids L', 'Kids XL', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL', 'Adult 2XL', 'Free size'];
-const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i < 0 ? 99 : i; };
+export const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i < 0 ? 99 : i; };
 const keyOf = (r: Record<string, any>) => [r.product, r.variant ?? '', r.color ?? ''].join('|');
-const titleOf = (r: Record<string, any>) => [r.product, r.variant, r.color].filter(Boolean).join(' · ');
-const photo = (p?: string | null) => p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
+export const titleOf = (r: Record<string, any>) => [r.product, r.variant, r.color].filter(Boolean).join(' · ');
+export const photo = (p?: string | null) => p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
 const me = async () => (await supabase.auth.getUser()).data.user?.email;
 
-type Group = { key: string; first: StockRow; rows: StockRow[] };
+export type Group = { key: string; first: StockRow; rows: StockRow[] };
+export function groupStock(stock: StockRow[]) {
+  const m = new Map<string, Group>();
+  for (const r of stock) { const k = keyOf(r); const g = m.get(k) ?? { key: k, first: r, rows: [] }; g.rows.push(r); m.set(k, g); }
+  for (const g of m.values()) { g.rows.sort((a, b) => rank(a.size) - rank(b.size) || String(a.size).localeCompare(String(b.size))); g.first = g.rows.find(r => r.active) ?? g.rows[0]; }
+  return [...m.values()].sort((a, b) => titleOf(a.first).localeCompare(titleOf(b.first)));
+}
 
 export default function Inventory({ stock, onChange }: { stock: StockRow[]; onChange: () => void }) {
   const [q, setQ] = useState('');
   const [form, setForm] = useState<{ mode: 'new' | 'edit' | 'colour'; g?: Group } | null>(null);
-  const groups = useMemo(() => {
-    const m = new Map<string, Group>();
-    for (const r of stock) { const k = keyOf(r); const g = m.get(k) ?? { key: k, first: r, rows: [] }; g.rows.push(r); m.set(k, g); }
-    for (const g of m.values()) { g.rows.sort((a, b) => rank(a.size) - rank(b.size) || String(a.size).localeCompare(String(b.size))); g.first = g.rows.find(r => r.active) ?? g.rows[0]; }
-    return [...m.values()].sort((a, b) => titleOf(a.first).localeCompare(titleOf(b.first)));
-  }, [stock]);
+  const groups = useMemo(() => groupStock(stock), [stock]);
   const shown = groups.filter(g => !q || (titleOf(g.first) + ' ' + g.rows.map(r => r.sku).join(' ')).toLowerCase().includes(q.toLowerCase()));
   return <>
     <div className="toolbar">
@@ -132,8 +133,20 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
     }
     setBusy(false); onSaved();
   }
+  async function remove() {
+    const used = had.filter(r => r.sold || r.reserved);
+    if (used.length) return setMsg('This product already has orders, so it can\'t be deleted without losing sales records. Untick "Selling" to hide it from the shop instead.');
+    if (!confirm(`Delete ${titleOf(f!)} and all ${had.length} size${had.length === 1 ? '' : 's'}? Its stock history is deleted too. This can't be undone.`)) return;
+    setBusy(true);
+    const skus = had.map(r => r.sku);
+    const a = await supabase.from('merch_stock_moves').delete().in('sku', skus);
+    const b = a.error ? a : await supabase.from('merch_inventory').delete().in('sku', skus);
+    setBusy(false);
+    if (b.error) return setMsg(b.error.message);
+    onSaved();
+  }
   const title = mode === 'new' ? 'Add product' : mode === 'colour' ? `Add a colour · ${[f!.product, f!.variant].filter(Boolean).join(' · ')}` : 'Edit product';
-  return <Dialog title={title} onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></>}>
+  return <Dialog title={title} onClose={onClose} footer={<>{mode === 'edit' && <button className="btn ghost danger" disabled={busy} onClick={remove}>Delete product</button>}<span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></>}>
     <div className="form">
       <div className="field"><label htmlFor="pf-p">Product *</label><input id="pf-p" list="pf-products" value={v.product} onChange={e => set('product', e.target.value)} placeholder="e.g. DRIFIT" />
         <datalist id="pf-products">{[...new Set(existing.map(r => r.product))].map(p => <option key={p} value={p} />)}</datalist></div>

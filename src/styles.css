@@ -489,3 +489,10 @@ h2.h,.h3{overflow-wrap:anywhere}
 .sizeopt .check{flex:1;font-size:.84rem}
 .sizeopt input[type=number]{width:64px;min-height:30px;padding:4px 6px}
 @media (max-width:600px){.prodhead .btns{width:100%}.prodhead .btns .btn{flex:1}.sizegrid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.pos .col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.possize{cursor:pointer;font:inherit;color:inherit}
+.possize.on{border-color:var(--plum-2);background:var(--soft)}
+.possize:disabled{opacity:.45;cursor:not-allowed}
+.pos > .card{align-self:start;position:sticky;top:0}
+.btn.danger{color:var(--bad)}
+.pos .col > .search{flex:none;width:100%}
