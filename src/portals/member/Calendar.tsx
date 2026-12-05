@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLoad } from '../../lib/useQuery';
@@ -55,7 +56,7 @@ export default function MemberCalendar() {
     setNote(error ? error.message : 'Booking cancelled.'); refresh();
   }
   const label = new Date(month + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
-  return <>
+  return <div className="mcalwrap"><div>
     <div className="card mcal">
       <div className="row"><button className="btn ghost sm icon" aria-label="Previous month" disabled={month <= monthStart(today)} onClick={() => setMonth(nextMonth(month, -1))}>‹</button>
         <b className="grow" style={{ textAlign: 'center' }}>{label}</b>
@@ -69,12 +70,15 @@ export default function MemberCalendar() {
           return <button key={d} className={'calday' + (d === day ? ' on' : '') + (d === today ? ' today' : '') + (d < today ? ' past' : '')}
             aria-pressed={d === day} aria-label={`${d}, ${cs.length} classes${ours ? ', you have a class' : ''}`} onClick={() => { setDay(d); setNote(''); }}>
             <span>{Number(d.slice(8))}</span>
+            <span className="calev" aria-hidden="true">{classes(d).slice(0, 3).map(c => { const m = mine(c);
+              return <em key={c.slotId} className={(c.cancelled ? 'off' : '') + (m.regular.length || m.booked.length ? ' mine' : '')}>{time12(c.start).replace(':00', '').replace(' ', '').toLowerCase()} {titleCase(c.name)}</em>; })}
+              {classes(d).length > 3 && <em className="more">+{classes(d).length - 3} more</em>}</span>
             <i className="dots">{cs.length > 0 && <b className={ours ? 'mine' : ''} />}{cs.length > 3 && <b />}</i>
           </button>;
         })}
       </div>
       <div className="small calkey"><span><b className="dot" /> Classes</span><span><b className="dot mine" /> Your class</span></div>
-    </div>
+    </div></div><div>
     <div className="dayact"><h3 className="sec">{new Date(day + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' })}</h3>
       {day >= today && kids.length > 0 && <button className="btn sm" onClick={() => setPriv(true)}>Request a private class</button>}</div>
     {note && <div className="small" role="status">{note}</div>}
@@ -96,12 +100,12 @@ export default function MemberCalendar() {
           {c.cancelled && c.reason && <div className="small" style={{ flexBasis: '100%' }}>{titleCase(c.reason)}</div>}
         </div>;
       })}</div></div>}
-    {kids.length === 0 && <div className="small">To book, SHERO first needs to link your student profile to this email. You can ask under Profiles.</div>}
+    {kids.length === 0 && <div className="small">To book a class, first <Link to="/member/join">register a student</Link>.</div>}
     {priv && <Dialog title={'Private class · ' + new Date(day + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })} onClose={() => setPriv(false)}>
       <SlotRequest date={day} onDone={m => { setPriv(false); setNote(m); }} /></Dialog>}
     {book && <BookDialog c={book} kids={kids} taken={[...mine(book).booked.map(b => b.student_id), ...mine(book).regular.map(k => k.id)]} onClose={() => setBook(null)}
       onDone={msg => { setBook(null); setNote(msg); refresh(); }} />}
-  </>;
+  </div></div>;
 }
 
 function BookDialog({ c, kids, taken, onClose, onDone }: { c: ClassItem; kids: Student[]; taken: string[]; onClose: () => void; onDone: (msg: string) => void }) {

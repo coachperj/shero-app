@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import { JoinCard } from './MemberPages';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
 import { useLoad } from '../../lib/useQuery';
@@ -35,8 +36,9 @@ export default function MemberHome() {
   const due = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
   return <>
     <h2 className="h">Home</h2>
-    {data.notices.length > 0 && <div className="small">Pinned from the <Link to="../feed">Feed</Link></div>}
-    {data.notices.map(n => <div key={n.id} className="notice"><b>{n.pinned ? '📌 ' : ''}{n.title}</b><p style={{ whiteSpace: 'pre-line' }}>{n.message}</p>
+    {data.students.length === 0 && <JoinCard />}
+    {data.students.length > 0 && data.notices.length > 0 && <div className="small">Pinned from the <Link to="../feed">Feed</Link></div>}
+    {data.students.length > 0 && data.notices.map(n => <div key={n.id} className="notice"><b>{n.pinned ? '📌 ' : ''}{n.title}</b><p style={{ whiteSpace: 'pre-line' }}>{n.message}</p>
       {igEmbed(n.instagram_url) && <iframe className="igframe" src={igEmbed(n.instagram_url)} title={'Instagram post: ' + n.title} loading="lazy" style={{ marginTop: 10 }} />}</div>)}
     <h3 className="sec">Payments</h3>
     <div className="card flush">

@@ -610,3 +610,22 @@ h2.h,.h3{overflow-wrap:anywhere}
 .snote-add{display:flex;gap:8px;align-items:flex-end}
 .snote-add textarea{flex:1;min-width:0;resize:vertical}
 button.item.rowbtn{width:100%;display:flex;gap:12px;align-items:center;background:none;border:0;text-align:left;padding:13px 0;color:inherit;font:inherit;cursor:pointer}
+
+/* Member calendar: class names inside the days on wider screens; calendar and day list side by side on desktop */
+.calday .calev{display:none}
+@media (min-width:700px){
+  .mcal{max-width:none}
+  .calday{min-height:96px;align-items:stretch;padding:6px;text-align:left;gap:2px}
+  .calday > span:first-child{font-size:.82rem;font-weight:600;padding-left:2px}
+  .calday .calev{display:flex;flex-direction:column;gap:2px;min-width:0}
+  .calday .calev em{font-style:normal;font-size:.68rem;line-height:1.25;padding:2px 4px;border-radius:5px;background:var(--card);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .calday .calev em.mine{background:var(--gold-tint);color:var(--gold-ink);font-weight:600}
+  .calday .calev em.off{text-decoration:line-through;opacity:.6}
+  .calday .calev em.more{background:none;color:var(--muted)}
+  .calday.on .calev em{background:rgba(255,255,255,.16);color:#fff}
+  .calday .dots{display:none}
+}
+@media (min-width:1200px){
+  .mcalwrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:24px;align-items:start}
+  .mcalwrap .dayact{margin-top:0}
+}

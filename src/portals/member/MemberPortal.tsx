@@ -4,11 +4,16 @@ import Feed from '../../components/Feed';
 import { RegisterForm } from '../../public/Register';
 import { MemberPayments, MemberProfiles, MemberSchedule, MemberShop } from './MemberPages';
 
+import { useFamily } from './family';
+
 export default function MemberPortal() {
+  // The Feed is for SHERO families: it shows once a student is on the account.
+  const fam = useFamily();
+  const member = !fam.data || fam.data.students.length > 0;
   return <Shell wide label="Member" tabs={[
     { path: 'home', label: 'Home', icon: 'home', element: <MemberHome /> },
     { path: 'schedule', label: 'Schedule', icon: 'calendar', element: <MemberSchedule /> },
-    { path: 'feed', label: 'Feed', icon: 'feed', element: <Feed audience="Members" /> },
+    ...(member ? [{ path: 'feed', label: 'Feed', icon: 'feed', element: <Feed audience="Members" /> }] : []),
     { path: 'payments', label: 'Payments', icon: 'wallet', element: <MemberPayments /> },
     { path: 'shop/*', label: 'Shop', icon: 'bag', element: <MemberShop /> },
     { path: 'profiles', label: 'Profiles', icon: 'user', element: <MemberProfiles /> },
