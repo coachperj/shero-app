@@ -208,7 +208,7 @@ export function MemberShop() {
   const { data: orders } = useLoad('member-orders:' + fam.email, async () => (await supabase.from('merch_orders').select('id,created_at,status,total_php').eq('email', fam.email).order('created_at', { ascending: false }).limit(10)).data ?? []);
   return <Routes>
     <Route path="order/:id" element={<><h2 className="h">Your order</h2><OrderPage framed={false} /></>} />
-    <Route path="*" element={<><h2 className="h">Shop</h2>
+    <Route path="*" element={<>
       <ShopCatalog name={fam.data?.students[0]?.contact_name ?? ''} email={fam.email} base="/member/shop" />
       {!!orders?.length && <><h3 className="sec">Your orders</h3><div className="card flush"><div className="list">{orders.map(o =>
         <a className="item" key={o.id} href={`/member/shop/order/${o.id}`}><div className="grow"><div className="title">{peso(o.total_php)}</div><div className="sub">{String(o.created_at).slice(0, 10)}</div></div>{pill(o.status)}</a>)}</div></div></>}</>} />

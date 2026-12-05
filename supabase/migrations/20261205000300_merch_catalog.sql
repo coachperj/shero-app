@@ -1,7 +1,7 @@
 -- SHERO merch catalogue from the Canva order form (Dec 2026). Photos are served by the app at /merch/.
--- Perj's SWIRL "Black" group uses the SWIRL BLACK WHITE design, so the placeholder "Black White" group folds into it.
-delete from merch_stock_moves where sku in (select sku from merch_inventory where product='DRIFIT' and variant='SWIRL' and color='Black White');
-delete from merch_inventory where product='DRIFIT' and variant='SWIRL' and color='Black White';
+-- Perj's SWIRL "Black" group uses the SWIRL BLACK WHITE design. The earlier placeholder "Black White" group is set aside (not selling)
+-- so it can be deleted from Admin > Shop > Inventory.
+update merch_inventory set color='Black White (old sample)', active=false where product='DRIFIT' and variant='SWIRL' and color='Black White';
 update merch_inventory set color='Black White' where product='DRIFIT' and variant='SWIRL' and color='Black';
 do $$
 declare

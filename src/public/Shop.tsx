@@ -23,69 +23,113 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
   // Cart key is the SKU, plus the printed name when the item is personalised.
   const [cart, setCart] = useState<Record<string, number>>({});
   const [checkout, setCheckout] = useState(false);
+  const [open, setOpen] = useState<Product | null>(null);
+  const [cat, setCat] = useState('All');
   if (!data) return <Loading error={error} />;
-  // One card per product design (e.g. DRIFIT · SWIRL); colours and sizes are picked on the card.
+  // One product per design (e.g. DRIFIT · SWIRL); colours and sizes are picked inside.
   const keyOf = (d: Item) => d.product + '|' + (d.variant ?? '');
-  const products = [...new Set(data.map(keyOf))].map(k => { const variants = data.filter(d => keyOf(d) === k).sort((a, b) => rank(a.size) - rank(b.size)); return { name: [variants[0].product, variants[0].variant].filter(Boolean).join(' · '), variants }; });
-  const lines: Line[] = Object.entries(cart).filter(([, q]) => q > 0).map(([key, qty]) => { const [sku, personal = ''] = key.split('|'); return { ...data.find(d => d.sku === sku)!, qty, personal }; });
+  const products: Product[] = [...new Set(data.map(keyOf))].map(k => {
+    const variants = data.filter(d => keyOf(d) === k).sort((a, b) => rank(a.size) - rank(b.size));
+    return { key: k, name: variants[0].variant ? `${variants[0].variant}` : variants[0].product, line: variants[0].variant ? variants[0].product : '', variants, cat: category(variants[0].product) };
+  }).sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || a.line.localeCompare(b.line) || a.name.localeCompare(b.name));
+  const cats = ['All', ...CATS.filter(c => products.some(p => p.cat === c))];
+  const shown = products.filter(p => cat === 'All' || p.cat === cat);
+  const lines: Line[] = Object.entries(cart).filter(([, q]) => q > 0).map(([key, qty]) => { const [sku, personal = ''] = key.split('|'); return { ...data.find(d => d.sku === sku)!, qty, personal }; }).filter(l => l.sku);
   const unit = (l: Line) => Number(l.price_php) + (l.personal ? Number(l.personalize_php ?? 0) : 0);
   const total = lines.reduce((n, l) => n + l.qty * unit(l), 0);
-  return <>
-    {products.length === 0 && <div className="empty">The shop is empty right now.</div>}
-    <div className="shopgrid">{products.map(p => <ProductCard key={p.name} p={p} add={sku => setCart(c => ({ ...c, [sku]: (c[sku] ?? 0) + 1 }))} />)}</div>
-    {lines.length > 0 && <div className="cartbar card">
-      <div className="grow"><b>{lines.reduce((n, l) => n + l.qty, 0)} items · {peso(total)}</b>
-        <div className="small">{lines.map(l => `${l.qty}× ${[l.product, l.variant, l.color].filter(Boolean).join(' ')}${l.size ? ' ' + l.size : ''}${l.personal ? ` "${l.personal}"` : ''}`).join(', ')}</div></div>
-      <button className="btn ghost sm" onClick={() => setCart({})}>Clear</button>
-      <button className="btn" onClick={() => setCheckout(true)}>Check out</button>
-    </div>}
+  const count = lines.reduce((n, l) => n + l.qty, 0);
+  return <div className="store">
+    <section className="shero-hero">
+      <img src="/merch/hero.jpg" alt="SHERO Merch" />
+    </section>
+    <p className="store-intro">Official SHERO Taekwondo apparel. Made for the mat, the stands and everywhere in between.</p>
+    {cats.length > 2 && <nav className="store-cats" aria-label="Collections">{cats.map(c => <button key={c} className={c === cat ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</nav>}
+    {products.length === 0 && <div className="empty">The shop is empty right now. Check back soon!</div>}
+    <div className="store-grid">{shown.map(p => <Tile key={p.key} p={p} onOpen={() => setOpen(p)} />)}</div>
+    <footer className="store-foot">
+      <div><b>Pre-order</b><span>Most items are made to order after payment.</span></div>
+      <div><b>Pickup or delivery</b><span>Pick up at the SHERO studio, or have it delivered.</span></div>
+      <div><b>Questions?</b><span><a href="mailto:info@shero.com.ph">info@shero.com.ph</a></span></div>
+    </footer>
+    {count > 0 && <button className="bagbtn" onClick={() => setCheckout(true)}>
+      <span className="bagicon" aria-hidden="true">🛍</span><span>Bag · {count} item{count === 1 ? '' : 's'}</span><b>{peso(total)}</b><span className="bagcta">Check out →</span></button>}
+    {open && <ProductView p={open} onClose={() => setOpen(null)} add={key => setCart(c => ({ ...c, [key]: (c[key] ?? 0) + 1 }))} />}
     {checkout && <Checkout lines={lines} unit={unit} total={total} name={name} email={email} setQty={(key, q) => setCart(c => ({ ...c, [key]: q }))}
       onClose={() => setCheckout(false)} onDone={id => nav(`${base}/order/${id}`)} />}
-  </>;
-}
-
-const SIZES = ['Kids XS', 'Kids S', 'Kids M', 'Kids L', 'Kids XL', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL', 'Adult 2XL', 'Free size'];
-const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i < 0 ? 99 : i; };
-const pics = (x: Item) => (x.photo_paths?.length ? x.photo_paths : x.photo_path ? [x.photo_path] : []);
-
-// Swipeable photos with dots (and arrows on computers).
-function Carousel({ photos, alt }: { photos: string[]; alt: string }) {
-  const ref = useRef<HTMLDivElement>(null); const [i, setI] = useState(0);
-  const go = (n: number) => { const el = ref.current; if (!el) return; const j = (n + photos.length) % photos.length; el.scrollTo({ left: j * el.clientWidth, behavior: 'smooth' }); };
-  if (!photos.length) return <div className="carousel"><div className="ph" aria-hidden="true" /></div>;
-  return <div className="carousel">
-    <div className="track" ref={ref} onScroll={e => setI(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
-      {photos.map((p, k) => <img key={p + k} src={photo(p)} alt={k ? '' : alt} loading="lazy" />)}</div>
-    {photos.length > 1 && <>
-      <button type="button" className="cnav prev" aria-label="Previous photo" onClick={() => go(i - 1)}>‹</button>
-      <button type="button" className="cnav next" aria-label="Next photo" onClick={() => go(i + 1)}>›</button>
-      <div className="dots">{photos.map((_, k) => <button type="button" key={k} aria-label={`Photo ${k + 1}`} className={k === i ? 'on' : ''} onClick={() => go(k)} />)}</div></>}
   </div>;
 }
 
-function ProductCard({ p, add }: { p: { name: string; variants: Item[] }; add: (key: string) => void }) {
+type Product = { key: string; name: string; line: string; variants: Item[]; cat: string };
+const CATS = ['Shirts', 'Jackets & Hoodies', 'Accessories'];
+const category = (p: string) => /jacket|hoodie|sweat/i.test(p) ? 'Jackets & Hoodies' : /tee|shirt|drifit|jersey/i.test(p) ? 'Shirts' : 'Accessories';
+const SIZES = ['Kids XS', 'Kids S', 'Kids M', 'Kids L', 'Kids XL', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL', 'Adult 2XL', 'Free size'];
+const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i < 0 ? 99 : i; };
+const pics = (x: Item) => (x.photo_paths?.length ? x.photo_paths : x.photo_path ? [x.photo_path] : []);
+const isChart = (p: string) => /size-chart/i.test(p);
+// Swatch colours for colour names ("Black White" shows both).
+const SW: Record<string, string> = { black: '#141214', white: '#ffffff', oat: '#d4c3b5', purple: '#3f2141', grey: '#8d8a90', gray: '#8d8a90', pink: '#d77f8b', red: '#c0392b', blue: '#2c4f8a', navy: '#1d2a44', gold: '#c9a24b' };
+const swatch = (c: string) => { const cs = c.toLowerCase().split(/\s+/).map(w => SW[w]).filter(Boolean); return cs.length ? (cs.length === 1 ? cs[0] : `linear-gradient(135deg, ${cs.map((x, i) => `${x} ${Math.round(i / cs.length * 100)}% ${Math.round((i + 1) / cs.length * 100)}%`).join(', ')})`) : '#ccc'; };
+
+function Tile({ p, onOpen }: { p: Product; onOpen: () => void }) {
+  const colours = [...new Set(p.variants.map(x => x.color ?? ''))].filter(Boolean);
+  const ph = [...new Set(p.variants.flatMap(pics))].filter(x => !isChart(x));
+  const prices = [...new Set(p.variants.map(x => Number(x.price_php)))];
+  return <button className="tile" onClick={onOpen} aria-label={`${p.line} ${p.name}`}>
+    <span className="tile-img">{ph[0] ? <><img src={photo(ph[0])} alt="" loading="lazy" />{ph[1] && <img className="alt" src={photo(ph[1])} alt="" loading="lazy" />}</> : <span className="ph" />}
+      <span className="tile-tags">{p.variants.some(x => x.personalize_php != null) && <i className="gold">Name print</i>}</span></span>
+    {p.line && <span className="tile-line">{p.line}</span>}
+    <span className="tile-name">{p.name}</span>
+    <span className="tile-row"><b>{prices.length > 1 ? `From ${peso(Math.min(...prices))}` : peso(prices[0])}</b>
+      {colours.length > 1 && <span className="dots-sw">{colours.slice(0, 5).map(c => <i key={c} style={{ background: swatch(c) }} title={c} />)}</span>}</span>
+  </button>;
+}
+
+// Swipeable photos with thumbnails (and arrows on computers).
+function Gallery({ photos, alt }: { photos: string[]; alt: string }) {
+  const ref = useRef<HTMLDivElement>(null); const [i, setI] = useState(0);
+  const go = (n: number) => { const el = ref.current; if (!el) return; const j = (n + photos.length) % photos.length; el.scrollTo({ left: j * el.clientWidth, behavior: 'smooth' }); };
+  if (!photos.length) return <div className="gallery"><div className="track"><span className="ph" /></div></div>;
+  return <div className="gallery">
+    <div className="gmain">
+      <div className="track" ref={ref} onScroll={e => setI(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
+        {photos.map((p, k) => <img key={p + k} src={photo(p)} alt={k ? '' : alt} className={isChart(p) ? 'chart' : ''} />)}</div>
+      {photos.length > 1 && <><button type="button" className="cnav prev" aria-label="Previous photo" onClick={() => go(i - 1)}>‹</button>
+        <button type="button" className="cnav next" aria-label="Next photo" onClick={() => go(i + 1)}>›</button></>}
+    </div>
+    {photos.length > 1 && <div className="thumbs">{photos.map((p, k) => <button type="button" key={p + k} className={k === i ? 'on' : ''} onClick={() => go(k)} aria-label={isChart(p) ? 'Size chart' : `Photo ${k + 1}`}>
+      <img src={photo(p)} alt="" loading="lazy" />{isChart(p) && <span>Size chart</span>}</button>)}</div>}
+  </div>;
+}
+
+function ProductView({ p, onClose, add }: { p: Product; onClose: () => void; add: (key: string) => void }) {
   const colours = [...new Set(p.variants.map(x => x.color ?? ''))];
   const [colour, setColour] = useState(colours[0]);
   const sizes = p.variants.filter(x => (x.color ?? '') === colour);
   const [sku, setSku] = useState(sizes.length === 1 ? sizes[0].sku : '');
   const [nm, setNm] = useState(''); const [added, setAdded] = useState(false);
   const v = sizes.find(x => x.sku === sku) ?? sizes[0];
-  // Photos of the chosen colour first, then the other colours.
-  const photos = [...new Set([...sizes.flatMap(pics), ...p.variants.flatMap(pics)])];
+  const photos = [...new Set(sizes.flatMap(pics))];
   const pickColour = (c: string) => { setColour(c); const s = p.variants.filter(x => (x.color ?? '') === c); const same = s.find(x => x.size === p.variants.find(y => y.sku === sku)?.size); setSku(same?.sku ?? (s.length === 1 ? s[0].sku : '')); };
-  return <div className="card product">
-    <Carousel photos={photos} alt={p.name} />
-    <div className="pinfo">
-      <div className="row"><b className="grow pname">{p.name}</b>{v.preorder && <span className="pill warn">Pre-order</span>}</div>
-      <div className="pprice">{peso(v.price_php)}</div>
-      {colours.length > 1 && <div className="opt"><span className="optl">Colour{colour ? ': ' + colour : ''}</span>
-        <div className="optchips">{colours.map(c => <button type="button" key={c} className={'ochip' + (c === colour ? ' on' : '')} onClick={() => pickColour(c)}>{c || 'Standard'}</button>)}</div></div>}
-      {colours.length === 1 && colour && <div className="small">Colour: {colour}</div>}
-      {sizes.length > 1 && <div className="opt"><span className="optl">Size</span>
-        <div className="optchips">{sizes.map(x => <button type="button" key={x.sku} className={'ochip' + (x.sku === sku ? ' on' : '')} onClick={() => setSku(x.sku)}>{x.size || 'One size'}</button>)}</div></div>}
-      {v.personalize_php != null && <input className="nameprint" aria-label={'Name to print on ' + p.name} placeholder={`Name on the back (+${peso(v.personalize_php)}, optional)`} maxLength={20} value={nm} onChange={e => setNm(e.target.value.replace('|', ''))} />}
-      <button className="btn" disabled={!sku} onClick={() => { add(nm.trim() && v.personalize_php != null ? `${sku}|${nm.trim().toUpperCase()}` : sku); setNm(''); setAdded(true); setTimeout(() => setAdded(false), 1500); }}>
-        {!sku ? 'Choose a size' : added ? '✓ Added' : 'Add to cart'}</button>
+  const kids = sizes.filter(x => /^kids/i.test(x.size ?? '')), adults = sizes.filter(x => !/^kids/i.test(x.size ?? ''));
+  const sizeRow = (label: string, list: Item[]) => list.length > 0 && <div className="sizerow">{kids.length > 0 && <span className="optl">{label}</span>}
+    <div className="optchips">{list.map(x => <button type="button" key={x.sku} className={'ochip' + (x.sku === sku ? ' on' : '')} onClick={() => setSku(x.sku)}>{(x.size ?? 'One size').replace(/^(Kids|Adult) /, '')}</button>)}</div></div>;
+  return <div className="scrim pview-scrim" onClick={onClose}>
+    <div className="pview" role="dialog" aria-modal="true" aria-label={`${p.line} ${p.name}`} onClick={e => e.stopPropagation()}>
+      <button className="pview-x" aria-label="Close" onClick={onClose}>×</button>
+      <Gallery photos={photos} alt={`${p.line} ${p.name}`} />
+      <div className="pview-info">
+        {p.line && <div className="tile-line">{p.line}</div>}
+        <h2 className="pview-name">{p.name}</h2>
+        <div className="pview-price">{peso(v.price_php)}{v.preorder && <span className="pill warn">Pre-order</span>}</div>
+        {colours.filter(Boolean).length > 0 && <div className="opt"><span className="optl">Colour · <b>{colour}</b></span>
+          <div className="swatches">{colours.map(c => <button type="button" key={c} className={'swatch' + (c === colour ? ' on' : '')} style={{ background: swatch(c) }} title={c} aria-label={c} onClick={() => pickColour(c)} />)}</div></div>}
+        {sizes.length > 1 && <div className="opt"><span className="optl">Size{photos.some(isChart) ? ' · see the size chart in the photos' : ''}</span>{sizeRow('Kids', kids)}{sizeRow('Adult', adults)}</div>}
+        {v.personalize_php != null && <div className="opt"><span className="optl">Name on the back · +{peso(v.personalize_php)} (optional)</span>
+          <input className="nameprint" aria-label="Name to print" placeholder="e.g. COACH PAULINE" maxLength={20} value={nm} onChange={e => setNm(e.target.value.replace('|', '').toUpperCase())} /></div>}
+        <button className="btn big" disabled={!sku} onClick={() => { add(nm.trim() && v.personalize_php != null ? `${sku}|${nm.trim().toUpperCase()}` : sku); setNm(''); setAdded(true); setTimeout(() => { setAdded(false); onClose(); }, 700); }}>
+          {!sku ? 'Choose a size' : added ? '✓ Added to bag' : `Add to bag · ${peso(Number(v.price_php) + (nm.trim() && v.personalize_php ? Number(v.personalize_php) : 0))}`}</button>
+        <p className="small">{v.preorder ? 'Pre-order: made after payment, so it takes a little longer to arrive. ' : ''}You get the payment details right after you place your order.</p>
+      </div>
     </div>
   </div>;
 }
