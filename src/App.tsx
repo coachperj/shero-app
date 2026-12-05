@@ -5,6 +5,7 @@ import { cameFromEmailLink, supabase, supabaseConfigured } from './lib/supabase'
 import SetPassword from './SetPassword';
 import SignIn from './SignIn';
 import Loading from './components/Loading';
+import { notify } from './lib/notify';
 import MemberPortal from './portals/member/MemberPortal';
 import CoachPortal from './portals/coach/CoachPortal';
 import AdminPortal from './portals/admin/AdminPortal';
@@ -31,7 +32,7 @@ function Claim() {
   useEffect(() => {
     supabase.rpc('claim_member').then(({ data, error }) => {
       if (error || !data) return setMsg("This account is switched off. Message SHERO at info@shero.com.ph if that's a mistake.");
-      location.replace('/member/home');
+      notify({ kind: 'welcome' }).finally(() => location.replace('/member/home'));
     });
   }, []);
   return <div className="empty">{msg}</div>;

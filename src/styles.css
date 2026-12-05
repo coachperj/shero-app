@@ -631,3 +631,9 @@ button.item.rowbtn{width:100%;display:flex;gap:12px;align-items:center;backgroun
 /* Weekly rental dates: taken dates can't be ticked */
 .rentdates{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px 14px}
 .rentdates .check.taken{color:var(--faint);text-decoration:line-through}
+/* Agreement and waiver on the registration form */
+.waiverbox{max-height:280px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--soft);font-size:.82rem;line-height:1.5;color:var(--ink-2)}
+.waiverbox h4{margin:12px 0 4px;font-size:.8rem;letter-spacing:.04em;color:var(--plum-2)}
+.waiverbox h4:first-child{margin-top:0}
+.waiverbox p{margin:0 0 6px}
+input.signature{font-family:"Brush Script MT","Segoe Script","Snell Roundhand",cursive;font-size:1.3rem}

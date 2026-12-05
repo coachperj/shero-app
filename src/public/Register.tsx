@@ -38,6 +38,8 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
   const [v, setV] = useState<Record<string, string>>({ belt: 'White belt', relationship: 'Parent', email: account });
   const [classes, setClasses] = useState<string[]>([]);
   const [consent, setConsent] = useState(false);
+  const [sign, setSign] = useState('');
+  const waiver = useLoad('waiver-text', async () => (await supabase.from('app_settings').select('value').eq('key', 'waiver_text').maybeSingle()).data?.value ?? '').data ?? '' as string;
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
   const set = (k: string) => (e: { target: { value: string } }) => setV(o => ({ ...o, [k]: e.target.value }));
   const F = (k: string, label: string, type = 'text', extra: Record<string, unknown> = {}) =>
@@ -49,7 +51,8 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
     const miss = need.find(([k]) => !v[k]?.trim());
     if (miss) return setMsg(`Please enter the ${miss[1]}.`);
     if (!v.package_id) return setMsg('Please choose a package.');
-    if (!consent) return setMsg('Please agree to the terms to continue.');
+    if (sign.trim().split(/\s+/).length < 2) return setMsg('Sign the agreement by typing your full name (first and last name).');
+    if (!consent) return setMsg('Please tick the box to agree to the SHERO agreement and waiver.');
     const pkg = data!.pkgs.find(p => p.id === v.package_id)!;
     const sl = data!.slots.filter(s => classes.includes(s.id));
     setBusy(true); setMsg('');
@@ -61,6 +64,7 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
       package_id: pkg.id, package: pkg.name, price_php: pkg.price_php, preferred_start: v.preferred_start || null,
       preferred_class_ids: sl.map(s => s.id), preferred_class_labels: sl.map(s => s.registration_label || `${DAY[s.day_of_week]} ${time12(s.start_time)} ${s.class_name}`),
       notes: v.notes || null, consent_at: new Date().toISOString(), status: 'Pending',
+      waiver_name: sign.trim(), waiver_signed_at: new Date().toISOString(), waiver_text: waiver || null,
     });
     setBusy(false);
     if (error) return setMsg(error.message);
@@ -98,9 +102,16 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
           <b>{s.registration_label || s.class_name}</b><span>{DAY[s.day_of_week]} · {time12(s.start_time)}–{time12(s.end_time)}</span></label>)}</div></>}
       <div className="form">{F('preferred_start', 'Preferred start date', 'date')}
         <div className="field full"><label htmlFor="r-notes">Anything we should know? (optional)</label><textarea id="r-notes" rows={3} value={v.notes ?? ''} onChange={set('notes')} /></div></div>
-      <label className="check"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />I confirm the details are correct and agree to SHERO's training waiver and studio policies.</label>
+      <b>SHERO agreement and waiver</b>
+      <div className="waiverbox" tabIndex={0} aria-label="SHERO agreement and waiver">{waiver ? String(waiver).split('\n').map((l: string, i: number) => /^[A-Z][A-Z &,]+$/.test(l.trim()) ? <h4 key={i}>{l}</h4> : l.trim() ? <p key={i}>{l}</p> : null) : <Loading />}</div>
+      <div className="form">
+        <div className="field"><label htmlFor="r-sign">Signature: type your full name{v.relationship !== 'Self (adult student)' ? ' (parent or guardian)' : ''}</label>
+          <input id="r-sign" className="signature" value={sign} onChange={e => setSign(e.target.value)} autoComplete="name" placeholder="Full name" /></div>
+        <div className="field"><label>Date</label><input value={new Date().toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'Asia/Manila' })} readOnly /></div>
+      </div>
+      <label className="check"><input type="checkbox" checked={consent} onChange={e => setConsent(e.target.checked)} />I have read the SHERO agreement and waiver, I confirm the details above are correct, and I agree{v.relationship !== 'Self (adult student)' ? ' on behalf of the student' : ''}. Typing my name above is my signature.</label>
       {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
-      <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send registration'}</button>
+      <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Sign and send registration'}</button>
     </form>}
   </>;
 }

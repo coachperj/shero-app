@@ -9,10 +9,11 @@ export default function Settings() {
   const [label, setLabel] = useState('GCash');
   const [auto, setAuto] = useState('off'); const [drop, setDrop] = useState('700'); const [hours, setHours] = useState(['07:00', '21:00']);
   const [fees, setFees] = useState<[string, string][]>([]);
-  const [rent, setRent] = useState('1500');
-  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price', 'studio_hours', 'delivery_fees', 'rental_rate']).then(r => {
+  const [rent, setRent] = useState('1500'); const [waiver, setWaiver] = useState('');
+  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price', 'studio_hours', 'delivery_fees', 'rental_rate', 'waiver_text']).then(r => {
     for (const x of r.data ?? []) {
-      if (x.key === 'rental_rate') setRent(x.value);
+      if (x.key === 'waiver_text') setWaiver(x.value);
+      else if (x.key === 'rental_rate') setRent(x.value);
       else if (x.key === 'delivery_fees') setFees(Object.entries(JSON.parse(x.value || '{}')).map(([k, n]) => [k.replace(/^Delivery · /, ''), String(n)]));
       else if (x.key === 'payment_qr') setQr(JSON.parse(x.value)); else if (x.key === 'auto_emails') setAuto(x.value);
       else if (x.key === 'dropin_price') setDrop(x.value); else if (x.key === 'studio_hours') setHours(x.value.split('-')); else setPay(x.value);
@@ -48,6 +49,12 @@ export default function Settings() {
       <div className="btns"><input id="oh" type="time" step={1800} value={hours[0]} onChange={e => setHours([e.target.value, hours[1]])} style={{ maxWidth: 130 }} aria-label="Opens" />
         <span className="small">to</span><input type="time" step={1800} value={hours[1]} onChange={e => setHours([hours[0], e.target.value])} style={{ maxWidth: 130 }} aria-label="Closes" />
         <button className="btn ghost sm" onClick={() => hours[1] > hours[0] ? setOne('studio_hours', hours.join('-')) : setMsg('Closing time must be after opening time.')}>Save hours</button></div></div>
+  </div>
+  <div className="card">
+    <b>Agreement and waiver</b>
+    <div className="small">Families read and sign this (typed name and date) when they register a student. Each signed copy is saved with the registration and emailed to the family. Lines in CAPITALS show as headings.</div>
+    <textarea rows={10} value={waiver} onChange={e => setWaiver(e.target.value)} aria-label="Agreement and waiver text" />
+    <div className="btns"><button className="btn sm" onClick={() => setOne('waiver_text', waiver)}>Save waiver</button></div>
   </div>
   <div className="card">
     <b>Shop delivery fees</b>

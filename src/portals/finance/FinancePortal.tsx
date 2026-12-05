@@ -255,7 +255,7 @@ function Proofs() {
             const { error } = await supabase.from('finance_ledger').insert({ type: 'Student payment', charge_id: r.charge_id, date: r.payment_date || manilaToday(),
               category: 'Tuition', description: c?.description ?? 'Student payment', amount_php: r.amount_php, reference: r.reference });
             if (error) return alert(error.message);
-            await supabase.from('payment_proofs').update({ status: 'Approved' }).eq('id', r.id); reload();
+            await supabase.from('payment_proofs').update({ status: 'Approved' }).eq('id', r.id); notify({ kind: 'proof-approved', id: r.id }); reload();
           }}>Approve</button>
           <button className="btn ghost sm" onClick={async () => { await supabase.from('payment_proofs').update({ status: 'Declined' }).eq('id', r.id); reload(); }}>Decline</button></>}</>}
       columns={[

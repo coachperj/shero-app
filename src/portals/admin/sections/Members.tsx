@@ -96,7 +96,7 @@ async function approveRegistration(r: Row) {
   if (!sid) {
     const { data, error } = await supabase.from('students').insert({ name, belt: r.belt, birth_date: r.birth_date, guardian_emails: [String(r.email).toLowerCase()],
       contact_name: r.contact, contact_mobile: r.mobile, emergency_name: r.emergency_name, emergency_mobile: r.emergency_mobile,
-      emergency_relation: r.emergency_relation, active: true }).select('id').single();
+      emergency_relation: r.emergency_relation, active: true, waiver_name: r.waiver_name ?? null, waiver_signed_at: r.waiver_signed_at ?? null }).select('id').single();
     if (error) return alert(error.message);
     sid = data.id;
   }
@@ -124,6 +124,8 @@ async function approveRegistration(r: Row) {
   }
   const { data: u } = await supabase.auth.getUser();
   await supabase.from('registration_requests').update({ status: 'Enrolled', student_id: sid, charge_id, reviewed_by: u.user?.email, reviewed_at: new Date().toISOString() }).eq('id', r.id);
+  if (r.student_id && r.waiver_name) await supabase.from('students').update({ waiver_name: r.waiver_name, waiver_signed_at: r.waiver_signed_at }).eq('id', sid);
+  await notify({ kind: 'enrolled', id: r.id });
   alert(billed ? `Enrolled. The first invoice (${billed}) was emailed to ${email}.` : 'Enrolled. No package price was picked, so no invoice was sent.');
 }
 

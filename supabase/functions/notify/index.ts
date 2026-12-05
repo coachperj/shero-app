@@ -404,10 +404,40 @@ Deno.serve(async req => {
         if (!g || g.receipt_email_status) return json({ ok: false, reason: 'already-sent' });
         const who = [g.first_name, g.last_name].filter(Boolean).join(' ');
         const text = `Hi,\n\nThank you for registering with SHERO! We've received ${who}'s registration and our team will review it shortly.\n\nWe'll email you as soon as the enrolment is confirmed.\n\nThank you,\nSHERO`;
-        const r = await sendEmail([g.email], 'SHERO registration received', text + `\n\nPackage: ${g.package ?? ''}\nPreferred start: ${g.preferred_start ?? ''}`, false, { heading: `Welcome to SHERO, ${g.first_name ?? who}!`,
+        const signed = g.waiver_name ? `\n\n**Your signed SHERO agreement and waiver**\nSigned by ${g.waiver_name} on ${new Date(g.waiver_signed_at ?? Date.now()).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' })} for ${who}.\n\n${g.waiver_text ?? ''}` : '';
+        const r = await sendEmail([g.email], 'SHERO registration received', text + `\n\nPackage: ${g.package ?? ''}\nPreferred start: ${g.preferred_start ?? ''}` + signed, false, { heading: `Welcome to SHERO, ${g.first_name ?? who}!`,
           look: { eyebrow: 'Registration', banner: { emoji: '🥋', kicker: 'Registration received', title: 'Welcome to the family' }, rows: [['Student', who], ['Package', String(g.package ?? '—')], ['Preferred start', String(g.preferred_start ?? '—')]] } });
         await db.from('registration_requests').update({ receipt_email_status: r.ok ? 'Sent' : 'Not sent' }).eq('id', g.id);
         await push(await roleEmails(['admin']), 'New registration', [g.first_name, g.last_name].filter(Boolean).join(' '), '/admin/members?t=Registrations');
+        return json(r);
+      }
+      case 'welcome': { // a new account: welcome email, once per email
+        if (!email || !await once(`welcome:${email}`)) return json({ ok: true, already: true });
+        return json(await sendEmail([email], 'Welcome to the SHERO app', `Hi!\n\nYour SHERO account is ready. Here's what you can do in the app:\n- **Join SHERO classes**: register a student, pick a package and class times\n- **Shop** SHERO merch, uniforms and gear\n- **Rent the studio** for your own group\n- See the schedule, pay invoices and get updates in one place\n\nAdd the app to your home screen so it opens like a normal app.\n\nSee you on the mat!\nSHERO`, false,
+          { heading: 'Welcome to SHERO!', cta: { label: 'Open the SHERO app', url: `${APP}/member/home` }, look: { eyebrow: 'Welcome', banner: { emoji: '🥋', kicker: 'Account created', title: 'Welcome to SHERO' } } }));
+      }
+      case 'enrolled': { // staff: a registration was approved; tell the family the student is in
+        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        const { data: g } = await db.from('registration_requests').select('*').eq('id', b.id).single();
+        if (!g || !await once(`enrolled:${g.id}`)) return json({ ok: true, already: true });
+        const who = [g.first_name, g.last_name].filter(Boolean).join(' ');
+        const cls = (g.preferred_class_labels ?? []) as string[];
+        const r = await sendEmail([g.email], `${g.first_name ?? who} is enrolled at SHERO!`, `Great news! **${who}** is now enrolled at SHERO Taekwondo.\n\n${cls.length ? 'Classes:\n' + cls.map(c => '- ' + c).join('\n') + '\n\n' : ''}Sign in to the SHERO app with this email to see the schedule, book classes and pay invoices.${g.charge_id ? ' Your first invoice is in a separate email.' : ''}\n\nWhat to bring: water, a towel, and comfortable clothes (or your dobok).\n\nSee you on the mat!\nSHERO`, false,
+          { heading: `Welcome to the SHERO family, ${g.first_name ?? who}!`, cta: { label: 'Open the SHERO app', url: `${APP}/member/home` },
+            look: { eyebrow: 'Enrolment', banner: { emoji: '🎉', kicker: 'Enrolment confirmed', title: who }, rows: [['Student', who], ['Package', String(g.package ?? '—')], ['Start', String(g.preferred_start ?? 'Your first class')], ['Agreement', g.waiver_name ? `Signed by ${g.waiver_name}` : 'Not signed yet']] } });
+        await push([g.email], 'Enrolment confirmed', `${who} is enrolled at SHERO.`, '/member/home');
+        return json(r);
+      }
+      case 'proof-approved': { // finance: tell the family their payment was received
+        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        const { data: pr } = await db.from('payment_proofs').select('*').eq('id', b.id).single();
+        if (!pr || !pr.submitted_by || !await once(`proof-ok:${pr.id}`)) return json({ ok: true, already: true });
+        const { data: c } = await db.from('charge_balances').select('*').eq('id', pr.charge_id).single();
+        const { data: s } = c ? await db.from('students').select('name').eq('id', c.student_id).single() : { data: null };
+        const r = await sendEmail([pr.submitted_by], 'Payment received · SHERO', `Thank you! We've received your payment of **${peso(pr.amount_php)}**${c ? ` for ${c.description}` : ''}.${c && Number(c.balance_php) > 0 ? `\n\nRemaining balance: ${peso(c.balance_php)}.` : ''}\n\nThank you for training with SHERO!`, false,
+          { heading: 'Payment received', cta: { label: 'See your payments', url: `${APP}/member/payments` },
+            look: { eyebrow: 'Payment', rows: [['Student', s?.name ?? '—'], ['For', c?.description ?? '—'], ['Reference', pr.reference ?? '—'], ['Date paid', String(pr.payment_date ?? '')]], total: ['Paid', peso(pr.amount_php)] } });
+        await push([pr.submitted_by], 'Payment received', `${peso(pr.amount_php)}${c ? ' · ' + c.description : ''}`, '/member/payments');
         return json(r);
       }
       case 'alert': { // signed-in users: tell staff something needs review (fixed messages only)
@@ -421,6 +451,13 @@ Deno.serve(async req => {
           'private-declined': [['admin'], 'Coach declined a private class', 'Pick another coach for the private class request.', '/admin/schedule?t=Bookings&v=Private+classes'],
         };
         const a = A[b.type]; if (!a) return json({ ok: false }, 400);
+        // Fixed receipts to the person who acted (only ever their own address).
+        const R: Record<string, [string, string, string]> = {
+          proof: ['We got your payment screenshot', 'Payment screenshot received', 'Thank you! We received your payment screenshot. SHERO will check it and update your balance, usually within a day. We will email you once it is confirmed.'],
+          'family-request': ['We got your request', 'Request received', 'Thank you! We received your request. SHERO will review it and let you know by email and in the app.'],
+          'class-booking': ['Class booked', 'Your class is booked', 'Your class is booked and included in your package. See you on the mat! You can cancel in the app until the class starts.'],
+        };
+        if (R[b.type]) { const [h, subj, t] = R[b.type]; await sendEmail([email], `${subj} · SHERO`, t, false, { heading: h, cta: { label: 'Open the SHERO app', url: `${APP}/member/home` }, look: { eyebrow: subj } }); }
         // A family's request: also email them a receipt (only ever to their own address).
         const rc = b.type === 'booking' && b.receipt && typeof b.receipt === 'object' ? b.receipt : null;
         if (rc) {
@@ -431,10 +468,10 @@ Deno.serve(async req => {
           const rows: [string, string][] = [[rental ? 'Activity' : 'Student', str(rc.who) || '—'], ['Date', when], ['Time', `${t12(rc.start)} to ${t12(rc.end)}`]];
           if (rental) rows.push(['People coming', String(Number(rc.people) || 0)]);
           const steps = rental
-            ? 'SHERO will check the studio schedule and confirm your rental. We will email you once it is confirmed.'
+            ? 'Your time is on hold for 24 hours. To confirm it, pay under Payments in the SHERO app and upload your payment screenshot. SHERO checks it and emails you the confirmation.'
             : 'What happens next:\n1. SHERO checks the time and assigns a coach.\n2. The coach confirms.\n3. You get the invoice by email. Your private class is booked once it is paid.';
           await sendEmail([email], rental ? 'Studio rental request received' : 'Private class request received', `Thank you! We received your request.\n\n${steps}`, false,
-            { heading: rental ? 'We got your rental request' : 'We got your private class request', cta: { label: 'See it in the app', url: `${APP}/member/schedule` }, look: { eyebrow: 'Request', rows } });
+            { heading: rental ? 'Your studio time is on hold' : 'We got your private class request', cta: rental ? { label: 'Pay to confirm', url: `${APP}/member/payments` } : { label: 'See it in the app', url: `${APP}/member/schedule` }, look: { eyebrow: 'Request', rows } });
         }
         return json(await push(await roleEmails(a[0]), a[1], a[2], a[3]));
       }
