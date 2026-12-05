@@ -74,18 +74,7 @@ export default function Schedule() {
         { label: 'Price', render: r => r.rate_php != null ? peso(r.rate_php) : '', className: 'num' },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
-    {t === 'Bookings' && bv === 'Studio rentals' && <Records table="studio_rentals" title="Studio rentals" fields={F.studio_rentals} addLabel="Rental"
-      defaults={{ status: 'Confirmed', date: manilaToday() }} order={[{ col: 'date', asc: false }]}
-      actions={(r, reload) => r.status === 'For verification' ? <RentalCheck r={r} done={() => { reload(); pend.refresh(); }} />
-        : r.status === 'Awaiting payment' ? <span className="small">{r.expires_at && Date.parse(r.expires_at) < Date.now() ? 'Not paid, released' : 'Waiting for payment'}</span> : null}
-      columns={[
-        { label: 'When', render: r => <>{fmtDay(r.date)}<div className="muted">{time12(r.start_time)}–{time12(r.end_time)}</div></>, className: 'nowrap' },
-        { label: 'Client', render: r => <b>{r.client_name}</b>, className: 'wide' },
-        { label: 'Activity', render: r => r.activity },
-        { label: 'Total', render: r => r.total_php != null ? `₱${Number(r.total_php).toLocaleString()}` : '', className: 'num' },
-        { label: 'Paid', render: r => `₱${Number(r.paid_php ?? 0).toLocaleString()}`, className: 'num' },
-        { label: 'Status', render: r => <Status s={r.status} /> },
-      ]} />}
+    {t === 'Bookings' && bv === 'Studio rentals' && <RentalClients onChange={pend.refresh} />}
     {t === 'Bookings' && bv === 'Class bookings' && <Records table="class_bookings" title="Class bookings" noAdd cacheKey="rec:bookings" order={[{ col: 'date', asc: false }]}
       fields={[{ key: 'status', label: 'Status', type: 'select', options: ['Booked', 'Cancelled', 'No-show'] }]}
       empty="No class bookings yet. Families book from the calendar in the Member portal."
@@ -347,4 +336,72 @@ function RentalCheck({ r, done }: { r: Row; done: () => void }) {
   return <><button className="btn ghost sm" onClick={view}>Screenshot</button>
     <button className="btn sm" disabled={busy} onClick={() => decide(true)}>Confirm paid</button>
     <button className="btn ghost sm" disabled={busy} onClick={() => decide(false)}>Reject</button></>;
+}
+
+// Studio rentals grouped by client: one row per client, tap to see every date they booked.
+const RS_ORDER: Record<string, number> = { 'For verification': 0, 'Pending': 1, 'Awaiting payment': 2 };
+function RentalClients({ onChange }: { onChange: () => void }) {
+  const today = manilaToday();
+  const { data, error, refresh } = useLoad('rec:rental-clients', async () => {
+    const { data, error } = await supabase.from('studio_rentals').select('*').order('date').limit(3000);
+    if (error) throw error; return (data ?? []) as Row[];
+  });
+  const [q, setQ] = useState(''); const [open, setOpen] = useState<string | null>(null); const [edit, setEdit] = useState<Row | null>(null);
+  const [past, setPast] = useState(false);
+  if (!data) return <Loading error={error} />;
+  const reload = () => { refresh(); onChange(); };
+  const keyOf = (r: Row) => String(r.client_name ?? '').trim().toLowerCase() || '(no name)';
+  const groups = new Map<string, Row[]>();
+  for (const r of data) { const k = keyOf(r); groups.set(k, [...(groups.get(k) ?? []), r]); }
+  const live = (r: Row) => r.status !== 'Cancelled' && !(r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now());
+  const money = (rs: Row[], k: string) => rs.filter(live).reduce((n, r) => n + Number(r[k] ?? 0), 0);
+  const list = [...groups.entries()].map(([k, rs]) => {
+    const up = rs.filter(r => r.date >= today && live(r));
+    const todo = rs.filter(r => r.status === 'For verification' || r.status === 'Pending' || (r.status === 'Awaiting payment' && live(r))).length;
+    return { k, name: rs[rs.length - 1].client_name || '(no name)', activity: [...new Set(rs.map(r => r.activity).filter(Boolean))].join(', '), rs, up, todo, last: rs[rs.length - 1].date as string };
+  }).filter(g => !q.trim() || (g.name + ' ' + g.activity).toLowerCase().includes(q.trim().toLowerCase()))
+    .sort((a, b) => (b.todo ? 1 : 0) - (a.todo ? 1 : 0) || (a.up.length ? 0 : 1) - (b.up.length ? 0 : 1) || (a.up[0]?.date ?? '').localeCompare(b.up[0]?.date ?? '') || b.last.localeCompare(a.last));
+  const g = open ? list.find(x => x.k === open) ?? [...groups.entries()].map(([k, rs]) => ({ k, rs })).find(x => x.k === open) : null;
+  const rows = (g?.rs ?? []) as Row[];
+  const needs = rows.filter(r => RS_ORDER[r.status] != null && live(r)).sort((a, b) => RS_ORDER[a.status] - RS_ORDER[b.status] || a.date.localeCompare(b.date));
+  const coming = rows.filter(r => r.date >= today && !needs.includes(r) && r.status !== 'Cancelled');
+  const before = rows.filter(r => !needs.includes(r) && !coming.includes(r)).reverse();
+  const first = rows[rows.length - 1];
+  const line = (r: Row) => <tr key={r.id}>
+    <td className="nowrap">{fmtDay(r.date)}<div className="muted">{time12(r.start_time)}–{time12(r.end_time)}</div></td>
+    <td>{r.activity}</td>
+    <td className="num">{r.total_php != null ? peso(r.total_php) : ''}</td>
+    <td className="num">{peso(r.paid_php ?? 0)}</td>
+    <td><Status s={r.status} />{r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now() && <div className="muted">Not paid, released</div>}</td>
+    <td className="act">{r.status === 'For verification' && <RentalCheck r={r} done={reload} />}<button className="btn ghost sm" onClick={() => setEdit(r)}>Edit</button></td>
+  </tr>;
+  const table = (rs: Row[]) => <div className="tblwrap"><table className="tbl"><thead><tr><th>When</th><th>Activity</th><th>Total</th><th>Paid</th><th>Status</th><th aria-label="Actions" /></tr></thead><tbody>{rs.map(line)}</tbody></table></div>;
+  return <>
+    <div className="toolbar">
+      <h3 className="h3 grow">Studio rentals</h3>
+      <input className="search" type="search" placeholder="Search clients" value={q} onChange={e => setQ(e.target.value)} aria-label="Search clients" />
+      <button className="btn sm" onClick={() => setEdit({ status: 'Confirmed', date: today })}><Icon name="plus" size={16} />Rental</button>
+    </div>
+    <div className="card flush tblwrap">
+      {!list.length ? <div className="empty">No rentals yet.</div> :
+        <table className="tbl clickrows"><thead><tr><th>Client</th><th>Next date</th><th>Upcoming</th><th>Booked</th><th>Paid</th><th aria-label="Status" /></tr></thead>
+          <tbody>{list.map(c => <tr key={c.k} onClick={() => { setOpen(c.k); setPast(false); }} tabIndex={0} onKeyDown={e => e.key === 'Enter' && setOpen(c.k)} style={{ cursor: 'pointer' }}>
+            <td className="wide"><b>{c.name}</b>{c.activity && c.activity.toLowerCase() !== c.name.toLowerCase() && <div className="muted">{c.activity}</div>}</td>
+            <td className="nowrap">{c.up[0] ? <>{fmtDay(c.up[0].date)}<div className="muted">{time12(c.up[0].start_time)}–{time12(c.up[0].end_time)}</div></> : <span className="muted">Last: {fmtDay(c.last)}</span>}</td>
+            <td className="num">{c.up.length} date{c.up.length === 1 ? '' : 's'}</td>
+            <td className="num">{peso(money(c.rs, 'total_php'))}</td>
+            <td className="num">{peso(money(c.rs, 'paid_php'))}</td>
+            <td>{c.todo ? <span className="pill warn">{c.todo} to check</span> : null}</td>
+          </tr>)}</tbody></table>}
+    </div>
+    <div className="small">{list.length} client{list.length === 1 ? '' : 's'} · tap a client to see all their dates</div>
+    {open && first && <Dialog title={first.client_name || 'Rentals'} onClose={() => setOpen(null)}
+      footer={<button className="btn sm" onClick={() => setEdit({ status: 'Confirmed', date: today, client_name: first.client_name, activity: first.activity, rate_per_hour_php: first.rate_per_hour_php })}><Icon name="plus" size={16} />Add dates for this client</button>}>
+      <div className="small" style={{ marginBottom: 12 }}>{coming.length + needs.length} upcoming or open · booked {peso(money(rows, 'total_php'))} · paid {peso(money(rows, 'paid_php'))}</div>
+      {needs.length > 0 && <><h4>Needs you</h4>{table(needs)}</>}
+      <h4>Upcoming</h4>{coming.length ? table(coming) : <div className="small">No upcoming dates.</div>}
+      {before.length > 0 && <><h4><button className="linkbtn" onClick={() => setPast(!past)}>{past ? 'Hide' : 'Show'} past and cancelled ({before.length})</button></h4>{past && table(before)}</>}
+    </Dialog>}
+    {edit && <EditRecord table="studio_rentals" title="Rental" fields={F.studio_rentals} row={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
+  </>;
 }
