@@ -424,3 +424,47 @@ a.card{text-decoration:none}
 .privdl div{display:flex;gap:10px}
 .privdl dt{color:var(--muted);min-width:96px;flex:none}
 .privdl dd{margin:0;word-break:break-word}
+
+/* Sizing pass (Dec 2026): one spacing scale, compact phones */
+.privrow{flex-wrap:wrap;align-items:flex-start}
+.privrow .btns{display:flex;gap:8px}
+.addpick{display:none;width:auto;padding-right:10px}
+.legendbox summary{cursor:pointer;font-size:.8rem;color:var(--muted);font-weight:600;list-style:none;padding:2px 0}
+.legendbox summary::-webkit-details-marker{display:none}
+.legendbox summary::before{content:'▸ ';}
+.legendbox[open] summary::before{content:'▾ ';}
+.legendbox[open] summary{margin-bottom:6px}
+.section-h > .grow{min-width:0}
+h2.h,.h3{overflow-wrap:anywhere}
+@media (max-width:760px){
+  .cal .dc.today .dn{width:auto;height:auto;background:none;color:var(--plum);display:block;border-radius:0;font-weight:700}
+  .cal .dc.today .dn::before{content:'Today · '}
+  .cal .dc.today .dn::after{color:var(--plum)}
+  .cal .dc.today{background:var(--plum-tint)}
+  .addbtn{display:none}
+  .addpick{display:inline-flex;width:auto!important;flex:none}
+  .toolbar b.grow{min-width:0;white-space:normal!important;line-height:1.2;font-size:.9rem}
+}
+@media (max-width:600px){
+  .view{padding-top:14px;gap:12px}
+  h2.h{font-size:1.3rem}
+  .card{padding:14px;gap:8px}
+  .stat .card,.stat4 .card{padding:12px}
+  .section-h{flex-direction:column;align-items:stretch;gap:8px}
+  .section-h > *{flex:none}
+  .section-h > *:not(.grow){width:100%}
+  .section-h .search,.section-h input[type=month]{width:100%}
+  .toolbar:has(> .h3.grow) > .h3.grow{flex-basis:100%}
+  .toolbar .search{flex:1;min-width:0}
+  .tbl td,.tbl th{padding:8px 10px}
+  .tbl td{white-space:nowrap}
+  .tbl td.act{min-width:0;white-space:nowrap}
+  .install{padding:8px 10px;gap:10px;margin-bottom:10px}
+  .install img{width:30px;height:30px;border-radius:8px}
+  .install span{display:none}
+  .privrow > .grow{flex-basis:100%}
+  .privrow .btns{width:100%}.privrow .btns .btn{flex:1}
+}
+@media (max-width:420px){
+  .appbar .who{flex:1;min-width:0;font-size:0}
+}

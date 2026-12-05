@@ -112,7 +112,7 @@ function NeedsAction({ coachId }: { coachId: string }) {
   return <>
     <h3 className="sec">Needs action {n ? <span className="pill warn">{n}</span> : null}</h3>
     <div className="card flush">{n === 0 ? <div className="empty" style={{ padding: '20px 0' }}>All clear. Nothing needs you right now.</div> : <div className="list">
-      {data.priv.map(p => <div className="item" key={p.id} style={{ flexWrap: 'wrap' }}>
+      {data.priv.map(p => <div className="item privrow" key={p.id}>
         <div className="grow"><div className="title wrap">Private class to confirm</div><PrivDetails p={p} /></div>
         <div className="btns"><button className="btn sm" disabled={busy === p.id} onClick={() => respond(p.id, true)}>Accept</button>
           <button className="btn ghost sm" disabled={busy === p.id} onClick={() => respond(p.id, false)}>Decline</button></div></div>)}
@@ -155,7 +155,7 @@ function PrivateToConfirm({ coachId }: { coachId: string }) {
   }
   return <div className="card">
     <b>Private classes to approve <span className="pill warn">{data.length}</span></b>
-    <div className="list">{data.map(p => <div className="item" key={p.id} style={{ flexWrap: 'wrap' }}>
+    <div className="list">{data.map(p => <div className="item privrow" key={p.id}>
       <div className="grow"><PrivDetails p={p} /></div>
       <div className="btns"><button className="btn sm" disabled={busy === p.id} onClick={() => respond(p.id, true)}>Approve</button>
         <button className="btn ghost sm" disabled={busy === p.id} onClick={() => respond(p.id, false)}>Decline</button></div></div>)}</div>

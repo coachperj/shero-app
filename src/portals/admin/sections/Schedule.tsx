@@ -133,6 +133,13 @@ function groupByStart<T extends { start: string }>(items: T[]) {
 function MasterCalendar() {
   const today = manilaToday();
   const [mode, setMode] = useState<'Week' | 'Month'>(() => matchMedia('(max-width:760px)').matches ? 'Week' : 'Month');
+  const ADDS: { table: string; title: string; row: Row }[] = [
+    { table: 'class_slots', title: 'Recurring class', row: { active: true, location_type: 'Inside', assistant_coach_ids: [] } },
+    { table: 'private_classes', title: 'Private class', row: { session_type: 'Private', status: 'Scheduled', date: today, assistant_coach_ids: [], location_type: 'Inside' } },
+    { table: 'private_classes', title: 'Extra training', row: { session_type: 'Extra Training', status: 'Scheduled', date: today, assistant_coach_ids: [], location_type: 'Inside', family_visible: true } },
+    { table: 'studio_rentals', title: 'Rental', row: { status: 'Confirmed', date: today } },
+    { table: 'special_events', title: 'Event', row: { status: 'Scheduled', start_date: today, participating_coach_ids: [], all_day: true } },
+  ];
   const [anchor, setAnchor] = useState(today);
   const L = useLookups();
   const range = mode === 'Week'
@@ -191,21 +198,19 @@ function MasterCalendar() {
       <button className="btn ghost sm" onClick={() => setAnchor(today)}>Today</button>
       <button className="btn ghost sm icon" aria-label="Next" onClick={() => shift(1)}><Icon name="chevron" size={16} /></button>
       <b className="grow" style={{ whiteSpace: 'nowrap' }}>{label}</b>
-      <button className="btn ghost sm" onClick={() => setAdd({ table: 'class_slots', title: 'Recurring class', row: { active: true, location_type: 'Inside', assistant_coach_ids: [] } })}><Icon name="plus" size={14} />Recurring class</button>
-      <button className="btn ghost sm" onClick={() => setAdd({ table: 'private_classes', title: 'Private class', row: { session_type: 'Private', status: 'Scheduled', date: today, assistant_coach_ids: [], location_type: 'Inside' } })}><Icon name="plus" size={14} />Private</button>
-      <button className="btn ghost sm" onClick={() => setAdd({ table: 'private_classes', title: 'Extra training', row: { session_type: 'Extra Training', status: 'Scheduled', date: today, assistant_coach_ids: [], location_type: 'Inside', family_visible: true } })}><Icon name="plus" size={14} />Extra training</button>
-      <button className="btn ghost sm" onClick={() => setAdd({ table: 'studio_rentals', title: 'Rental', row: { status: 'Confirmed', date: today } })}><Icon name="plus" size={14} />Rental</button>
-      <button className="btn ghost sm" onClick={() => setAdd({ table: 'special_events', title: 'Event', row: { status: 'Scheduled', start_date: today, participating_coach_ids: [], all_day: true } })}><Icon name="plus" size={14} />Event</button>
+      {ADDS.map(a => <button key={a.title} className="btn ghost sm addbtn" onClick={() => setAdd(a)}><Icon name="plus" size={14} />{a.title}</button>)}
+      <select className="btn sm addpick" value="" aria-label="Add to schedule" onChange={e => { const a = ADDS.find(x => x.title === e.target.value); if (a) setAdd(a); }}>
+        <option value="">+ Add</option>{ADDS.map(a => <option key={a.title} value={a.title}>{a.title}</option>)}</select>
     </div>
-    <div className="legend">{LEGEND.map(([t, l]) => <span key={t}><i className={'dot t-' + t} />{l}</span>)}
-      <span>Left stripe = head coach colour. Tap anything to edit, sub or cancel.</span></div>
+    <details className="legendbox" open={!matchMedia('(max-width:760px)').matches}><summary>Colour key</summary><div className="legend">{LEGEND.map(([t, l]) => <span key={t}><i className={'dot t-' + t} />{l}</span>)}
+      <span>Left stripe = head coach colour. Tap anything to edit, sub or cancel.</span></div></details>
     {!data || !L.data ? <Loading error={error} /> :
       <div className="cal">
         {DAY.map(d => <div key={d} className="dh">{d}</div>)}
         {days.map(d => {
           const items = (byDay[d] ?? []).filter(i => show === 'General' || (show === 'Events') === (i.kind === 'event'));
           return <div key={d} className={'dc' + (mode === 'Month' && d.slice(0, 7) !== month ? ' out' : '') + (d === today ? ' today' : '') + (items.length ? '' : ' empty-day')}>
-            <span className="dn" data-wd={new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'short' })}>{Number(d.slice(8))}</span>
+            <span className="dn" data-wd={new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short' }) + ' · ' + new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long' })}>{Number(d.slice(8))}</span>
             {groupByStart(items).map(g => { const one = (i: Item) => <button key={i.key} className={'ev k-' + i.kind + ' t-' + (i.tone ?? i.kind) + (i.off ? ' off' : '')} style={i.color ? { ['--c' as any]: i.color } : undefined} onClick={() => setOpen(i)}>
               <small>{i.kind !== 'event' || i.end ? `${time12(i.start)}${i.end ? '–' + time12(i.end) : ''}` : 'All day'}</small><b>{i.title}</b><span>{i.off ? (i.cls?.reason ? titleCase(i.cls.reason) : 'Cancelled') : i.who}</span></button>;
               return g.length === 1 ? one(g[0]) : <div key={g[0].key + 'g'} className="evrow" style={{ gridTemplateColumns: `repeat(${g.length}, minmax(0, 1fr))` }}>{g.map(one)}</div>; })}
