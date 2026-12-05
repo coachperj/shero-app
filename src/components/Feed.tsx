@@ -87,7 +87,7 @@ export default function Feed({ audience, moderator }: { audience: 'Members' | 'C
     const today = manilaToday();
     let q = supabase.from('family_announcements').select('*').eq('active', true).lte('start_date', today);
     if (audience !== 'All') q = q.in('audience', [audience, 'Everyone']);
-    const { data, error } = await q.order('pinned', { ascending: false }).order('start_date', { ascending: false }).limit(60);
+    const { data, error } = await q.order('pinned', { ascending: false }).order('start_date', { ascending: false }).order('created_at', { ascending: false }).limit(60);
     if (error) throw error;
     return ((data ?? []) as Post[]).filter(n => !n.end_date || n.end_date >= today);
   });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
 import { useLoad } from '../../lib/useQuery';
@@ -133,6 +133,7 @@ export function MemberPayments() {
     return { charges: c.data ?? [], proofs: p.data ?? [] };
   });
   const [pay, setPay] = useState<Record<string, any> | null>(null);
+  const [inv, setInv] = useState<Record<string, any> | null>(null);
   if (!fam.data || !raw) return <Loading error={fam.error || error} />;
   if (!fam.data.students.length) return <><h2 className="h">Payments</h2><NoKids /></>;
   const today = manilaToday();
@@ -148,16 +149,28 @@ export function MemberPayments() {
     <h3 className="sec">To pay</h3>
     <div className="card flush">{open.length === 0 ? <div className="empty" style={{ padding: '20px 0' }}>You're all paid up. Thank you!</div> :
       <div className="list">{open.map(c => <div className="item" key={c.id}>
-        <div className="grow"><div className="title">{c.description}</div><div className="sub">{who(c.student_id)} · due {fmt(c.due_date)}</div></div>
+        <div className="grow"><div className="title wrap">{c.description}</div><div className="sub wrap">{who(c.student_id)} · due {fmt(c.due_date)}</div></div>
         <div className="amt" style={c.due_date < today ? { color: 'var(--bad)' } : undefined}>{peso(c.balance_php)}<small>{c.due_date < today ? 'Overdue' : Number(c.paid_php) > 0 ? 'Balance' : 'Due'}</small></div>
-        {pending(c.id) ? <span className="pill warn">Checking</span> : <button className="btn sm" onClick={() => setPay(c)}>Pay</button>}
+        <div className="btns paybtns"><button className="btn ghost sm" onClick={() => setInv(c)}>Invoice</button>
+        {pending(c.id) ? <span className="pill warn">Checking</span> : <button className="btn sm" onClick={() => setPay(c)}>Pay</button>}</div>
       </div>)}</div>}</div>
     {data.proofs.length > 0 && <><h3 className="sec">Screenshots sent</h3><div className="card flush"><div className="list">{data.proofs.slice(0, 10).map(p => <div className="item" key={p.id}>
       <div className="grow"><div className="title">{peso(p.amount_php)}{p.reference ? ' · ' + p.reference : ''}</div><div className="sub">{data.charges.find(c => c.id === p.charge_id)?.description} · sent {String(p.submitted_at).slice(0, 10)}</div></div>{pill(p.status)}</div>)}</div></div></>}
     {paid.length > 0 && <><h3 className="sec">Paid</h3><div className="card flush"><div className="list">{paid.map(c => <div className="item" key={c.id}>
-      <div className="grow"><div className="title">{c.description}</div><div className="sub">{who(c.student_id)} · {fmt(c.due_date)}</div></div><div className="amt">{peso(c.amount_php)}<small>Paid</small></div></div>)}</div></div></>}
+      <div className="grow"><div className="title wrap">{c.description}</div><div className="sub wrap">{who(c.student_id)} · {fmt(c.due_date)}</div></div><div className="amt">{peso(c.amount_php)}<small>Paid</small></div><button className="btn ghost sm" onClick={() => setInv(c)}>Invoice</button></div>)}</div></div></>}
+    {inv && <InvoiceDialog c={inv} onClose={() => setInv(null)} onPay={!pending(inv.id) && inv.balance_php > 0 ? () => { setPay(inv); setInv(null); } : undefined} />}
     {pay && <PayDialog c={pay} uid={session!.user.id} email={fam.email} onClose={() => setPay(null)} onDone={() => { setPay(null); refresh(); }} />}
   </>;
+}
+
+function InvoiceDialog({ c, onClose, onPay }: { c: Record<string, any>; onClose: () => void; onPay?: () => void }) {
+  const [html, setHtml] = useState(''); const [err, setErr] = useState('');
+  useEffect(() => { notify({ kind: 'invoice-view', id: c.id }).then((r: any) => r?.html ? setHtml(r.html) : setErr('Could not load the invoice. Please try again.')); }, [c.id]);
+  const print = () => { const w = window.open('', '_blank'); if (!w) return; w.document.write(html); w.document.close(); w.focus(); w.print(); };
+  return <Dialog title="Invoice" onClose={onClose} footer={<><button className="btn ghost" disabled={!html} onClick={print}>Print or save PDF</button><span className="grow" />
+    {onPay ? <button className="btn" onClick={onPay}>Pay this invoice</button> : <button className="btn ghost" onClick={onClose}>Close</button>}</>}>
+    {err ? <div className="notice change" role="alert"><p>{err}</p></div> : !html ? <Loading /> : <iframe className="emailframe" title="Invoice" srcDoc={html} sandbox="" />}
+  </Dialog>;
 }
 
 function PayDialog({ c, uid, email, onClose, onDone }: { c: Record<string, any>; uid: string; email: string; onClose: () => void; onDone: () => void }) {

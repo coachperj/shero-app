@@ -298,6 +298,15 @@ Deno.serve(async req => {
         const to = [...(b.emails ?? []), ...(b.roles ? await roleEmails(b.roles) : [])];
         return json(await push(to, String(b.title), String(b.body), b.url));
       }
+      case 'invoice-view': { // family or staff: show an invoice in the app
+        const { data: c } = await db.from('charge_balances').select('*').eq('id', b.id).single();
+        const { data: s } = await db.from('students').select('name,guardian_emails,student_emails').eq('id', c?.student_id).single();
+        const fam = [...(s?.guardian_emails ?? []), ...(s?.student_emails ?? [])].map((e: string) => e.toLowerCase());
+        if (!c || !(staff || (email && fam.includes(email)))) return json({ ok: false, reason: 'not-allowed' }, 403);
+        const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
+        const inv = invoiceHtml(c, s?.name ?? 'Student', staff && !fam.includes(email) ? (fam[0] ?? '') : email, pi?.value ?? '');
+        return json({ ok: true, html: inv.html, no: inv.no });
+      }
       case 'booking-invoice': // family: the invoice for a class they just booked
       case 'private-invoice': // coach (or staff): the invoice after the coach accepts a private class
       case 'invoice': { // staff: email an invoice and record it

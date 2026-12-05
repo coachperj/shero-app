@@ -189,9 +189,9 @@ function MasterCalendar() {
 
   return <>
     <div className="toolbar">
-      <div className="chips" role="group" aria-label="Show">{(['General', 'Sessions', 'Events'] as const).map(m => <button key={m} className="chip" aria-pressed={show === m} title={m === 'General' ? 'Everything' : m === 'Sessions' ? 'Classes, privates, extra training and rentals' : 'Events, competitions, seminars, promotion tests, holidays'} onClick={() => setShow(m)}>{m === 'General' ? 'General (all)' : m}</button>)}</div>
+      <div className="seg" role="group" aria-label="Show">{(['General', 'Sessions', 'Events'] as const).map(m => <button key={m} className={show === m ? 'on' : ''} aria-pressed={show === m} title={m === 'General' ? 'Everything' : m === 'Sessions' ? 'Classes, privates, extra training and rentals' : 'Events, competitions, seminars, promotion tests, holidays'} onClick={() => setShow(m)}>{m === 'General' ? 'All' : m}</button>)}</div>
       <span className="grow" />
-      <div className="chips">{(['Week', 'Month'] as const).map(m => <button key={m} className="chip" aria-pressed={mode === m} onClick={() => setMode(m)}>{m}</button>)}</div>
+      <div className="seg" role="group" aria-label="View">{(['Week', 'Month'] as const).map(m => <button key={m} className={mode === m ? 'on' : ''} aria-pressed={mode === m} onClick={() => setMode(m)}>{m}</button>)}</div>
     </div>
     <div className="toolbar">
       <button className="btn ghost sm icon" aria-label="Previous" onClick={() => shift(-1)}><Icon name="left" size={16} /></button>

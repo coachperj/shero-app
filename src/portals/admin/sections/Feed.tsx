@@ -32,7 +32,7 @@ export default function FeedAdmin() {
     {t === 'Feed' && <><div className="small">How everyone sees the feed. You can react, reply and remove any comment. Add or edit posts in Manage posts.</div><Feed audience="All" moderator /></>}
     {t === 'Manage posts' && <>
       <Records table="family_announcements" title="Posts" fields={F.family_announcements} addLabel="New post" cacheKey="rec:posts"
-        defaults={{ active: true, pinned: false, comments_enabled: true, audience: 'Everyone', start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }]}
+        defaults={{ active: true, pinned: false, comments_enabled: true, audience: 'Everyone', start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }, { col: 'created_at', asc: false }]}
         search={r => [r.title, r.message, r.audience].join(' ')}
         beforeSave={async (r, isNew) => { const { _email, ...rest } = r; wantEmail = isNew && !!_email; return isNew ? { ...rest, created_by: (await supabase.auth.getUser()).data.user?.email } : rest; }}
         afterSave={async (r, isNew) => {

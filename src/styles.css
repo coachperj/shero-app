@@ -468,3 +468,5 @@ h2.h,.h3{overflow-wrap:anywhere}
 @media (max-width:420px){
   .appbar .who{flex:1;min-width:0;font-size:0}
 }
+.paybtns{display:flex;gap:6px;align-items:center;flex:none}
+.item .sub.wrap{white-space:normal}
