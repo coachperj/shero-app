@@ -376,6 +376,29 @@ Deno.serve(async req => {
         if (!staff) await push(await roleEmails(['admin']), 'New shop order', `${o.name} · ${peso(o.total_php)}`, '/admin/merch?t=Orders');
         return json(r);
       }
+      case 'order-status': { // staff: tell the customer their order is paid, ready, shipped, done or cancelled (once per status)
+        if (!staff) return json({ ok: false, reason: 'staff-only' }, 403);
+        const { data: o } = await db.from('merch_orders').select('*').eq('id', b.id).single();
+        if (!o || o.status_emailed === o.status || !/@/.test(o.email ?? '') || o.email.endsWith('.local')) return json({ ok: false, reason: 'nothing-to-send' });
+        const pickup = !String(o.fulfillment ?? '').startsWith('Delivery');
+        const pre = (o.items as { preorder?: boolean }[]).some(i => i.preorder);
+        const M: Record<string, [string, string, string]> = {
+          'Paid': ['Payment received', 'We got your payment. Thank you!', pre ? 'Your pre-order items are now being made. We will email you again when they are ' + (pickup ? 'ready to pick up.' : 'on the way.') : 'We are preparing your order and will email you when it is ' + (pickup ? 'ready to pick up.' : 'on the way.')],
+          'Ready for pickup': ['Ready for pickup', 'Your order is ready!', 'Pick it up at the SHERO studio during class hours. Just give your name at the front desk.'],
+          'Shipped': ['On the way', 'Your order has shipped!', 'It is on its way to the address you gave us.'],
+          'Completed': ['Order complete', 'Enjoy your SHERO gear!', 'Thank you for supporting SHERO. See you on the mat!'],
+          'Cancelled': ['Order cancelled', 'Your order was cancelled', 'If you think this is a mistake, just reply to this email.'],
+        };
+        const m = M[o.status]; if (!m) return json({ ok: false, reason: 'no-email-for-status' });
+        const items = o.items as { qty: number; name: string; price: number }[];
+        const note = o.notes ? `\n\nNote from SHERO: ${o.notes}` : '';
+        const r = await sendEmail([o.email], `Your SHERO order · ${m[0]}`, `Hi ${o.name},\n\n${m[2]}${note}\n\nThank you,\nSHERO`, false, { heading: m[1],
+          cta: { label: 'View your order', url: `${APP}/shop/order/${o.id}` },
+          look: { eyebrow: 'Order · ' + m[0], rows: [...items.map(i => [`${i.qty} × ${i.name}`, peso(i.qty * i.price)] as [string, string]), ['Fulfilment', String(o.fulfillment ?? '')]], total: ['Total', peso(o.total_php)] } });
+        if (r.ok) await db.from('merch_orders').update({ status_emailed: o.status }).eq('id', o.id);
+        await push([o.email], 'SHERO order · ' + m[0], m[1], '/member/shop');
+        return json(r);
+      }
       case 'registration': { // anyone: receipt for their own registration, once
         const { data: g } = await db.from('registration_requests').select('*').eq('id', b.id).single();
         if (!g || g.receipt_email_status) return json({ ok: false, reason: 'already-sent' });

@@ -9,7 +9,7 @@ import Icon from './Icon';
 import { enablePush, pushIsOn, pushSupported } from '../lib/notify';
 import { useEffect } from 'react';
 
-export type Tab = { path: string; label: string; icon: string; element: ReactNode };
+export type Tab = { path: string; label: string; icon: string; element: ReactNode; hidden?: boolean };
 
 const NAMES: Record<Role, string> = { admin: 'Admin', finance: 'Finance', coach: 'Coach', member: 'Member' };
 const SHOW: Role[] = ['admin', 'finance', 'coach', 'member'];
@@ -101,12 +101,12 @@ export default function Shell({ label, tabs, wide }: { who?: string; label: stri
         </Routes>
       </main>
       <nav className="tabs" aria-label="Sections">
-        {tabs.map(t => (
+        {tabs.filter(t => !t.hidden).map(t => (
           <NavLink key={t.path} to={t.path.replace('/*', '')} className={({ isActive }) => isActive ? 'on' : ''}>
             <Icon name={t.icon} />{t.label}</NavLink>
         ))}
       </nav>
-      <Tour label={label} open={tour} onClose={() => setTour(false)} paths={tabs.map(t => ({ path: t.path.replace('/*', ''), label: t.label }))} />
+      <Tour label={label} open={tour} onClose={() => setTour(false)} paths={tabs.filter(t => !t.hidden).map(t => ({ path: t.path.replace('/*', ''), label: t.label }))} />
     </div>
   );
 }

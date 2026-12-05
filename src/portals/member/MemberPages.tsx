@@ -19,7 +19,13 @@ import SlotRequest from './Request';
 
 const fmt = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
 const pill = (s: string) => <span className={'pill ' + (/approved|paid|enrolled|confirmed|scheduled/i.test(s) ? 'ok' : /declined|cancel|expired/i.test(s) ? 'bad' : 'warn')}>{s}</span>;
-const NoKids = () => <div className="empty">Student profiles will show here once SHERO links them to this email. You can ask for that under Profiles.</div>;
+const NoKids = () => <JoinCard />;
+// For accounts with no student yet: join classes, or ask SHERO to link an existing student.
+export function JoinCard() {
+  return <div className="card joincard"><b>Train with SHERO</b>
+    <div className="small">Register a student for taekwondo classes. Pick a package and class times, and we'll email the first invoice once SHERO confirms. Already a SHERO student? Ask us to link them under Profiles.</div>
+    <div className="btns"><Link className="btn" to="/member/join">Join SHERO classes</Link></div></div>;
+}
 
 // ── Schedule: upcoming classes, sign-ups for events and extra training, class requests ──
 const STABS = ['Calendar', 'Extra classes & events', 'Private & rentals', 'Join a class'];
@@ -205,13 +211,13 @@ function PayDialog({ c, uid, email, onClose, onDone }: { c: Record<string, any>;
 // ── Shop ──
 export function MemberShop() {
   const fam = useFamily();
-  const { data: orders } = useLoad('member-orders:' + fam.email, async () => (await supabase.from('merch_orders').select('id,created_at,status,total_php').eq('email', fam.email).order('created_at', { ascending: false }).limit(10)).data ?? []);
+  const { data: orders } = useLoad('member-orders:' + fam.email, async () => (await supabase.from('merch_orders').select('id,created_at,status,total_php,items,fulfillment').eq('email', fam.email).order('created_at', { ascending: false }).limit(20)).data ?? []);
   return <Routes>
     <Route path="order/:id" element={<><h2 className="h">Your order</h2><OrderPage framed={false} /></>} />
     <Route path="*" element={<>
       <ShopCatalog name={fam.data?.students[0]?.contact_name ?? ''} email={fam.email} base="/member/shop" />
-      {!!orders?.length && <><h3 className="sec">Your orders</h3><div className="card flush"><div className="list">{orders.map(o =>
-        <a className="item" key={o.id} href={`/member/shop/order/${o.id}`}><div className="grow"><div className="title">{peso(o.total_php)}</div><div className="sub">{String(o.created_at).slice(0, 10)}</div></div>{pill(o.status)}</a>)}</div></div></>}</>} />
+      {!!orders?.length && <><h3 className="sec" id="orders">My orders</h3><div className="card flush"><div className="list">{orders.map(o =>
+        <a className="item" key={o.id} href={`/member/shop/order/${o.id}`}><div className="grow"><div className="title wrap">{(o.items ?? []).filter((i: { sku: string }) => i.sku !== 'DELIVERY').map((i: { qty: number; name: string }) => `${i.qty}× ${i.name}`).join(', ')}</div><div className="sub">{new Date(o.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })} · {peso(o.total_php)} · {String(o.fulfillment ?? '').startsWith('Delivery') ? 'Delivery' : 'Pickup'}</div></div>{pill(o.status)}</a>)}</div></div></>}</>} />
   </Routes>;
 }
 
@@ -247,8 +253,8 @@ export function MemberProfiles() {
         <div className="btns">{req ? <span className="pill warn">Package change requested</span> : <button className="btn ghost sm" onClick={() => setPkgFor(s)}>Change package</button>}</div>
       </div>;
     })}
-    <div className="card"><b>Another student to add?</b><div className="small">Ask SHERO to link another student to this email.</div>
-      <div className="btns"><button className="btn ghost sm" onClick={() => setLink(true)}>Ask to link a student</button></div>
+    <div className="card"><b>Another student to add?</b><div className="small">Register a new student for classes, or ask SHERO to link a student who already trains with us.</div>
+      <div className="btns"><Link className="btn sm" to="/member/join">Register a new student</Link><button className="btn ghost sm" onClick={() => setLink(true)}>Ask to link a student</button></div>
       {data.links.map(l => <div key={l.id} className="row"><span className="grow small">{l.student_name}</span>{pill(l.status)}</div>)}</div>
     <div className="small">To update details like contacts or emergency info, message SHERO.</div>
     {pkgFor && <PackageDialog s={pkgFor} pkgs={data.pkgs} email={fam.email} onClose={() => setPkgFor(null)} onDone={() => { setPkgFor(null); refresh(); }} />}

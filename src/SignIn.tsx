@@ -9,9 +9,18 @@ export default function SignIn() {
   const [password, setPassword] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
+  const [mode, setMode] = useState<'in' | 'up'>(() => new URLSearchParams(location.search).get('new') ? 'up' : 'in');
 
   async function submit(e: FormEvent) {
     e.preventDefault(); setBusy(true); setMsg('');
+    if (mode === 'up') {
+      if (password.length < 8) { setBusy(false); return setMsg('Use at least 8 characters for your password.'); }
+      const { data, error } = await supabase.auth.signUp({ email: email.trim().toLowerCase(), password, options: { emailRedirectTo: location.origin } });
+      setBusy(false);
+      if (error) return setMsg(/registered|exists/i.test(error.message) ? 'That email already has an account. Sign in instead, or tap Forgot password.' : friendly(error.message));
+      if (!data.session) setMsg('Almost done: open the email we just sent to confirm your account, then you are in.');
+      return;
+    }
     const { error } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     setBusy(false);
     if (error) setMsg('That email and password don\'t match. If you have never set a password, use "Email me a sign-in link".');
@@ -39,20 +48,25 @@ export default function SignIn() {
     <div className="signin">
       <div className="brand" role="img" aria-label="SHERO" />
       <form className="panel" onSubmit={submit}>
-        <h1>Sign in</h1>
-        <p className="lead">Use the email you gave SHERO.</p>
+        <h1>{mode === 'up' ? 'Create your account' : 'Sign in'}</h1>
+        <p className="lead">{mode === 'up' ? 'Shop SHERO merch, read the Feed, and register for taekwondo classes.' : 'Use the email you gave SHERO.'}</p>
         {GOOGLE && <><button type="button" className="gbtn" onClick={google}>Continue with Google</button>
         <div className="or">or use email</div></>}
         <div className="field"><label htmlFor="em">Email address</label>
           <input id="em" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required /></div>
         <div className="field"><label htmlFor="pw">Password</label>
-          <input id="pw" type="password" autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} required /></div>
-        <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
-        <button type="button" className="btn ghost" onClick={link} disabled={busy}>Email me a sign-in link</button>
-        <button type="button" className="linkbtn" onClick={reset}>Forgot password?</button>
+          <input id="pw" type="password" autoComplete={mode === 'up' ? 'new-password' : 'current-password'} value={password} onChange={e => setPassword(e.target.value)} required /></div>
+        {mode === 'up' ? <>
+          <button className="btn" disabled={busy}>{busy ? 'Creating…' : 'Create account'}</button>
+          <button type="button" className="linkbtn" onClick={() => { setMode('in'); setMsg(''); }}>I already have an account</button>
+        </> : <>
+          <button className="btn" disabled={busy}>{busy ? 'Signing in…' : 'Sign in'}</button>
+          <button type="button" className="btn ghost" onClick={link} disabled={busy}>Email me a sign-in link</button>
+          <button type="button" className="linkbtn" onClick={reset}>Forgot password?</button>
+        </>}
         {msg && <p className="small" role="status" style={{ margin: 0 }}>{msg}</p>}
       </form>
-      <p className="small" style={{ textAlign: 'center' }}>New to SHERO? <a href="/register">Register here</a> · <a href="/shop">Visit the shop</a></p>
+      {mode === 'in' && <p className="small" style={{ textAlign: 'center' }}>New to SHERO? <button type="button" className="linkbtn" onClick={() => { setMode('up'); setMsg(''); }}>Create an account</button> · <a href="/shop">Visit the shop</a></p>}
       <InstallBanner dismissible={false} />
       <p className="foot">SHERO Taekwondo</p>
     </div>

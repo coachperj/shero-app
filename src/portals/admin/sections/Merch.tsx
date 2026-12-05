@@ -1,3 +1,4 @@
+import { notify } from '../../../lib/notify';
 import { useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { useLoad } from '../../../lib/useQuery';
@@ -29,6 +30,9 @@ function useStock() {
   });
 }
 
+// The customer gets one email for each of these statuses.
+const STATUS_MAIL = ['Paid', 'Ready for pickup', 'Shipped', 'Completed', 'Cancelled'];
+
 export default function Merch() {
   const [t, setT] = useSubTab(TABS, ALIAS);
   const [iv, setIv] = useView(IV, ALIAS); const [sv, setSv] = useView(SV, ALIAS);
@@ -43,7 +47,7 @@ export default function Merch() {
     {t === 'Inventory' && iv === 'All items' && (stock.data ? <Inventory stock={stock.data as StockRow[]} onChange={() => stock.refresh()} /> : <Loading error={stock.error} />)}
     {t === 'Sales' && sv === 'POS' && (stock.data ? <POS stock={stock.data} onDone={() => stock.refresh()} /> : <Loading />)}
     {t === 'Sales' && sv === 'Orders' && <Records table="merch_orders" title="Orders" fields={F.merch_orders} noAdd order={[{ col: 'created_at', asc: false }]} cacheKey="rec:orders"
-      afterSave={() => stock.refresh()} search={r => [r.name, r.email, r.status, r.legacy_id].join(' ')}
+      afterSave={r => { stock.refresh(); if (STATUS_MAIL.includes(r.status)) notify({ kind: 'order-status', id: r.id }); }} search={r => [r.name, r.email, r.status, r.legacy_id].join(' ')}
       columns={[
         { label: 'Date', render: r => String(r.created_at).slice(0, 10), className: 'nowrap' },
         { label: 'Customer', render: r => <><b>{r.name}</b><div className="muted">{r.email}</div></> },
@@ -55,7 +59,7 @@ export default function Merch() {
     {t === 'Sales' && sv === 'Payment proofs' && <Records table="merch_orders" title="Shop payments to check" noAdd fields={F.merch_orders} cacheKey="rec:mproofs"
       filter={q => q.eq('status', 'For verification')} order={[{ col: 'created_at' }]} empty="No shop payments waiting for checking."
       actions={(r, reload) => <>
-        <button className="btn sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Paid' }).eq('id', r.id); reload(); stock.refresh(); }}>Confirm paid</button>
+        <button className="btn sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Paid' }).eq('id', r.id); notify({ kind: 'order-status', id: r.id }); reload(); stock.refresh(); }}>Confirm paid</button>
         <button className="btn ghost sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Awaiting payment' }).eq('id', r.id); reload(); }}>Reject</button></>}
       columns={[
         { label: 'Customer', render: r => <b>{r.name}</b> },

@@ -8,9 +8,11 @@ export default function Settings() {
   const [pay, setPay] = useState(''); const [qr, setQr] = useState<Qr[]>([]); const [msg, setMsg] = useState('');
   const [label, setLabel] = useState('GCash');
   const [auto, setAuto] = useState('off'); const [drop, setDrop] = useState('700'); const [hours, setHours] = useState(['07:00', '21:00']);
-  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price', 'studio_hours']).then(r => {
+  const [fees, setFees] = useState<[string, string][]>([]);
+  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price', 'studio_hours', 'delivery_fees']).then(r => {
     for (const x of r.data ?? []) {
-      if (x.key === 'payment_qr') setQr(JSON.parse(x.value)); else if (x.key === 'auto_emails') setAuto(x.value);
+      if (x.key === 'delivery_fees') setFees(Object.entries(JSON.parse(x.value || '{}')).map(([k, n]) => [k.replace(/^Delivery · /, ''), String(n)]));
+      else if (x.key === 'payment_qr') setQr(JSON.parse(x.value)); else if (x.key === 'auto_emails') setAuto(x.value);
       else if (x.key === 'dropin_price') setDrop(x.value); else if (x.key === 'studio_hours') setHours(x.value.split('-')); else setPay(x.value);
     }
   }); }, []);
@@ -41,6 +43,16 @@ export default function Settings() {
       <div className="btns"><input id="oh" type="time" step={1800} value={hours[0]} onChange={e => setHours([e.target.value, hours[1]])} style={{ maxWidth: 130 }} aria-label="Opens" />
         <span className="small">to</span><input type="time" step={1800} value={hours[1]} onChange={e => setHours([hours[0], e.target.value])} style={{ maxWidth: 130 }} aria-label="Closes" />
         <button className="btn ghost sm" onClick={() => hours[1] > hours[0] ? setOne('studio_hours', hours.join('-')) : setMsg('Closing time must be after opening time.')}>Save hours</button></div></div>
+  </div>
+  <div className="card">
+    <b>Shop delivery fees</b>
+    <div className="small">Buyers pick pickup (free) or one of these areas at checkout. The fee is added to the order total.</div>
+    {fees.map(([area, fee], i) => <div className="btns" key={i}>
+      <input value={area} onChange={e => setFees(fees.map((x, j) => j === i ? [e.target.value, x[1]] : x))} aria-label="Area" placeholder="Area, e.g. Metro Manila" style={{ maxWidth: 240 }} />
+      <input type="number" min={0} value={fee} onChange={e => setFees(fees.map((x, j) => j === i ? [x[0], e.target.value] : x))} aria-label="Fee in pesos" style={{ maxWidth: 110 }} />
+      <button className="btn ghost sm" onClick={() => setFees(fees.filter((_, j) => j !== i))}>Remove</button></div>)}
+    <div className="btns"><button className="btn ghost sm" onClick={() => setFees([...fees, ['', '']])}>+ Area</button>
+      <button className="btn sm" onClick={() => setOne('delivery_fees', JSON.stringify(Object.fromEntries(fees.filter(([a]) => a.trim()).map(([a, n]) => ['Delivery · ' + a.trim(), Number(n) || 0]))))}>Save fees</button></div>
   </div>
   <div className="card">
     <b>How families pay</b>

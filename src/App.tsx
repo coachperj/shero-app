@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth, type Role } from './lib/auth';
-import { useState } from 'react';
-import { cameFromEmailLink, supabaseConfigured } from './lib/supabase';
+import { useEffect, useState } from 'react';
+import { cameFromEmailLink, supabase, supabaseConfigured } from './lib/supabase';
 import SetPassword from './SetPassword';
 import SignIn from './SignIn';
 import Loading from './components/Loading';
@@ -25,6 +25,18 @@ function Guard({ role, children }: { role: Role; children: JSX.Element }) {
   return children;
 }
 
+// A new account (no portal yet) gets the Member portal, then opens it.
+function Claim() {
+  const [msg, setMsg] = useState('Setting up your account…');
+  useEffect(() => {
+    supabase.rpc('claim_member').then(({ data, error }) => {
+      if (error || !data) return setMsg("This account is switched off. Message SHERO at info@shero.com.ph if that's a mistake.");
+      location.replace('/member/home');
+    });
+  }, []);
+  return <div className="empty">{msg}</div>;
+}
+
 export default function App() {
   const { session, roles, loading } = useAuth();
   const [askPw, setAskPw] = useState(cameFromEmailLink);
@@ -40,7 +52,7 @@ export default function App() {
   return (
     <Routes>
       <Route path="/" element={session ? (landing ? <Navigate to={HOME[landing]} replace /> :
-        <div className="empty">You're signed in, but no portal is linked to this email yet. Ask SHERO admin.</div>) : <SignIn />} />
+        <Claim />) : <SignIn />} />
       <Route path="/member/*" element={<Guard role="member"><MemberPortal /></Guard>} />
       <Route path="/coach/*" element={<Guard role="coach"><CoachPortal /></Guard>} />
       <Route path="/admin/*" element={<Guard role="admin"><AdminPortal /></Guard>} />

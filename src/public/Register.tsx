@@ -5,6 +5,7 @@ import { useLoad } from '../lib/useQuery';
 import { BELTS, peso, time12 } from '../lib/format';
 import { DAY } from '../lib/lookups';
 import { notify } from '../lib/notify';
+import { useAuth } from '../lib/auth';
 import Loading from '../components/Loading';
 
 // Simple branded page for people who aren't signed in (registration form, shop).
@@ -20,6 +21,13 @@ type Pkg = { id: string; name: string; price_php: number; cadence: string; detai
 type Slot = { id: string; day_of_week: number; class_name: string; start_time: string; end_time: string; registration_label: string | null };
 
 export default function Register() {
+  return <PublicFrame title="Register"><RegisterForm /></PublicFrame>;
+}
+
+// The class registration form. In the app (inApp) the signed-in email is used, so families don't type it again.
+export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
+  const { session } = useAuth();
+  const account = inApp ? session?.user.email?.toLowerCase() ?? '' : '';
   const { data, error } = useLoad('register', async () => {
     const [p, s] = await Promise.all([
       supabase.from('packages').select('id,name,price_php,cadence,details').eq('active', true).order('price_php'),
@@ -27,7 +35,7 @@ export default function Register() {
     ]);
     return { pkgs: (p.data ?? []) as Pkg[], slots: (s.data ?? []) as Slot[] };
   });
-  const [v, setV] = useState<Record<string, string>>({ belt: 'White belt', relationship: 'Parent' });
+  const [v, setV] = useState<Record<string, string>>({ belt: 'White belt', relationship: 'Parent', email: account });
   const [classes, setClasses] = useState<string[]>([]);
   const [consent, setConsent] = useState(false);
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
@@ -60,9 +68,11 @@ export default function Register() {
     setDone(true); scrollTo(0, 0);
   }
 
-  if (done) return <PublicFrame title="Register"><div className="notice"><b>Registration sent. Thank you!</b><p>We'll email {v.email} once the enrolment is confirmed, with your first invoice and how to sign in to the SHERO app.</p></div></PublicFrame>;
-  return <PublicFrame title="Register">
-    <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Registration</h2></div>
+  if (done) return <div className="notice"><b>Registration sent. Thank you!</b><p>SHERO will confirm the enrolment and email the first invoice to {v.email}.{inApp ? ' The student will then show on your Home and Profiles.' : ' Sign in to the SHERO app with that email to see classes and payments.'}</p>
+    {inApp && <p><Link to="/member/home">Back to Home</Link> · <button type="button" className="linkbtn" onClick={() => { setDone(false); setV(o => ({ belt: 'White belt', relationship: o.relationship, email: o.email, contact: o.contact ?? '', mobile: o.mobile ?? '', emergency_name: o.emergency_name ?? '', emergency_mobile: o.emergency_mobile ?? '', emergency_relation: o.emergency_relation ?? '' })); setClasses([]); setConsent(false); }}>Register another student</button></p>}</div>;
+  return <>
+    <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">{inApp ? 'Join SHERO classes' : 'Registration'}</h2></div>
+    {!inApp && <div className="small">Already have a SHERO app account? <Link to="/">Sign in</Link> and tap "Join SHERO classes" so your details are filled in.</div>}
     {!data ? <Loading error={error} /> : <form className="card" onSubmit={submit} noValidate>
       <b>Student</b>
       <div className="form">
@@ -74,7 +84,7 @@ export default function Register() {
       <div className="form">
         {F('contact', 'Name')}
         <div className="field"><label htmlFor="r-rel">Relationship to student</label><select id="r-rel" value={v.relationship} onChange={set('relationship')}><option>Parent</option><option>Guardian</option><option>Self (adult student)</option></select></div>
-        {F('email', 'Email (used to sign in to the app)', 'email', { autoComplete: 'email' })}{F('mobile', 'Mobile', 'tel', { autoComplete: 'tel' })}
+        {inApp ? <div className="field"><label>Email</label><input value={account} readOnly aria-readonly="true" /></div> : F('email', 'Email (used to sign in to the app)', 'email', { autoComplete: 'email' })}{F('mobile', 'Mobile', 'tel', { autoComplete: 'tel' })}
       </div>
       <b>Emergency contact</b>
       <div className="form">{F('emergency_name', 'Name')}{F('emergency_mobile', 'Mobile', 'tel')}{F('emergency_relation', 'Relationship')}</div>
@@ -92,5 +102,5 @@ export default function Register() {
       {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
       <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Send registration'}</button>
     </form>}
-  </PublicFrame>;
+  </>;
 }

@@ -1,5 +1,6 @@
+import { useAuth } from '../lib/auth';
 import { useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../lib/useQuery';
 import { manilaToday, peso } from '../lib/format';
@@ -140,8 +141,14 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
   const [v, setV] = useState({ name, email, mobile: '', fulfillment: 'Pickup', address: '' });
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k: string, x: string) => setV(o => ({ ...o, [k]: x }));
+  const fees = useLoad('delivery-fees', async () => {
+    const { data } = await supabase.from('app_settings').select('value').eq('key', 'delivery_fees').maybeSingle();
+    try { return JSON.parse(data?.value ?? '{}') as Record<string, number>; } catch { return {}; }
+  }).data ?? {};
+  const fee = v.fulfillment === 'Pickup' ? 0 : Number(fees[v.fulfillment] ?? 0);
+  const delivery = v.fulfillment !== 'Pickup';
   async function place() {
-    if (v.fulfillment === 'Delivery' && !v.address.trim()) return setMsg('Enter the delivery address.');
+    if (delivery && !v.address.trim()) return setMsg('Enter the delivery address.');
     setBusy(true); setMsg('');
     const { data, error } = await supabase.rpc('place_order', { p_name: v.name, p_email: v.email, p_mobile: v.mobile, p_fulfillment: v.fulfillment, p_address: v.address,
       p_items: lines.map(l => ({ sku: l.sku, qty: l.qty, ...(l.personal ? { personal_name: l.personal } : {}) })) });
@@ -150,17 +157,20 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
     notify({ kind: 'order', id: data });
     onDone(data as string);
   }
-  return <Dialog title="Check out" onClose={onClose} footer={<><b className="grow">Total {peso(total)}</b><button className="btn ghost" onClick={onClose}>Back</button><button className="btn" disabled={busy || !lines.length} onClick={place}>{busy ? 'Placing…' : 'Place order'}</button></>}>
+  return <Dialog title="Check out" onClose={onClose} footer={<><b className="grow">Total {peso(total + fee)}</b><button className="btn ghost" onClick={onClose}>Back</button><button className="btn" disabled={busy || !lines.length} onClick={place}>{busy ? 'Placing…' : 'Place order'}</button></>}>
     <div className="list">{lines.map(l => { const key = l.personal ? `${l.sku}|${l.personal}` : l.sku; return <div className="item" key={key}><div className="grow"><div className="title">{[l.product, l.variant].filter(Boolean).join(' · ')}{l.preorder ? ' (pre-order)' : ''}</div><div className="sub">{[l.color, l.size, l.personal && `Name: ${l.personal}`].filter(Boolean).join(' · ')} · {peso(unit(l))}</div></div>
       <div className="btns"><button className="btn ghost sm icon" aria-label="Less" onClick={() => setQty(key, l.qty - 1)}>−</button><b style={{ alignSelf: 'center', minWidth: 18, textAlign: 'center' }}>{l.qty}</b><button className="btn ghost sm icon" aria-label="More" onClick={() => setQty(key, l.qty + 1)}>+</button></div></div>; })}</div>
     <div className="form">
       <div className="field"><label htmlFor="c-n">Name</label><input id="c-n" value={v.name} onChange={e => set('name', e.target.value)} autoComplete="name" /></div>
       <div className="field"><label htmlFor="c-e">Email</label><input id="c-e" type="email" value={v.email} onChange={e => set('email', e.target.value)} autoComplete="email" /></div>
       <div className="field"><label htmlFor="c-m">Mobile</label><input id="c-m" type="tel" value={v.mobile} onChange={e => set('mobile', e.target.value)} autoComplete="tel" /></div>
-      <div className="field"><label htmlFor="c-f">Pickup or delivery</label><select id="c-f" value={v.fulfillment} onChange={e => set('fulfillment', e.target.value)}><option>Pickup</option><option>Delivery</option></select></div>
-      {v.fulfillment === 'Delivery' && <div className="field full"><label htmlFor="c-a">Delivery address</label><textarea id="c-a" rows={2} value={v.address} onChange={e => set('address', e.target.value)} autoComplete="street-address" /></div>}
+      <div className="field"><label htmlFor="c-f">Pickup or delivery</label><select id="c-f" value={v.fulfillment} onChange={e => set('fulfillment', e.target.value)}>
+        <option value="Pickup">Pickup at the studio · free</option>
+        {Object.entries(fees).map(([k, p]) => <option key={k} value={k}>{k} · {peso(p)}</option>)}</select></div>
+      {delivery && <div className="field full"><label htmlFor="c-a">Delivery address</label><textarea id="c-a" rows={2} value={v.address} onChange={e => set('address', e.target.value)} autoComplete="street-address" /></div>}
     </div>
-    <div className="small">Your items are held for 3 days while you pay. Pickup is at the studio.{lines.some(l => l.preorder) ? ' Pre-order items are made after payment, so they take longer to arrive.' : ''}</div>
+    {fee > 0 && <div className="row small"><span className="grow">Delivery fee</span><b>{peso(fee)}</b></div>}
+    <div className="small">Your items are held for 3 days while you pay.{delivery ? ' We email you when your order ships.' : ' We email you when it is ready to pick up at the studio.'}{lines.some(l => l.preorder) ? ' Pre-order items are made after payment, so they take longer to arrive.' : ''}</div>
     {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
   </Dialog>;
 }
@@ -211,5 +221,8 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
 }
 
 export default function PublicShop() {
+  const { session, roles, loading } = useAuth();
+  // Signed-in families shop inside the app, where their details are filled in and My orders shows.
+  if (!loading && session && roles.includes('member')) return <Navigate to="/member/shop" replace />;
   return <PublicFrame title="SHERO Shop"><ShopCatalog /></PublicFrame>;
 }
