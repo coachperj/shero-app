@@ -6,14 +6,16 @@ import { supabase } from '../lib/supabase';
 type Step = { at?: string; title: string; text: string };
 const T: Record<string, { intro: string; tabs: Record<string, string>; extra?: Step[] }> = {
   Member: {
-    intro: 'Here is a quick look at everything you can do for your family. It takes less than a minute.',
+    intro: 'Here is a quick look at everything you can do in the SHERO app. It takes less than a minute.',
     tabs: {
       home: 'Your next class, payments due and studio news, all on one screen.',
       schedule: 'The class calendar. Tap a day to see classes, book an extra class, or request a private class or studio rental.',
+      join: 'Sign up a student for taekwondo classes. Pick a package and class times, then read and sign the SHERO agreement.',
+      rent: 'Book the studio for your own group. Pick a free time, then pay within 24 hours to confirm it.',
       feed: 'Announcements, photos and birthday greetings from SHERO. React and leave comments.',
-      payments: 'See what is due, scan the GCash or bank QR code, and upload your payment screenshot.',
-      shop: 'Order SHERO shirts and gear. Pay, then send your screenshot.',
-      profiles: "Each child's belt, package and classes. Ask to join a class or change packages here.",
+      payments: 'See what is due, scan the GCash or bank QR code, and upload your payment screenshot. Studio rentals are paid here too.',
+      shop: 'Order SHERO shirts, uniforms and gear, for pickup or delivery. Track your orders under My orders.',
+      profiles: "Each child's belt, package and classes. Ask to join a class, change packages, or register another student here.",
     },
   },
   Coach: {
@@ -35,7 +37,7 @@ const T: Record<string, { intro: string; tabs: Record<string, string>; extra?: S
       members: 'Students, families, registrations and family requests.',
       coaches: 'Coaches, attendance, time logs, requests, substitutes and payroll.',
       merch: 'Shop products, stock and orders.',
-      access: 'Who can sign in to which portal, plus studio settings like hours and payment details.',
+      access: 'Who can sign in to which portal, plus studio settings like hours, payment details, rental rate, delivery fees and the agreement families sign.',
     },
   },
   Finance: {
