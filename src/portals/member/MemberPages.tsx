@@ -211,7 +211,7 @@ function PayDialog({ c, uid, email, onClose, onDone }: { c: Record<string, any>;
 
 // Studio rentals the signed-in person asked for: pay to confirm (a weekly series is paid in one go).
 type Rent = { id: string; series_id: string | null; date: string; start_time: string; end_time: string; activity: string | null; status: string; total_php: number | null; expires_at: string | null };
-function RentalPayments({ uid, email }: { uid: string; email: string }) {
+export function RentalPayments({ uid, email }: { uid: string; email: string }) {
   const { data, refresh } = useLoad('my-rentals:' + email, async () => ((await supabase.from('studio_rentals').select('id,series_id,date,start_time,end_time,activity,status,total_php,expires_at')
     .ilike('requested_by', email).gte('date', addDays(manilaToday(), -60)).order('date')).data ?? []) as Rent[]);
   const [pay, setPay] = useState<Rent[] | null>(null);

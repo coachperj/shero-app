@@ -1,5 +1,7 @@
 // Line icons (24px grid, 1.8 stroke) so the tab bar reads at a glance.
 const P: Record<string, string> = {
+  studio: 'M3 21h18M5 21V8l7-5 7 5v13M9 21v-6h6v6M9 11h.01M15 11h.01',
+  belt: 'M3 10h18v4H3zM10 14l-2 7M14 14l2 7M10 10h4v4h-4z',
   home: 'M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z',
   calendar: 'M4 6h16v15H4zM4 10h16M8 3v4M16 3v4',
   inbox: 'M3 13h5l2 3h4l2-3h5M5 5h14l2 8v6H3v-6z',

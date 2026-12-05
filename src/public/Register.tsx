@@ -75,7 +75,7 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
   if (done) return <div className="notice"><b>Registration sent. Thank you!</b><p>SHERO will confirm the enrolment and email the first invoice to {v.email}.{inApp ? ' The student will then show on your Home and Profiles.' : ' Sign in to the SHERO app with that email to see classes and payments.'}</p>
     {inApp && <p><Link to="/member/home">Back to Home</Link> · <button type="button" className="linkbtn" onClick={() => { setDone(false); setV(o => ({ belt: 'White belt', relationship: o.relationship, email: o.email, contact: o.contact ?? '', mobile: o.mobile ?? '', emergency_name: o.emergency_name ?? '', emergency_mobile: o.emergency_mobile ?? '', emergency_relation: o.emergency_relation ?? '' })); setClasses([]); setConsent(false); }}>Register another student</button></p>}</div>;
   return <>
-    <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">{inApp ? 'Join SHERO classes' : 'Registration'}</h2></div>
+    <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">{inApp ? 'Join SHERO Classes' : 'Registration'}</h2></div>
     {!inApp && <div className="small">Already have a SHERO app account? <Link to="/">Sign in</Link> and tap "Join SHERO classes" so your details are filled in.</div>}
     {!data ? <Loading error={error} /> : <form className="card" onSubmit={submit} noValidate>
       <b>Student</b>
