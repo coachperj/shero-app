@@ -19,7 +19,7 @@ export default function SetPassword({ onDone }: { onDone: () => void }) {
     <div className="brand" role="img" aria-label="SHERO" />
     <p className="sub">You're signed in</p>
     <form className="panel" onSubmit={save}>
-      <h1>Set a password</h1>
+      <h1>Welcome! Set your password</h1>
       <p className="small" style={{ margin: 0 }}>Next time you can sign in right away, without waiting for an email.</p>
       <div className="field"><label htmlFor="np">New password</label>
         <input id="np" type="password" autoComplete="new-password" value={pw} onChange={e => setPw(e.target.value)} /></div>
