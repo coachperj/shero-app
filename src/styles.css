@@ -625,7 +625,6 @@ button.item.rowbtn{width:100%;display:flex;gap:12px;align-items:center;backgroun
   .calday.on .calev em{background:rgba(255,255,255,.16);color:#fff}
   .calday .dots{display:none}
 }
-@media (min-width:1200px){
-  .mcalwrap{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(320px,1fr);gap:24px;align-items:start}
-  .mcalwrap .dayact{margin-top:0}
-}
+/* Equal columns: long class names are cut with "…" instead of stretching a day. */
+.calgrid{grid-template-columns:repeat(7,minmax(0,1fr))}
+.calday{min-width:0;overflow:hidden}
