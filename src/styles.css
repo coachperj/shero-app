@@ -172,7 +172,7 @@ a.card{text-decoration:none}
 .or::before,.or::after{content:"";flex:1;height:1px;background:var(--line)}
 .linkbtn{border:0;background:none;color:var(--plum-2);font-weight:600;font-size:.85rem;padding:6px}
 
-/* Website layout for Admin and Finance on computers: sidebar nav, wide content. */
+/* Website layout for every portal on computers (phones keep the app layout): sidebar nav, wide content. */
 #root:has(.screen.wide){max-width:none}
 @media (min-width:900px){
   .screen.wide{display:grid;grid-template-columns:232px 1fr;grid-template-rows:auto 1fr;height:100%}

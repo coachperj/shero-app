@@ -4,7 +4,7 @@ import Feed from '../../components/Feed';
 import { MemberPayments, MemberProfiles, MemberSchedule, MemberShop } from './MemberPages';
 
 export default function MemberPortal() {
-  return <Shell label="Member" tabs={[
+  return <Shell wide label="Member" tabs={[
     { path: 'home', label: 'Home', icon: 'home', element: <MemberHome /> },
     { path: 'schedule', label: 'Schedule', icon: 'calendar', element: <MemberSchedule /> },
     { path: 'feed', label: 'Feed', icon: 'feed', element: <Feed audience="Members" /> },

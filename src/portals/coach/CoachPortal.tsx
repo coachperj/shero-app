@@ -4,7 +4,7 @@ import Feed from '../../components/Feed';
 import { CoachCalendar, CoachRequests } from './CoachPages';
 
 export default function CoachPortal() {
-  return <Shell label="Coach" tabs={[
+  return <Shell wide label="Coach" tabs={[
     { path: 'today', label: 'Today', icon: 'clock', element: <CoachToday /> },
     { path: 'calendar', label: 'Calendar', icon: 'calendar', element: <CoachCalendar /> },
     { path: 'todo', label: 'To-do', icon: 'check', element: <CoachTodos /> },
