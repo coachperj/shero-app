@@ -470,3 +470,22 @@ h2.h,.h3{overflow-wrap:anywhere}
 }
 .paybtns{display:flex;gap:6px;align-items:center;flex:none}
 .item .sub.wrap{white-space:normal}
+/* Inventory: one card per product and colour, sizes in a grid */
+.prodhead{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.prodtitle{font-size:1rem;display:block}
+.prodhead .pills{display:flex;gap:6px;margin-top:4px}
+.prodhead .btns{display:flex;gap:6px}
+.sizegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px}
+.sizecell{border:1px solid var(--line);border-radius:10px;padding:8px;display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;background:var(--card)}
+.sizecell .sz{font-size:.74rem;color:var(--muted);font-weight:600;white-space:nowrap}
+.sizecell .av{font-size:1.25rem;line-height:1.2}
+.sizecell .rs{font-size:.68rem;color:var(--muted)}
+.sizecell input{width:100%;min-height:30px;padding:4px 6px;text-align:center;font-size:.85rem;margin-top:4px}
+.sizecell.low{border-color:var(--gold,#e8b14a);background:var(--warn-bg)}
+.sizecell.low .av{color:var(--bad)}
+.sizepick{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;margin-bottom:8px}
+.sizeopt{display:flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:10px;padding:4px 8px}
+.sizeopt.on{border-color:var(--plum-2);background:var(--soft)}
+.sizeopt .check{flex:1;font-size:.84rem}
+.sizeopt input[type=number]{width:64px;min-height:30px;padding:4px 6px}
+@media (max-width:600px){.prodhead .btns{width:100%}.prodhead .btns .btn{flex:1}.sizegrid{grid-template-columns:repeat(4,minmax(0,1fr))}}

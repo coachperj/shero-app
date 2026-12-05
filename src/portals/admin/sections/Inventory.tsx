@@ -1,0 +1,163 @@
+import { useMemo, useState } from 'react';
+import { supabase } from '../../../lib/supabase';
+import { peso } from '../../../lib/format';
+import Dialog from '../../../components/Dialog';
+import Icon from '../../../components/Icon';
+
+// Inventory grouped like the order form: product → design and colour → sizes with stock.
+export type StockRow = Record<string, any> & { sku: string; available: number; reserved: number; sold: number };
+const SIZES = ['Kids XS', 'Kids S', 'Kids M', 'Kids L', 'Kids XL', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL', 'Adult 2XL', 'Free size'];
+const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i < 0 ? 99 : i; };
+const keyOf = (r: Record<string, any>) => [r.product, r.variant ?? '', r.color ?? ''].join('|');
+const titleOf = (r: Record<string, any>) => [r.product, r.variant, r.color].filter(Boolean).join(' · ');
+const photo = (p?: string | null) => p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
+const me = async () => (await supabase.auth.getUser()).data.user?.email;
+
+type Group = { key: string; first: StockRow; rows: StockRow[] };
+
+export default function Inventory({ stock, onChange }: { stock: StockRow[]; onChange: () => void }) {
+  const [q, setQ] = useState('');
+  const [form, setForm] = useState<{ mode: 'new' | 'edit' | 'colour'; g?: Group } | null>(null);
+  const groups = useMemo(() => {
+    const m = new Map<string, Group>();
+    for (const r of stock) { const k = keyOf(r); const g = m.get(k) ?? { key: k, first: r, rows: [] }; g.rows.push(r); m.set(k, g); }
+    for (const g of m.values()) { g.rows.sort((a, b) => rank(a.size) - rank(b.size) || String(a.size).localeCompare(String(b.size))); g.first = g.rows.find(r => r.active) ?? g.rows[0]; }
+    return [...m.values()].sort((a, b) => titleOf(a.first).localeCompare(titleOf(b.first)));
+  }, [stock]);
+  const shown = groups.filter(g => !q || (titleOf(g.first) + ' ' + g.rows.map(r => r.sku).join(' ')).toLowerCase().includes(q.toLowerCase()));
+  return <>
+    <div className="toolbar">
+      <h3 className="h3 grow">Products</h3>
+      <input className="search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} aria-label="Search products" />
+      <button className="btn sm" onClick={() => setForm({ mode: 'new' })}><Icon name="plus" size={16} />Product</button>
+    </div>
+    {shown.length === 0 && <div className="card"><div className="empty">No products yet. Tap "+ Product" to add one.</div></div>}
+    {shown.map(g => <ProductCard key={g.key} g={g} onEdit={() => setForm({ mode: 'edit', g })} onColour={() => setForm({ mode: 'colour', g })} onChange={onChange} />)}
+    {form && <ProductForm mode={form.mode} g={form.g} existing={stock} onClose={() => setForm(null)} onSaved={() => { setForm(null); onChange(); }} />}
+  </>;
+}
+
+function ProductCard({ g, onEdit, onColour, onChange }: { g: Group; onEdit: () => void; onColour: () => void; onChange: () => void }) {
+  const f = g.first;
+  const rows = g.rows.filter(r => r.active);
+  const [adj, setAdj] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
+  const changes = Object.entries(adj).map(([sku, v]) => [sku, Math.trunc(Number(v))] as const).filter(([, n]) => n);
+  const total = rows.reduce((s, r) => s + r.available, 0);
+  async function save() {
+    setBusy(true);
+    const by = await me();
+    for (const [sku, n] of changes) {
+      const r = g.rows.find(x => x.sku === sku)!;
+      const { error } = await supabase.from('merch_inventory').update({ stock_added: Number(r.stock_added) + n }).eq('sku', sku);
+      if (error) { setBusy(false); return alert(error.message); }
+      await supabase.from('merch_stock_moves').insert({ sku, change: n, reason: n > 0 ? 'Stock received' : 'Stock removed', by_email: by });
+    }
+    setBusy(false); setAdj({}); onChange();
+  }
+  return <div className="card prodcard">
+    <div className="prodhead">
+      {f.photo_path ? <img className="thumb lg" alt="" src={photo(f.photo_path)} /> : <div className="thumb lg" />}
+      <div className="grow">
+        <b className="prodtitle">{titleOf(f)}</b>
+        <div className="small">{peso(f.price_php)}{f.personalize_php ? ` · name printing +${peso(f.personalize_php)}` : ''} · {total} available</div>
+        <div className="pills">{f.preorder && <span className="pill n">Pre-order</span>}{!rows.length && <span className="pill warn">Not selling</span>}</div>
+      </div>
+      <div className="btns"><button className="btn ghost sm" onClick={onColour}><Icon name="plus" size={14} />Colour</button><button className="btn ghost sm" onClick={onEdit}>Edit</button></div>
+    </div>
+    {rows.length > 0 && <div className="sizegrid">
+      {rows.map(r => { const low = r.available <= Number(r.low_stock ?? 0); return <div key={r.sku} className={'sizecell' + (low ? ' low' : '')}>
+        <span className="sz">{r.size || 'One size'}</span>
+        <b className="av">{r.available}</b>
+        <span className="rs">{r.reserved ? `${r.reserved} held · ` : ''}{r.sold} sold</span>
+        <input type="number" inputMode="numeric" placeholder="±" aria-label={`Add or remove stock, ${r.size}`} value={adj[r.sku] ?? ''} onChange={e => setAdj({ ...adj, [r.sku]: e.target.value })} />
+      </div>; })}
+    </div>}
+    {changes.length > 0 && <div className="row"><span className="small grow">{changes.map(([sku, n]) => `${g.rows.find(x => x.sku === sku)?.size}: ${n > 0 ? '+' : ''}${n}`).join(' · ')}</span>
+      <button className="btn ghost sm" onClick={() => setAdj({})}>Clear</button><button className="btn sm" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save stock'}</button></div>}
+  </div>;
+}
+
+const code = (s: string, n = 6) => s.toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().replace(/\s+/g, '').slice(0, n);
+const initials = (s: string) => s.toUpperCase().split(/\s+/).filter(Boolean).map(w => w[0]).join('').replace(/[^A-Z0-9]/g, '');
+
+function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'edit' | 'colour'; g?: Group; existing: StockRow[]; onClose: () => void; onSaved: () => void }) {
+  const f = g?.first;
+  const [v, setV] = useState({
+    product: f?.product ?? '', variant: f?.variant ?? '', color: mode === 'colour' ? '' : f?.color ?? '', product_type: f?.product_type ?? 'Apparel',
+    price_php: f ? String(f.price_php) : '', personalize_php: f?.personalize_php ? String(f.personalize_php) : '', low_stock: String(f?.low_stock ?? 2),
+    preorder: f?.preorder ?? false, active: mode === 'edit' ? g!.rows.some(r => r.active) : true, photo_path: mode === 'colour' ? '' : f?.photo_path ?? '',
+  });
+  const had = mode === 'edit' ? g!.rows : [];
+  const startSizes = mode === 'new' ? ['Kids S', 'Kids M', 'Kids L', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL']
+    : mode === 'colour' ? g!.rows.filter(r => r.active).map(r => r.size) : had.filter(r => r.active).map(r => r.size);
+  const [sizes, setSizes] = useState<string[]>(startSizes);
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [extra, setExtra] = useState('');
+  const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
+  const all = [...new Set([...SIZES, ...had.map(r => r.size), ...sizes])].filter(Boolean).sort((a, b) => rank(a) - rank(b));
+  const set = (k: string, x: unknown) => setV({ ...v, [k]: x });
+  const toggle = (s: string) => setSizes(sizes.includes(s) ? sizes.filter(x => x !== s) : [...sizes, s]);
+  async function upload(file?: File) {
+    if (!file) return; if (file.size > 5 * 1024 * 1024) return alert('Use a photo under 5 MB.');
+    const path = `${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+    const { error } = await supabase.storage.from('merch').upload(path, file, { contentType: file.type });
+    if (error) return alert(error.message); set('photo_path', path);
+  }
+  async function save() {
+    if (!v.product.trim()) return setMsg('Enter the product name.');
+    if (!(Number(v.price_php) >= 0) || v.price_php === '') return setMsg('Enter the price.');
+    if (!sizes.length) return setMsg('Pick at least one size.');
+    const key = keyOf({ product: v.product.trim(), variant: v.variant.trim() || null, color: v.color.trim() || null });
+    if (mode !== 'edit' && existing.some(r => keyOf(r) === key)) return setMsg('That product and colour already exists. Use Edit on its card instead.');
+    setBusy(true); setMsg('');
+    const base = { product: v.product.trim(), variant: v.variant.trim() || null, color: v.color.trim() || null, product_type: v.product_type,
+      price_php: Number(v.price_php), personalize_php: v.personalize_php ? Number(v.personalize_php) : null, low_stock: Number(v.low_stock) || 0,
+      preorder: v.preorder, photo_path: v.photo_path || null };
+    const taken = new Set(existing.map(r => r.sku));
+    const by = await me();
+    // Sizes already on this product: update details, switch sizes on or off.
+    for (const r of had) {
+      const { error } = await supabase.from('merch_inventory').update({ ...base, active: v.active && sizes.includes(r.size) }).eq('sku', r.sku);
+      if (error) { setBusy(false); return setMsg(error.message); }
+    }
+    // New sizes: one item per size, with its starting stock.
+    const prefix = [code(base.product, 3), base.variant ? code(base.variant) : '', base.color ? initials(base.color) : ''].filter(Boolean).join('-');
+    for (const s of sizes.filter(s => !had.some(r => r.size === s))) {
+      let sku = `${prefix}-${code(s, 10)}`; let i = 2; while (taken.has(sku)) sku = `${prefix}-${code(s, 10)}-${i++}`; taken.add(sku);
+      const n = Math.max(0, Math.trunc(Number(qty[s]) || 0));
+      const { error } = await supabase.from('merch_inventory').insert({ ...base, sku, size: s, stock_added: n, active: v.active });
+      if (error) { setBusy(false); return setMsg(error.message); }
+      if (n) await supabase.from('merch_stock_moves').insert({ sku, change: n, reason: 'Starting stock', by_email: by });
+    }
+    setBusy(false); onSaved();
+  }
+  const title = mode === 'new' ? 'Add product' : mode === 'colour' ? `Add a colour · ${[f!.product, f!.variant].filter(Boolean).join(' · ')}` : 'Edit product';
+  return <Dialog title={title} onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save'}</button></>}>
+    <div className="form">
+      <div className="field"><label htmlFor="pf-p">Product *</label><input id="pf-p" list="pf-products" value={v.product} onChange={e => set('product', e.target.value)} placeholder="e.g. DRIFIT" />
+        <datalist id="pf-products">{[...new Set(existing.map(r => r.product))].map(p => <option key={p} value={p} />)}</datalist></div>
+      <div className="field"><label htmlFor="pf-v">Design</label><input id="pf-v" value={v.variant} onChange={e => set('variant', e.target.value)} placeholder="e.g. SWIRL" /></div>
+      <div className="field"><label htmlFor="pf-c">Colour</label><input id="pf-c" value={v.color} onChange={e => set('color', e.target.value)} placeholder="e.g. Black White" autoFocus={mode === 'colour'} /></div>
+      <div className="field"><label htmlFor="pf-t">Type</label><select id="pf-t" value={v.product_type} onChange={e => set('product_type', e.target.value)}>{['Apparel', 'Accessory', 'Gear', 'Other'].map(o => <option key={o}>{o}</option>)}</select></div>
+      <div className="field"><label htmlFor="pf-pr">Price (₱) *</label><input id="pf-pr" type="number" inputMode="decimal" value={v.price_php} onChange={e => set('price_php', e.target.value)} /></div>
+      <div className="field"><label htmlFor="pf-n">Name printing (₱)</label><input id="pf-n" type="number" inputMode="decimal" value={v.personalize_php} onChange={e => set('personalize_php', e.target.value)} placeholder="Blank = not offered" /></div>
+      <div className="field"><label htmlFor="pf-l">Low-stock alert at</label><input id="pf-l" type="number" inputMode="numeric" value={v.low_stock} onChange={e => set('low_stock', e.target.value)} /></div>
+      <div className="field"><label>&nbsp;</label><label className="check"><input type="checkbox" checked={v.preorder} onChange={e => set('preorder', e.target.checked)} />Pre-order (sell without stock)</label>
+        <label className="check"><input type="checkbox" checked={v.active} onChange={e => set('active', e.target.checked)} />Selling</label></div>
+      <div className="field full"><label>Photo</label><div className="row">{v.photo_path ? <img src={photo(v.photo_path)} alt="" className="thumb lg" /> : <div className="thumb lg" />}
+        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => upload(e.target.files?.[0])} /></div></div>
+      <div className="field full"><label>Sizes{mode !== 'edit' ? ' and starting stock' : ''}</label>
+        <div className="sizepick">{all.map(s => { const on = sizes.includes(s), old = had.some(r => r.size === s); return <div key={s} className={'sizeopt' + (on ? ' on' : '')}>
+          <label className="check"><input type="checkbox" checked={on} onChange={() => toggle(s)} />{s}</label>
+          {on && !old && <input type="number" inputMode="numeric" min={0} placeholder="Stock" aria-label={`Starting stock, ${s}`} value={qty[s] ?? ''} onChange={e => setQty({ ...qty, [s]: e.target.value })} />}
+          {on && old && <span className="small">{had.find(r => r.size === s)!.available} in stock</span>}
+        </div>; })}</div>
+        <div className="row"><input placeholder="Another size, e.g. Adult 3XL" value={extra} onChange={e => setExtra(e.target.value)} />
+          <button className="btn ghost sm" onClick={() => { const s = extra.trim(); if (s && !sizes.includes(s)) setSizes([...sizes, s]); setExtra(''); }}>Add size</button></div>
+        {mode === 'edit' && <span className="small">Unticking a size stops selling it. Its sales history stays. Change stock on the card.</span>}
+      </div>
+    </div>
+    {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
+  </Dialog>;
+}

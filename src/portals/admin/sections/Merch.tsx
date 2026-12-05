@@ -6,6 +6,7 @@ import Records, { Status, type Row } from '../../../components/Records';
 import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
+import Inventory, { type StockRow } from './Inventory';
 
 const TABS = ['Inventory', 'Sales'];
 const IV = ['All items', 'Low stock', 'Stock history'], SV = ['POS', 'Orders', 'Payment proofs'];
@@ -39,28 +40,7 @@ export default function Merch() {
     <SubTabs tabs={TABS} cur={t} set={setT} />
     {t === 'Inventory' && <Views views={IV} cur={iv} set={setIv} />}
     {t === 'Sales' && <Views views={SV} cur={sv} set={setSv} />}
-    {t === 'Inventory' && iv === 'All items' && <Records table="merch_inventory" idKey="sku" title="Inventory" fields={F.merch_inventory} addLabel="Stock variant"
-      defaults={{ active: true, stock_added: 0, low_stock: 2 }} order={[{ col: 'product' }, { col: 'size' }]} cacheKey="rec:inv"
-      search={r => [r.sku, r.product, r.variant, r.color, r.size].join(' ')}
-      afterSave={() => stock.refresh()}
-      actions={(r, reload) => <button className="btn ghost sm" onClick={async () => {
-        const n = Number(prompt(`Add how many to ${r.product} ${r.size ?? ''}? (use a minus number to remove)`, '1'));
-        if (!n) return;
-        const { error } = await supabase.from('merch_inventory').update({ stock_added: Number(r.stock_added) + n }).eq('sku', r.sku);
-        if (error) return alert(error.message);
-        await supabase.from('merch_stock_moves').insert({ sku: r.sku, change: n, reason: n > 0 ? 'Stock received' : 'Stock removed', by_email: (await supabase.auth.getUser()).data.user?.email });
-        reload(); stock.refresh();
-      }}>Stock ±</button>}
-      columns={[
-        { label: 'Product', render: r => <div className="row">{r.photo_path ? <img className="thumb" alt="" src={supabase.storage.from('merch').getPublicUrl(r.photo_path).data.publicUrl} /> : <div className="thumb" />}<b>{r.product}</b></div> },
-        { label: 'Variant', render: r => [r.variant, r.color, r.size].filter(Boolean).join(' · ') },
-        { label: 'SKU', render: r => <span className="muted">{r.sku}</span> },
-        { label: 'Price', render: r => peso(r.price_php), className: 'num' },
-        { label: 'Available', render: r => { const a = avail(r.sku); return a ? <b style={a.available <= r.low_stock ? { color: 'var(--bad)' } : undefined}>{a.available}</b> : ''; }, className: 'num' },
-        { label: 'Reserved', render: r => avail(r.sku)?.reserved ?? '', className: 'num' },
-        { label: 'Sold', render: r => avail(r.sku)?.sold ?? '', className: 'num' },
-        { label: 'Selling', render: r => r.active ? <Status s="Yes" /> : <Status s="No" /> },
-      ]} />}
+    {t === 'Inventory' && iv === 'All items' && (stock.data ? <Inventory stock={stock.data as StockRow[]} onChange={() => stock.refresh()} /> : <Loading error={stock.error} />)}
     {t === 'Sales' && sv === 'POS' && (stock.data ? <POS stock={stock.data} onDone={() => stock.refresh()} /> : <Loading />)}
     {t === 'Sales' && sv === 'Orders' && <Records table="merch_orders" title="Orders" fields={F.merch_orders} noAdd order={[{ col: 'created_at', asc: false }]} cacheKey="rec:orders"
       afterSave={() => stock.refresh()} search={r => [r.name, r.email, r.status, r.legacy_id].join(' ')}
