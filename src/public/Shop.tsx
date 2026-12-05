@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../lib/useQuery';
@@ -9,7 +9,7 @@ import Dialog from '../components/Dialog';
 import { PublicFrame } from './Register';
 import PayInfo from '../components/PayInfo';
 
-type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; preorder: boolean | null; personalize_php: number | null };
+type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; preorder: boolean | null; personalize_php: number | null };
 type Line = Item & { qty: number; personal: string };
 const photo = (p: string | null) => p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
 
@@ -17,15 +17,16 @@ const photo = (p: string | null) => p ? supabase.storage.from('merch').getPublic
 export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: string; email?: string; base?: string }) {
   const nav = useNavigate();
   const { data, error } = useLoad('shop', async () => {
-    const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,price_php,photo_path,preorder,personalize_php').eq('active', true).order('product');
+    const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,price_php,photo_path,photo_paths,preorder,personalize_php').eq('active', true).order('product');
     if (r.error) throw r.error; return r.data as Item[];
   });
   // Cart key is the SKU, plus the printed name when the item is personalised.
   const [cart, setCart] = useState<Record<string, number>>({});
   const [checkout, setCheckout] = useState(false);
   if (!data) return <Loading error={error} />;
-  // Group sizes and colours of the same product into one card.
-  const products = [...new Set(data.map(d => d.product))].map(p => ({ name: p, variants: data.filter(d => d.product === p) }));
+  // One card per product design (e.g. DRIFIT · SWIRL); colours and sizes are picked on the card.
+  const keyOf = (d: Item) => d.product + '|' + (d.variant ?? '');
+  const products = [...new Set(data.map(keyOf))].map(k => { const variants = data.filter(d => keyOf(d) === k).sort((a, b) => rank(a.size) - rank(b.size)); return { name: [variants[0].product, variants[0].variant].filter(Boolean).join(' · '), variants }; });
   const lines: Line[] = Object.entries(cart).filter(([, q]) => q > 0).map(([key, qty]) => { const [sku, personal = ''] = key.split('|'); return { ...data.find(d => d.sku === sku)!, qty, personal }; });
   const unit = (l: Line) => Number(l.price_php) + (l.personal ? Number(l.personalize_php ?? 0) : 0);
   const total = lines.reduce((n, l) => n + l.qty * unit(l), 0);
@@ -34,7 +35,7 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
     <div className="shopgrid">{products.map(p => <ProductCard key={p.name} p={p} add={sku => setCart(c => ({ ...c, [sku]: (c[sku] ?? 0) + 1 }))} />)}</div>
     {lines.length > 0 && <div className="cartbar card">
       <div className="grow"><b>{lines.reduce((n, l) => n + l.qty, 0)} items · {peso(total)}</b>
-        <div className="small">{lines.map(l => `${l.qty}× ${l.product}${l.size ? ' ' + l.size : ''}${l.personal ? ` "${l.personal}"` : ''}`).join(', ')}</div></div>
+        <div className="small">{lines.map(l => `${l.qty}× ${[l.product, l.variant, l.color].filter(Boolean).join(' ')}${l.size ? ' ' + l.size : ''}${l.personal ? ` "${l.personal}"` : ''}`).join(', ')}</div></div>
       <button className="btn ghost sm" onClick={() => setCart({})}>Clear</button>
       <button className="btn" onClick={() => setCheckout(true)}>Check out</button>
     </div>}
@@ -43,19 +44,49 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
   </>;
 }
 
+const SIZES = ['Kids XS', 'Kids S', 'Kids M', 'Kids L', 'Kids XL', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL', 'Adult 2XL', 'Free size'];
+const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i < 0 ? 99 : i; };
+const pics = (x: Item) => (x.photo_paths?.length ? x.photo_paths : x.photo_path ? [x.photo_path] : []);
+
+// Swipeable photos with dots (and arrows on computers).
+function Carousel({ photos, alt }: { photos: string[]; alt: string }) {
+  const ref = useRef<HTMLDivElement>(null); const [i, setI] = useState(0);
+  const go = (n: number) => { const el = ref.current; if (!el) return; const j = (n + photos.length) % photos.length; el.scrollTo({ left: j * el.clientWidth, behavior: 'smooth' }); };
+  if (!photos.length) return <div className="carousel"><div className="ph" aria-hidden="true" /></div>;
+  return <div className="carousel">
+    <div className="track" ref={ref} onScroll={e => setI(Math.round(e.currentTarget.scrollLeft / Math.max(1, e.currentTarget.clientWidth)))}>
+      {photos.map((p, k) => <img key={p + k} src={photo(p)} alt={k ? '' : alt} loading="lazy" />)}</div>
+    {photos.length > 1 && <>
+      <button type="button" className="cnav prev" aria-label="Previous photo" onClick={() => go(i - 1)}>‹</button>
+      <button type="button" className="cnav next" aria-label="Next photo" onClick={() => go(i + 1)}>›</button>
+      <div className="dots">{photos.map((_, k) => <button type="button" key={k} aria-label={`Photo ${k + 1}`} className={k === i ? 'on' : ''} onClick={() => go(k)} />)}</div></>}
+  </div>;
+}
+
 function ProductCard({ p, add }: { p: { name: string; variants: Item[] }; add: (key: string) => void }) {
-  const [sku, setSku] = useState(p.variants[0].sku); const [nm, setNm] = useState('');
-  const v = p.variants.find(x => x.sku === sku)!;
-  const img = photo(v.photo_path) || photo(p.variants.find(x => x.photo_path)?.photo_path ?? null);
-  const label = (x: Item) => [x.variant, x.color, x.size].filter(Boolean).join(' · ') || 'One size';
+  const colours = [...new Set(p.variants.map(x => x.color ?? ''))];
+  const [colour, setColour] = useState(colours[0]);
+  const sizes = p.variants.filter(x => (x.color ?? '') === colour);
+  const [sku, setSku] = useState(sizes.length === 1 ? sizes[0].sku : '');
+  const [nm, setNm] = useState(''); const [added, setAdded] = useState(false);
+  const v = sizes.find(x => x.sku === sku) ?? sizes[0];
+  // Photos of the chosen colour first, then the other colours.
+  const photos = [...new Set([...sizes.flatMap(pics), ...p.variants.flatMap(pics)])];
+  const pickColour = (c: string) => { setColour(c); const s = p.variants.filter(x => (x.color ?? '') === c); const same = s.find(x => x.size === p.variants.find(y => y.sku === sku)?.size); setSku(same?.sku ?? (s.length === 1 ? s[0].sku : '')); };
   return <div className="card product">
-    {img ? <img src={img} alt={p.name} loading="lazy" /> : <div className="ph" aria-hidden="true" />}
-    <b>{p.name}</b>
-    <div className="row"><span className="grow">{peso(v.price_php)}</span>{v.preorder && <span className="pill warn">Pre-order</span>}</div>
-    {p.variants.length > 1 && <select aria-label={'Option for ' + p.name} value={sku} onChange={e => setSku(e.target.value)} className="search">
-      {p.variants.map(x => <option key={x.sku} value={x.sku}>{label(x)}</option>)}</select>}
-    {v.personalize_php != null && <input className="nameprint" aria-label={'Name to print on ' + p.name} placeholder={`Print a name +${peso(v.personalize_php)}`} maxLength={20} value={nm} onChange={e => setNm(e.target.value.replace('|', ''))} />}
-    <button className="btn sm" onClick={() => { add(nm.trim() && v.personalize_php != null ? `${sku}|${nm.trim().toUpperCase()}` : sku); setNm(''); }}>Add to cart</button>
+    <Carousel photos={photos} alt={p.name} />
+    <div className="pinfo">
+      <div className="row"><b className="grow pname">{p.name}</b>{v.preorder && <span className="pill warn">Pre-order</span>}</div>
+      <div className="pprice">{peso(v.price_php)}</div>
+      {colours.length > 1 && <div className="opt"><span className="optl">Colour{colour ? ': ' + colour : ''}</span>
+        <div className="optchips">{colours.map(c => <button type="button" key={c} className={'ochip' + (c === colour ? ' on' : '')} onClick={() => pickColour(c)}>{c || 'Standard'}</button>)}</div></div>}
+      {colours.length === 1 && colour && <div className="small">Colour: {colour}</div>}
+      {sizes.length > 1 && <div className="opt"><span className="optl">Size</span>
+        <div className="optchips">{sizes.map(x => <button type="button" key={x.sku} className={'ochip' + (x.sku === sku ? ' on' : '')} onClick={() => setSku(x.sku)}>{x.size || 'One size'}</button>)}</div></div>}
+      {v.personalize_php != null && <input className="nameprint" aria-label={'Name to print on ' + p.name} placeholder={`Name on the back (+${peso(v.personalize_php)}, optional)`} maxLength={20} value={nm} onChange={e => setNm(e.target.value.replace('|', ''))} />}
+      <button className="btn" disabled={!sku} onClick={() => { add(nm.trim() && v.personalize_php != null ? `${sku}|${nm.trim().toUpperCase()}` : sku); setNm(''); setAdded(true); setTimeout(() => setAdded(false), 1500); }}>
+        {!sku ? 'Choose a size' : added ? '✓ Added' : 'Add to cart'}</button>
+    </div>
   </div>;
 }
 
@@ -75,7 +106,7 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
     onDone(data as string);
   }
   return <Dialog title="Check out" onClose={onClose} footer={<><b className="grow">Total {peso(total)}</b><button className="btn ghost" onClick={onClose}>Back</button><button className="btn" disabled={busy || !lines.length} onClick={place}>{busy ? 'Placing…' : 'Place order'}</button></>}>
-    <div className="list">{lines.map(l => { const key = l.personal ? `${l.sku}|${l.personal}` : l.sku; return <div className="item" key={key}><div className="grow"><div className="title">{l.product}{l.preorder ? ' (pre-order)' : ''}</div><div className="sub">{[l.color, l.size, l.personal && `Name: ${l.personal}`].filter(Boolean).join(' · ')} · {peso(unit(l))}</div></div>
+    <div className="list">{lines.map(l => { const key = l.personal ? `${l.sku}|${l.personal}` : l.sku; return <div className="item" key={key}><div className="grow"><div className="title">{[l.product, l.variant].filter(Boolean).join(' · ')}{l.preorder ? ' (pre-order)' : ''}</div><div className="sub">{[l.color, l.size, l.personal && `Name: ${l.personal}`].filter(Boolean).join(' · ')} · {peso(unit(l))}</div></div>
       <div className="btns"><button className="btn ghost sm icon" aria-label="Less" onClick={() => setQty(key, l.qty - 1)}>−</button><b style={{ alignSelf: 'center', minWidth: 18, textAlign: 'center' }}>{l.qty}</b><button className="btn ghost sm icon" aria-label="More" onClick={() => setQty(key, l.qty + 1)}>+</button></div></div>; })}</div>
     <div className="form">
       <div className="field"><label htmlFor="c-n">Name</label><input id="c-n" value={v.name} onChange={e => set('name', e.target.value)} autoComplete="name" /></div>

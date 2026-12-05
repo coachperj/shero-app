@@ -87,7 +87,7 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
   const [v, setV] = useState({
     product: f?.product ?? '', variant: f?.variant ?? '', color: mode === 'colour' ? '' : f?.color ?? '', product_type: f?.product_type ?? 'Apparel',
     price_php: f ? String(f.price_php) : '', personalize_php: f?.personalize_php ? String(f.personalize_php) : '', low_stock: String(f?.low_stock ?? 2),
-    preorder: f?.preorder ?? false, active: mode === 'edit' ? g!.rows.some(r => r.active) : true, photo_path: mode === 'colour' ? '' : f?.photo_path ?? '',
+    preorder: f?.preorder ?? false, active: mode === 'edit' ? g!.rows.some(r => r.active) : true, photos: (mode === 'colour' ? [] : f?.photo_paths?.length ? f.photo_paths : f?.photo_path ? [f.photo_path] : []) as string[],
   });
   const had = mode === 'edit' ? g!.rows : [];
   const startSizes = mode === 'new' ? ['Kids S', 'Kids M', 'Kids L', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL']
@@ -99,12 +99,17 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
   const all = [...new Set([...SIZES, ...had.map(r => r.size), ...sizes])].filter(Boolean).sort((a, b) => rank(a) - rank(b));
   const set = (k: string, x: unknown) => setV({ ...v, [k]: x });
   const toggle = (s: string) => setSizes(sizes.includes(s) ? sizes.filter(x => x !== s) : [...sizes, s]);
-  async function upload(file?: File) {
-    if (!file) return; if (file.size > 5 * 1024 * 1024) return alert('Use a photo under 5 MB.');
-    const path = `${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
-    const { error } = await supabase.storage.from('merch').upload(path, file, { contentType: file.type });
-    if (error) return alert(error.message); set('photo_path', path);
+  async function upload(files: File[]) {
+    const added: string[] = [];
+    for (const file of files) {
+      if (file.size > 5 * 1024 * 1024) { alert(`${file.name} is over 5 MB. Use a smaller photo.`); continue; }
+      const path = `${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+      const { error } = await supabase.storage.from('merch').upload(path, file, { contentType: file.type });
+      if (error) { alert(error.message); continue; } added.push(path);
+    }
+    setV(o => ({ ...o, photos: [...o.photos, ...added] }));
   }
+  const movePhoto = (i: number, d: number) => setV(o => { const p = [...o.photos]; const j = i + d; if (j < 0 || j >= p.length) return o; [p[i], p[j]] = [p[j], p[i]]; return { ...o, photos: p }; });
   async function save() {
     if (!v.product.trim()) return setMsg('Enter the product name.');
     if (!(Number(v.price_php) >= 0) || v.price_php === '') return setMsg('Enter the price.');
@@ -114,7 +119,7 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
     setBusy(true); setMsg('');
     const base = { product: v.product.trim(), variant: v.variant.trim() || null, color: v.color.trim() || null, product_type: v.product_type,
       price_php: Number(v.price_php), personalize_php: v.personalize_php ? Number(v.personalize_php) : null, low_stock: Number(v.low_stock) || 0,
-      preorder: v.preorder, photo_path: v.photo_path || null };
+      preorder: v.preorder, photo_path: v.photos[0] ?? null, photo_paths: v.photos };
     const taken = new Set(existing.map(r => r.sku));
     const by = await me();
     // Sizes already on this product: update details, switch sizes on or off.
@@ -158,8 +163,12 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
       <div className="field"><label htmlFor="pf-l">Low-stock alert at</label><input id="pf-l" type="number" inputMode="numeric" value={v.low_stock} onChange={e => set('low_stock', e.target.value)} /></div>
       <div className="field"><label>&nbsp;</label><label className="check"><input type="checkbox" checked={v.preorder} onChange={e => set('preorder', e.target.checked)} />Pre-order (sell without stock)</label>
         <label className="check"><input type="checkbox" checked={v.active} onChange={e => set('active', e.target.checked)} />Selling</label></div>
-      <div className="field full"><label>Photo</label><div className="row">{v.photo_path ? <img src={photo(v.photo_path)} alt="" className="thumb lg" /> : <div className="thumb lg" />}
-        <input type="file" accept="image/png,image/jpeg,image/webp" onChange={e => upload(e.target.files?.[0])} /></div></div>
+      <div className="field full"><label>Photos <span className="small">(the first one is the cover; the shop shows them as a slideshow)</span></label>
+        <div className="photoedit">{v.photos.map((p, i) => <div key={p + i} className="photoitem"><img src={photo(p)} alt="" />
+          <div className="btns"><button type="button" className="btn ghost sm icon" aria-label="Move left" disabled={i === 0} onClick={() => movePhoto(i, -1)}>‹</button>
+            <button type="button" className="btn ghost sm icon" aria-label="Remove photo" onClick={() => setV(o => ({ ...o, photos: o.photos.filter((_, j) => j !== i) }))}>×</button>
+            <button type="button" className="btn ghost sm icon" aria-label="Move right" disabled={i === v.photos.length - 1} onClick={() => movePhoto(i, 1)}>›</button></div></div>)}
+          <label className="photoadd">+ Add photos<input type="file" multiple accept="image/png,image/jpeg,image/webp" onChange={e => { const fl = [...(e.target.files ?? [])]; e.target.value = ''; upload(fl); }} /></label></div></div>
       <div className="field full"><label>Sizes{mode !== 'edit' ? ' and starting stock' : ''}</label>
         <div className="sizepick">{all.map(s => { const on = sizes.includes(s), old = had.some(r => r.size === s); return <div key={s} className={'sizeopt' + (on ? ' on' : '')}>
           <label className="check"><input type="checkbox" checked={on} onChange={() => toggle(s)} />{s}</label>
