@@ -10,7 +10,7 @@ const SIZES = ['Kids XS', 'Kids S', 'Kids M', 'Kids L', 'Kids XL', 'Adult XS', '
 export const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i < 0 ? 99 : i; };
 const keyOf = (r: Record<string, any>) => [r.product, r.variant ?? '', r.color ?? ''].join('|');
 export const titleOf = (r: Record<string, any>) => [r.product, r.variant, r.color].filter(Boolean).join(' · ');
-export const photo = (p?: string | null) => p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
+export const photo = (p?: string | null) => p?.startsWith('/') ? p : p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
 const me = async () => (await supabase.auth.getUser()).data.user?.email;
 
 export type Group = { key: string; first: StockRow; rows: StockRow[] };

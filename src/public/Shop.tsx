@@ -11,7 +11,7 @@ import PayInfo from '../components/PayInfo';
 
 type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; preorder: boolean | null; personalize_php: number | null };
 type Line = Item & { qty: number; personal: string };
-const photo = (p: string | null) => p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
+const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
 
 // Product list with a cart. Used by the public shop page and the Member portal.
 export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: string; email?: string; base?: string }) {
