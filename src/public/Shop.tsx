@@ -9,7 +9,7 @@ import Dialog from '../components/Dialog';
 import { PublicFrame } from './Register';
 import PayInfo from '../components/PayInfo';
 
-type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; preorder: boolean | null; personalize_php: number | null };
+type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; preorder: boolean | null; personalize_php: number | null };
 type Line = Item & { qty: number; personal: string };
 const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
 
@@ -17,7 +17,7 @@ const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storag
 export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: string; email?: string; base?: string }) {
   const nav = useNavigate();
   const { data, error } = useLoad('shop', async () => {
-    const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,price_php,photo_path,photo_paths,preorder,personalize_php').eq('active', true).order('product');
+    const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,product_type,price_php,photo_path,photo_paths,preorder,personalize_php').eq('active', true).order('product');
     if (r.error) throw r.error; return r.data as Item[];
   });
   // Cart key is the SKU, plus the printed name when the item is personalised.
@@ -30,7 +30,7 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
   const keyOf = (d: Item) => d.product + '|' + (d.variant ?? '');
   const products: Product[] = [...new Set(data.map(keyOf))].map(k => {
     const variants = data.filter(d => keyOf(d) === k).sort((a, b) => rank(a.size) - rank(b.size));
-    return { key: k, name: variants[0].variant ? `${variants[0].variant}` : variants[0].product, line: variants[0].variant ? variants[0].product : '', variants, cat: category(variants[0].product) };
+    return { key: k, name: variants[0].variant ? `${variants[0].variant}` : variants[0].product, line: variants[0].variant ? variants[0].product : '', variants, cat: category(variants[0].product, variants[0].product_type) };
   }).sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || a.line.localeCompare(b.line) || a.name.localeCompare(b.name));
   const cats = ['All', ...CATS.filter(c => products.some(p => p.cat === c))];
   const shown = products.filter(p => cat === 'All' || p.cat === cat);
@@ -60,8 +60,8 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
 }
 
 type Product = { key: string; name: string; line: string; variants: Item[]; cat: string };
-const CATS = ['Shirts', 'Jackets & Hoodies', 'Accessories'];
-const category = (p: string) => /jacket|hoodie|sweat/i.test(p) ? 'Jackets & Hoodies' : /tee|shirt|drifit|jersey/i.test(p) ? 'Shirts' : 'Accessories';
+const CATS = ['Shirts', 'Jackets & Hoodies', 'Uniforms', 'Gear', 'Accessories'];
+const category = (p: string, t?: string | null) => t === 'Uniform' || /dobok|uniform/i.test(p) ? 'Uniforms' : t === 'Gear' ? 'Gear' : /jacket|hoodie|sweat/i.test(p) ? 'Jackets & Hoodies' : /tee|shirt|drifit|jersey/i.test(p) ? 'Shirts' : 'Accessories';
 const SIZES = ['Kids XS', 'Kids S', 'Kids M', 'Kids L', 'Kids XL', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL', 'Adult 2XL', 'Free size'];
 const rank = (s?: string | null) => { const i = SIZES.indexOf(String(s ?? '')); return i < 0 ? 99 : i; };
 const pics = (x: Item) => (x.photo_paths?.length ? x.photo_paths : x.photo_path ? [x.photo_path] : []);
