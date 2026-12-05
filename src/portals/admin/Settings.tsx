@@ -9,9 +9,11 @@ export default function Settings() {
   const [label, setLabel] = useState('GCash');
   const [auto, setAuto] = useState('off'); const [drop, setDrop] = useState('700'); const [hours, setHours] = useState(['07:00', '21:00']);
   const [fees, setFees] = useState<[string, string][]>([]);
-  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price', 'studio_hours', 'delivery_fees']).then(r => {
+  const [rent, setRent] = useState('1500');
+  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price', 'studio_hours', 'delivery_fees', 'rental_rate']).then(r => {
     for (const x of r.data ?? []) {
-      if (x.key === 'delivery_fees') setFees(Object.entries(JSON.parse(x.value || '{}')).map(([k, n]) => [k.replace(/^Delivery · /, ''), String(n)]));
+      if (x.key === 'rental_rate') setRent(x.value);
+      else if (x.key === 'delivery_fees') setFees(Object.entries(JSON.parse(x.value || '{}')).map(([k, n]) => [k.replace(/^Delivery · /, ''), String(n)]));
       else if (x.key === 'payment_qr') setQr(JSON.parse(x.value)); else if (x.key === 'auto_emails') setAuto(x.value);
       else if (x.key === 'dropin_price') setDrop(x.value); else if (x.key === 'studio_hours') setHours(x.value.split('-')); else setPay(x.value);
     }
@@ -39,6 +41,9 @@ export default function Settings() {
     <div className="field"><label htmlFor="drop">Price of one class booked outside a package (₱)</label>
       <div className="btns"><input id="drop" type="number" min={0} value={drop} onChange={e => setDrop(e.target.value)} style={{ maxWidth: 140 }} />
         <button className="btn ghost sm" onClick={() => setOne('dropin_price', String(Number(drop) || 0))}>Save price</button></div></div>
+    <div className="field"><label htmlFor="rr">Studio rental rate per hour (₱), charged when someone books the studio in the app</label>
+      <div className="btns"><input id="rr" type="number" min={0} value={rent} onChange={e => setRent(e.target.value)} style={{ maxWidth: 140 }} />
+        <button className="btn ghost sm" onClick={() => setOne('rental_rate', String(Number(rent) || 0))}>Save rate</button></div></div>
     <div className="field"><label htmlFor="oh">Studio hours (families can request private classes and rentals only inside these hours)</label>
       <div className="btns"><input id="oh" type="time" step={1800} value={hours[0]} onChange={e => setHours([e.target.value, hours[1]])} style={{ maxWidth: 130 }} aria-label="Opens" />
         <span className="small">to</span><input type="time" step={1800} value={hours[1]} onChange={e => setHours([hours[0], e.target.value])} style={{ maxWidth: 130 }} aria-label="Closes" />
