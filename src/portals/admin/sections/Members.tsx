@@ -51,15 +51,7 @@ export default function Members() {
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
     {t === 'Requests' && rv === 'Family requests' && <FamilyRequests />}
-    {t === 'Students' && sv === 'Class roster' && <Records table="student_roster" title="Class roster" fields={F.student_roster} addLabel="Add to class"
-      defaults={{ start_date: manilaToday() }} order={[{ col: 'start_date', asc: false }]}
-      search={(r, L) => studentName(L, r.student_id) + slotLabel(L.slots.find(s => s.id === r.slot_id))}
-      columns={[
-        { label: 'Student', render: (r, L) => <b>{studentName(L, r.student_id)}</b> },
-        { label: 'Class', render: (r, L) => slotLabel(L.slots.find(s => s.id === r.slot_id)) },
-        { label: 'From', render: r => r.start_date, className: 'nowrap' },
-        { label: 'Until', render: r => r.end_date ?? 'Ongoing', className: 'nowrap' },
-      ]} />}
+    {t === 'Students' && sv === 'Class roster' && <Roster />}
     {t === 'Attendance' && <StudentAttendance />}
     {t === 'Students' && sv === 'Notes' && <Records table="student_notes" title="Student and class notes" fields={F.student_notes} addLabel="Note"
       defaults={{ target_type: 'Student', date: manilaToday() }} order={[{ col: 'date', asc: false }]}
@@ -203,3 +195,36 @@ function StudentAttendance() {
   </>;
 }
 
+
+// Class roster, one class at a time (or all), with a count of who is currently enrolled.
+function Roster() {
+  const L = useLookups();
+  const [slot, setSlot] = useState(() => { try { return localStorage.getItem('shero:roster-slot') ?? ''; } catch { return ''; } });
+  const pick = (x: string) => { setSlot(x); try { localStorage.setItem('shero:roster-slot', x); } catch { /* blocked */ } };
+  const counts = useLoad('roster-counts', async () => {
+    const t = manilaToday();
+    const { data } = await supabase.from('student_roster').select('slot_id,end_date').lte('start_date', t);
+    const m: Record<string, number> = {};
+    (data ?? []).filter(r => !r.end_date || r.end_date >= t).forEach(r => { m[r.slot_id] = (m[r.slot_id] ?? 0) + 1; });
+    return m;
+  });
+  const slots = (L.data?.slots ?? []).filter(s => s.active || s.id === slot).sort((a, b) => ((a.day_of_week + 6) % 7) - ((b.day_of_week + 6) % 7) || a.start_time.localeCompare(b.start_time));
+  const cur = slots.find(s => s.id === slot);
+  const picker = <select className="search rosterpick" value={slot} onChange={e => pick(e.target.value)} aria-label="Class">
+    <option value="">All classes</option>
+    {slots.map(s => <option key={s.id} value={s.id}>{slotLabel(s)} ({counts.data?.[s.id] ?? 0})</option>)}
+  </select>;
+  return <Records key={slot || 'all'} table="student_roster" title={cur ? slotLabel(cur) : 'Class roster'} fields={F.student_roster} addLabel="Add to class"
+    cacheKey={'rec:roster:' + (slot || 'all')} toolbar={picker}
+    filter={slot ? q => q.eq('slot_id', slot) : undefined}
+    defaults={{ start_date: manilaToday(), ...(slot ? { slot_id: slot } : {}) }} order={[{ col: 'start_date', asc: false }]}
+    afterSave={() => counts.refresh()}
+    search={(r, L) => studentName(L, r.student_id) + slotLabel(L.slots.find(s => s.id === r.slot_id))}
+    empty={slot ? 'No students in this class yet. Tap Add to class.' : 'No students on any class roster yet.'}
+    columns={[
+      { label: 'Student', render: (r, L) => <b>{studentName(L, r.student_id)}</b> },
+      ...(slot ? [] : [{ label: 'Class', render: (r: Row, L: any) => slotLabel(L.slots.find((s: any) => s.id === r.slot_id)) }]),
+      { label: 'From', render: r => r.start_date, className: 'nowrap' },
+      { label: 'Until', render: r => r.end_date ?? 'Ongoing', className: 'nowrap' },
+    ]} />;
+}

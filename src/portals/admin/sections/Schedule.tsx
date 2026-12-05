@@ -10,9 +10,11 @@ import { notify } from '../../../lib/notify';
 import Dialog from '../../../components/Dialog';
 import Loading from '../../../components/Loading';
 import Icon from '../../../components/Icon';
+import SessionNotes from '../../../components/SessionNotes';
 import { F } from '../fields';
 import { titleCase } from '../ClassList';
 
+const fmtDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: d.slice(0, 4) === manilaToday().slice(0, 4) ? undefined : 'numeric' });
 const TABS = ['Calendar', 'Classes', 'Bookings', 'Training'];
 const CV = ['Regular', 'Special'], BV = ['Private classes', 'Studio rentals', 'Class bookings'], TV = ['Lesson plans', 'Programs'];
 const ALIAS: Alias = { 'Special classes': ['Classes', 'Special'], 'Privates & extra training': ['Bookings', 'Private classes'], 'Studio rentals': ['Bookings', 'Studio rentals'],
@@ -66,20 +68,17 @@ export default function Schedule() {
         : r.status === 'Awaiting coach' ? <span className="small">Waiting for the coach</span>
         : r.status === 'Awaiting payment' ? <span className="small">Invoice sent</span> : null}
       columns={[
-        { label: 'Date', render: r => r.date, className: 'nowrap' },
-        { label: 'Time', render: r => `${time12(r.start_time)}–${time12(r.end_time)}`, className: 'nowrap' },
-        { label: 'Title', render: (r, L) => <>{r.class_name}<div className="muted">{studentName(L, r.student_id) || r.student_name}{r.created_by ? ' · asked by ' + r.created_by : ''}</div></> },
-        { label: 'Coach', render: (r, L) => coachName(L, r.head_coach_id) },
-        { label: 'Assistants', render: (r, L) => coachNames(L, r.assistant_coach_ids ?? []) },
+        { label: 'When', render: r => <>{fmtDay(r.date)}<div className="muted">{time12(r.start_time)}–{time12(r.end_time)}</div></>, className: 'nowrap' },
+        { label: 'Title', render: (r, L) => <><b>{r.class_name}</b><div className="muted">{[studentName(L, r.student_id) || r.student_name, r.created_by ? 'asked by ' + r.created_by : ''].filter(Boolean).join(' · ')}</div></>, className: 'wide' },
+        { label: 'Coaches', render: (r, L) => <>{coachName(L, r.head_coach_id)}{r.assistant_coach_ids?.length ? <div className="muted">+ {coachNames(L, r.assistant_coach_ids)}</div> : null}</> },
         { label: 'Price', render: r => r.rate_php != null ? peso(r.rate_php) : '', className: 'num' },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
     {t === 'Bookings' && bv === 'Studio rentals' && <Records table="studio_rentals" title="Studio rentals" fields={F.studio_rentals} addLabel="Rental"
       defaults={{ status: 'Confirmed', date: manilaToday() }} order={[{ col: 'date', asc: false }]}
       columns={[
-        { label: 'Date', render: r => r.date, className: 'nowrap' },
-        { label: 'Time', render: r => `${time12(r.start_time)}–${time12(r.end_time)}`, className: 'nowrap' },
-        { label: 'Client', render: r => r.client_name },
+        { label: 'When', render: r => <>{fmtDay(r.date)}<div className="muted">{time12(r.start_time)}–{time12(r.end_time)}</div></>, className: 'nowrap' },
+        { label: 'Client', render: r => <b>{r.client_name}</b>, className: 'wide' },
         { label: 'Activity', render: r => r.activity },
         { label: 'Total', render: r => r.total_php != null ? `₱${Number(r.total_php).toLocaleString()}` : '', className: 'num' },
         { label: 'Paid', render: r => `₱${Number(r.paid_php ?? 0).toLocaleString()}`, className: 'num' },
@@ -270,6 +269,7 @@ function ClassDialog({ c, L, onClose, onSaved }: { c: ClassItem; L: Lookups; onC
       <FieldInput f={{ key: 'assistants', label: 'Assistant coaches', type: 'coaches' }} v={v} set={set} L={L} />
       <FieldInput f={{ key: 'reason', label: 'Reason (needed to cancel)', full: true }} v={v} set={set} L={L} />
     </div>
+    <SessionNotes date={c.date} slotId={c.slotId} name="Admin" />
     {clash(v.head) && <div className="small">The head coach is also ticked as an assistant; they'll be saved as head only.</div>}
     {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
   </Dialog>;

@@ -8,6 +8,7 @@ import { addDays, loadSchedule, weekday } from '../../lib/schedule';
 import { notify } from '../../lib/notify';
 import Loading from '../../components/Loading';
 import Icon from '../../components/Icon';
+import SessionNotes from '../../components/SessionNotes';
 import SubTabs, { useSubTab } from '../../components/SubTabs';
 import { titleCase } from '../admin/ClassList';
 
@@ -61,10 +62,12 @@ export function CoachCalendar() {
           {classes.map(c => { const key = c.slotId + d; const p = plan(c.slotId, d);
             return <div key={key}><button className={'item' + (c.cancelled ? ' off' : '')} style={{ width: '100%', display: 'flex', gap: 12, alignItems: 'center', background: 'none', border: 0, textAlign: 'left', padding: '13px 0', color: 'inherit', font: 'inherit', cursor: 'pointer' }} onClick={() => setOpen(open === key ? '' : key)} aria-expanded={open === key}>
               <div className="time">{time12(c.start)}<small>{time12(c.end)}</small></div>
-              <div className="grow"><div className="title">{titleCase(c.name)}</div><div className="sub">{c.cancelled ? (c.reason ? titleCase(c.reason) : 'Cancelled') : (c.head === me.id ? 'Head coach' : 'Assistant') + (p ? ' · Lesson plan' : '')}</div></div>
+              <div className="grow"><div className="title">{titleCase(c.name)}</div><div className="sub">{c.cancelled ? (c.reason ? titleCase(c.reason) : 'Cancelled') : (c.head === me.id ? 'Head coach' : 'Assistant') + (p ? ' · Lesson plan' : '') + ' · Notes'}</div></div>
               {c.cancelled ? <span className="pill bad">Cancelled</span> : c.changed ? <span className="pill warn">Changed</span> : null}</button>
-              {open === key && p && <div className="notice" style={{ margin: '0 0 12px' }}><b>{p.title || 'Lesson plan'}</b><p style={{ whiteSpace: 'pre-line' }}>{p.plan}</p></div>}</div>; })}
-          {pv.map(p => <div className="item" key={p.id}><div className="time">{time12(p.start_time)}<small>{time12(p.end_time)}</small></div><div className="grow"><div className="title">{p.class_name}</div><div className="sub">{p.session_type}{p.student_name ? ' · ' + p.student_name : ''}</div></div>{pill(p.status)}</div>)}
+              {open === key && p && <div className="notice" style={{ margin: '0 0 12px' }}><b>{p.title || 'Lesson plan'}</b><p style={{ whiteSpace: 'pre-line' }}>{p.plan}</p></div>}
+              {open === key && <SessionNotes date={d} slotId={c.slotId} name={me.name} />}</div>; })}
+          {pv.map(p => <div key={p.id}><button className="item rowbtn" onClick={() => setOpen(open === p.id ? '' : p.id)} aria-expanded={open === p.id}><div className="time">{time12(p.start_time)}<small>{time12(p.end_time)}</small></div><div className="grow"><div className="title">{p.class_name}</div><div className="sub">{p.session_type}{p.student_name ? ' · ' + p.student_name : ''} · Notes</div></div>{pill(p.status)}</button>
+            {open === p.id && <SessionNotes date={p.date} privateId={p.id} name={me.name} />}</div>)}
         </div></div></div>;
     })}
     {data && days.every(d => !(data.sched.days[d] ?? []).some(c => c.head === me.id || c.assistants.includes(me.id))) && <div className="empty">No classes for you this week.</div>}

@@ -10,7 +10,7 @@
   --r:14px;
   --body:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+@media (prefers-color-scheme: dark){:root[data-theme="system"]{
   --plum:#3a1f3d; --plum-2:#c9a3cc; --plum-tint:#2c2230;
   --ink:#f3eff4; --ink-2:#d6d0d8; --muted:#a49ca7; --faint:#7d7580;
   --bg:#141116; --card:#1d191f; --line:#2c2730; --soft:#252028;
@@ -595,3 +595,18 @@ h2.h,.h3{overflow-wrap:anywhere}
 @media (min-width:700px){#root:has(.screen.public .store){max-width:none}.screen.public:has(.store) .view{max-width:1180px}}
 @media (max-width:600px){.store-cats{justify-content:flex-start}}
 .pview-desc{margin:-4px 0 0;font-size:.9rem;line-height:1.55;color:var(--ink-2)}
+
+/* Wider title column in booking tables */
+.tbl td.wide{min-width:220px;white-space:normal}
+.tbl td.wide b{font-weight:600}
+/* Class roster picker */
+.toolbar select.rosterpick{width:auto;max-width:100%;flex:0 1 300px}
+/* Session notes */
+.snotes{margin:12px 0 4px;padding:12px 14px;border-radius:12px;background:var(--plum-tint);display:flex;flex-direction:column;gap:8px}
+.snotes-h{font-weight:600;font-size:.85rem;color:var(--plum-2)}
+.snote{background:var(--card,#fff);border-radius:10px;padding:8px 10px}
+.snote p{margin:0 0 2px;white-space:pre-line}
+.snote .linkbtn{margin-left:8px}
+.snote-add{display:flex;gap:8px;align-items:flex-end}
+.snote-add textarea{flex:1;min-width:0;resize:vertical}
+button.item.rowbtn{width:100%;display:flex;gap:12px;align-items:center;background:none;border:0;text-align:left;padding:13px 0;color:inherit;font:inherit;cursor:pointer}
