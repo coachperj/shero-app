@@ -121,40 +121,52 @@ function CoachRequests() {
   </>;
 }
 
-// Mark which coaches worked each class (feeds payroll), and see GPS time logs for the day.
+// Mark which coaches worked each class, private class and extra training (feeds payroll), and see GPS time logs for the day.
+type Sess = { key: string; slotId: string | null; privateId: string | null; name: string; start: string; end: string; head: string | null; assistants: string[]; kind: string; status?: string };
 function CoachAttendance() {
   const L = useLookups();
   const [date, setDate] = useState(manilaToday());
   const { data, refresh } = useLoad('catt:' + date, async () => {
-    const [sched, att, logs] = await Promise.all([
+    const [sched, priv, att, logs] = await Promise.all([
       loadSchedule(date, date),
-      supabase.from('coach_attendance').select('id,slot_id,coach_id,status').eq('date', date),
+      supabase.from('private_classes').select('id,class_name,session_type,start_time,end_time,head_coach_id,assistant_coach_ids,status,student_name').eq('date', date).in('status', ['Scheduled', 'Completed', 'Confirmed']),
+      supabase.from('coach_attendance').select('id,slot_id,private_id,coach_id,status').eq('date', date),
       supabase.from('coach_time_logs').select('coach_id,time_in,time_out').eq('date', date),
     ]);
-    return { classes: (sched.days[date] ?? []).filter(c => !c.cancelled), att: att.data ?? [], logs: logs.data ?? [] };
+    const classes: Sess[] = (sched.days[date] ?? []).filter(c => !c.cancelled).map(c => ({ key: 's' + c.slotId, slotId: c.slotId, privateId: null, name: titleCase(c.name), start: c.start, end: c.end, head: c.head, assistants: c.assistants, kind: c.special ? 'Special class' : 'Class' }));
+    for (const p of priv.data ?? []) classes.push({ key: 'p' + p.id, slotId: null, privateId: p.id, name: p.class_name || (p.student_name ? 'Private · ' + p.student_name : 'Private class'), start: p.start_time, end: p.end_time,
+      head: p.head_coach_id, assistants: p.assistant_coach_ids ?? [], kind: String(p.session_type ?? '').toLowerCase().startsWith('extra') ? 'Extra training' : 'Private class', status: p.status });
+    classes.sort((x, y) => String(x.start).localeCompare(String(y.start)));
+    return { classes, att: att.data ?? [], logs: logs.data ?? [] };
   });
   if (!L.data) return <Loading />;
-  async function mark(slot_id: string, coach_id: string, status: string) {
-    const old = data?.att.find(a => a.slot_id === slot_id && a.coach_id === coach_id);
+  const find = (c: Sess, id: string) => data?.att.find(a => a.coach_id === id && (c.privateId ? a.private_id === c.privateId : a.slot_id === c.slotId && !a.private_id));
+  async function mark(c: Sess, coach_id: string, status: string) {
+    const old = find(c, coach_id);
     const { error } = old ? await supabase.from('coach_attendance').update({ status }).eq('id', old.id)
-      : await supabase.from('coach_attendance').insert({ date, slot_id, coach_id, status });
-    if (error) alert(error.message); refresh();
+      : await supabase.from('coach_attendance').insert({ date, slot_id: c.slotId, private_id: c.privateId, coach_id, status });
+    if (error) return alert(error.message);
+    // A private class or extra training the coach worked counts as done, so it shows in payroll.
+    if (c.privateId && c.status === 'Scheduled' && ['Present', 'Late', 'Substitute'].includes(status)) await supabase.from('private_classes').update({ status: 'Completed' }).eq('id', c.privateId);
+    refresh();
   }
   const t = (x?: string | null) => x ? new Date(x).toLocaleTimeString('en-PH', { timeZone: 'Asia/Manila', hour: 'numeric', minute: '2-digit' }) : '—';
   return <>
     <div className="toolbar"><input type="date" className="search" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" />
       <button className="btn ghost sm" disabled={!data} onClick={async () => {
         for (const c of data!.classes) for (const id of [c.head, ...c.assistants].filter(Boolean) as string[])
-          if (!data!.att.some(a => a.slot_id === c.slotId && a.coach_id === id)) await supabase.from('coach_attendance').insert({ date, slot_id: c.slotId, coach_id: id, status: 'Present' });
+          if (!find(c, id)) await supabase.from('coach_attendance').insert({ date, slot_id: c.slotId, private_id: c.privateId, coach_id: id, status: 'Present' });
+        const done = data!.classes.filter(c => c.privateId && c.status === 'Scheduled').map(c => c.privateId!);
+        if (done.length) await supabase.from('private_classes').update({ status: 'Completed' }).in('id', done);
         refresh();
       }}>Mark everyone present</button></div>
     <div className="grid2">
       <div className="card flush">{!data ? <Loading /> : data.classes.length === 0 ? <div className="empty">No classes this day.</div> :
         <div className="list">{data.classes.flatMap(c => [c.head, ...c.assistants].filter(Boolean).map(id => {
-          const cur = data.att.find(a => a.slot_id === c.slotId && a.coach_id === id)?.status;
-          return <div className="item" key={c.slotId + id} style={{ flexWrap: 'wrap' }}>
-            <div className="grow"><div className="title">{coachName(L.data!, id)}</div><div className="sub" style={{ whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip' }}>{time12(c.start)}–{time12(c.end)} · {titleCase(c.name)}{id === c.head ? ' · head' : ' · assistant'}</div></div>
-            <div className="chips">{['Present', 'Late', 'Absent', 'Substitute'].map(s => <button key={s} className="chip" aria-pressed={cur === s} onClick={() => mark(c.slotId, id!, s)}>{s}</button>)}</div>
+          const cur = find(c, id!)?.status;
+          return <div className="item" key={c.key + id} style={{ flexWrap: 'wrap' }}>
+            <div className="grow"><div className="title">{coachName(L.data!, id)}</div><div className="sub" style={{ whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip' }}>{time12(c.start)}–{time12(c.end)} · {c.name}{c.kind !== 'Class' ? ' · ' + c.kind : ''}{id === c.head ? ' · head' : ' · assistant'}</div></div>
+            <div className="chips">{['Present', 'Late', 'Absent', 'Substitute'].map(s => <button key={s} className="chip" aria-pressed={cur === s} onClick={() => mark(c, id!, s)}>{s}</button>)}</div>
           </div>;
         }))}</div>}</div>
       <div className="card"><b>GPS time logs</b>{!data ? null : data.logs.length === 0 ? <div className="small">No time-ins recorded this day.</div> :
@@ -202,7 +214,7 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   const { data, refresh } = useLoad(`pay:${start}:${end}`, async () => {
     const [sched, att, logs, priv, runs] = await Promise.all([
       loadSchedule(start, end),
-      supabase.from('coach_attendance').select('date,slot_id,coach_id,status').gte('date', start).lte('date', end),
+      supabase.from('coach_attendance').select('date,slot_id,private_id,coach_id,status').gte('date', start).lte('date', end),
       supabase.from('coach_time_logs').select('date,coach_id').gte('date', start).lte('date', end).not('time_in', 'is', null),
       supabase.from('private_classes').select('*').gte('date', start).lte('date', end).eq('status', 'Completed'),
       supabase.from('payroll_runs').select('*').eq('period_start', start).eq('period_end', end),
@@ -211,7 +223,9 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   });
   if (!L.data || !data) return <Loading />;
   const fullMonth = start.endsWith('-01') && start.slice(0, 7) === end.slice(0, 7) && addDays(end, 1).endsWith('-01');
-  const worked = new Set(data.att.filter(a => ['Present', 'Late', 'Substitute'].includes(a.status)).map(a => a.date + a.slot_id + a.coach_id));
+  const worked = new Set(data.att.filter(a => !a.private_id && ['Present', 'Late', 'Substitute'].includes(a.status)).map(a => a.date + a.slot_id + a.coach_id));
+  const pvMarked = new Set(data.att.filter(a => a.private_id).map(a => a.private_id));
+  const pvWorked = new Set(data.att.filter(a => a.private_id && ['Present', 'Late', 'Substitute'].includes(a.status)).map(a => a.private_id + a.coach_id));
   const timedIn = new Set(data.logs.map(l => l.date + l.coach_id));
   const mins = (a: string, b: string) => { const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - h1 * 60 - m1; };
   const rows = L.data.coaches.filter(c => c.active).map(c => {
@@ -231,7 +245,7 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
       pay += amt ?? 0;
       lines.push({ date: d, name: k.name, start: k.start, end: k.end, hours: hrs(k.start, k.end), type: 'Class', role, amount: amt });
     }
-    for (const p of data.priv) if (p.head_coach_id === c.id || (p.assistant_coach_ids ?? []).includes(c.id)) {
+    for (const p of data.priv) if ((p.head_coach_id === c.id || (p.assistant_coach_ids ?? []).includes(c.id)) && (!pvMarked.has(p.id) || pvWorked.has(p.id + c.id))) {
       const isExtra = String(p.session_type).toLowerCase().startsWith('extra');
       const head = p.head_coach_id === c.id;
       const amt = Number((head ? p.coach_rate_php : p.assistant_rate_php ?? p.coach_rate_php) ?? 0);
