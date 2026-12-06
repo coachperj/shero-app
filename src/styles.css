@@ -640,3 +640,6 @@ button.item.rowbtn{width:100%;display:flex;gap:12px;align-items:center;backgroun
 .waiverbox h4:first-child{margin-top:0}
 .waiverbox p{margin:0 0 6px}
 input.signature{font-family:"Brush Script MT","Segoe Script","Snell Roundhand",cursive;font-size:1.3rem}
+
+.cancellist{max-height:340px;overflow:auto;border:1px solid var(--line);border-radius:12px;padding:8px 12px;display:grid;gap:10px}
+.cancellist .check.sub{padding-left:26px;font-size:.92rem}

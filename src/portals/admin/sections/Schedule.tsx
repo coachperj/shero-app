@@ -149,6 +149,7 @@ function MasterCalendar() {
   const [open, setOpen] = useState<Item | null>(null);
   const [show, setShow] = useState<'General' | 'Sessions' | 'Events'>('General');
   const [add, setAdd] = useState<{ table: string; title: string; row: Row } | null>(null);
+  const [cancelOpen, setCancelOpen] = useState(false);
 
   const shift = (n: number) => {
     if (mode === 'Week') return setAnchor(addDays(anchor, 7 * n));
@@ -188,6 +189,7 @@ function MasterCalendar() {
       <button className="btn ghost sm" onClick={() => setAnchor(today)}>Today</button>
       <button className="btn ghost sm icon" aria-label="Next" onClick={() => shift(1)}><Icon name="chevron" size={16} /></button>
       <b className="grow" style={{ whiteSpace: 'nowrap' }}>{label}</b>
+      <button className="btn ghost sm" onClick={() => setCancelOpen(true)}>Cancel classes</button>
       {ADDS.map(a => <button key={a.title} className="btn ghost sm addbtn" onClick={() => setAdd(a)}><Icon name="plus" size={14} />{a.title}</button>)}
       <select className="btn sm addpick" value="" aria-label="Add to schedule" onChange={e => { const a = ADDS.find(x => x.title === e.target.value); if (a) setAdd(a); }}>
         <option value="">+ Add</option>{ADDS.map(a => <option key={a.title} value={a.title}>{a.title}</option>)}</select>
@@ -211,6 +213,7 @@ function MasterCalendar() {
     {open && open.kind !== 'class' && <EditRecord table={{ private: 'private_classes', rental: 'studio_rentals', event: 'special_events' }[open.kind]!}
       title={open.kind === 'private' ? 'Private class' : open.kind === 'rental' ? 'Rental' : 'Event'}
       fields={F[{ private: 'private_classes', rental: 'studio_rentals', event: 'special_events' }[open.kind]!]} row={open.row!} onClose={() => setOpen(null)} onSaved={reload} />}
+    {cancelOpen && <CancelClasses from={today} onClose={() => setCancelOpen(false)} onDone={() => { setCancelOpen(false); reload(); }} />}
     {add && <EditRecord table={add.table} title={add.title} fields={F[add.table]} row={add.row} onClose={() => setAdd(null)} onSaved={() => { L.refresh(); reload(); }} />}
   </>;
 }
@@ -404,4 +407,71 @@ function RentalClients({ onChange }: { onChange: () => void }) {
     </Dialog>}
     {edit && <EditRecord table="studio_rentals" title="Rental" fields={F.studio_rentals} row={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
   </>;
+}
+
+// Cancel many classes at once: one day or a date range, all classes or only the ones ticked.
+function CancelClasses({ from: f0, onClose, onDone }: { from: string; onClose: () => void; onDone: () => void }) {
+  const [from, setFrom] = useState(f0); const [to, setTo] = useState(f0);
+  const [reason, setReason] = useState(''); const [tell, setTell] = useState(true);
+  const [off, setOff] = useState<string[]>([]); const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const end = to < from ? from : to;
+  const tooLong = addDays(from, 92) < end;
+  const { data } = useLoad(`cancel:${from}:${end}`, async () => tooLong ? null : (await loadSchedule(from, end)).days);
+  const all = Object.entries(data ?? {}).flatMap(([, cs]) => cs);
+  const key = (c: ClassItem) => c.date + '|' + c.slotId;
+  const pick = all.filter(c => !c.cancelled && !off.includes(key(c)));
+  const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric' });
+  async function go() {
+    if (!reason.trim()) return setMsg('Add a reason, like "Christmas break" or "Typhoon". Members and coaches see it.');
+    if (!pick.length) return setMsg('No classes are ticked.');
+    if (!confirm(`Cancel ${pick.length} class${pick.length === 1 ? '' : 'es'}?`)) return;
+    setBusy(true); setMsg('');
+    const now = new Date().toISOString();
+    const { error } = await supabase.from('schedule_overrides').upsert(pick.map(c => ({ date: c.date, slot_id: c.slotId, status: 'Cancelled', reason: reason.trim(), updated_at: now })), { onConflict: 'date,slot_id' });
+    if (error) { setBusy(false); return setMsg(error.message); }
+    // Booked extra classes on those dates are cancelled too, so the session goes back to the package.
+    let paid = 0;
+    for (const d of [...new Set(pick.map(c => c.date))]) {
+      const ids = pick.filter(c => c.date === d).map(c => c.slotId);
+      const { data: b } = await supabase.from('class_bookings').update({ status: 'Cancelled' }).eq('date', d).in('slot_id', ids).eq('status', 'Booked').select('charge_id');
+      paid += (b ?? []).filter(x => x.charge_id).length;
+    }
+    if (tell) {
+      const dates = [...new Set(pick.map(c => c.date))].sort();
+      const when = dates.length === 1 ? day(dates[0]) : `${day(dates[0])} to ${day(dates[dates.length - 1])}`;
+      const whole = all.filter(c => !c.cancelled).length === pick.length;
+      const list = whole ? `All classes on ${when} are cancelled.` : `These classes are cancelled:\n${pick.slice(0, 40).map(c => `- ${day(c.date)}, ${time12(c.start)}: ${titleCase(c.name)}`).join('\n')}${pick.length > 40 ? `\n- and ${pick.length - 40} more` : ''}`;
+      await notify({ kind: 'push', roles: ['member', 'coach'], title: 'Class cancelled', body: `${whole ? 'No classes ' + when : pick.length + ' class' + (pick.length === 1 ? '' : 'es') + ' cancelled, ' + when}. ${reason.trim()}`, url: '/' });
+      const [st, co] = await Promise.all([supabase.from('students').select('guardian_emails,student_emails').eq('active', true), supabase.from('coaches').select('email').eq('active', true)]);
+      const to = [...new Set([...(st.data ?? []).flatMap(x => [...(x.guardian_emails ?? []), ...(x.student_emails ?? [])]), ...(co.data ?? []).map(x => x.email)].filter(Boolean).map(e => String(e).toLowerCase()))].filter(e => /@/.test(e) && !e.endsWith('.local'));
+      if (to.length) await notify({ kind: 'email', to, subject: `Class cancelled: ${when}`, heading: whole ? `No classes ${when}` : 'Class cancelled',
+        text: `${list}\n\nReason: ${reason.trim()}\n\nSee the updated schedule in the SHERO app.`, ctaLabel: 'See the schedule', ctaUrl: location.origin + '/member/schedule' });
+    }
+    setBusy(false);
+    if (paid) alert(`${paid} paid class booking${paid === 1 ? ' was' : 's were'} on those dates. Check them under Bookings, then Class bookings, for refunds or credit.`);
+    onDone();
+  }
+  const days = Object.entries(data ?? {}).filter(([, cs]) => cs.length);
+  return <Dialog title="Cancel classes" onClose={onClose}
+    footer={<><button className="btn ghost sm" onClick={onClose}>Close</button><button className="btn sm" disabled={busy || !pick.length} onClick={go}>{busy ? 'Cancelling…' : `Cancel ${pick.length} class${pick.length === 1 ? '' : 'es'}`}</button></>}>
+    <div className="form">
+      <div className="field"><label htmlFor="cc-f">From</label><input id="cc-f" type="date" value={from} onChange={e => { setFrom(e.target.value); if (to < e.target.value) setTo(e.target.value); setOff([]); }} /></div>
+      <div className="field"><label htmlFor="cc-t">To (same day for one day)</label><input id="cc-t" type="date" min={from} value={end} onChange={e => { setTo(e.target.value); setOff([]); }} /></div>
+      <div className="field full"><label htmlFor="cc-r">Reason</label><input id="cc-r" value={reason} onChange={e => setReason(e.target.value)} placeholder="e.g. Christmas break, typhoon, national team selection" /></div>
+      <div className="field full">
+        {tooLong ? <div className="small">Pick up to 3 months at a time.</div> : !data ? <Loading /> : !days.length ? <div className="small">No classes in those dates.</div> : <>
+          <div className="btns"><span className="lbl grow">Classes ({pick.length} ticked)</span>
+            <button type="button" className="linkbtn" onClick={() => setOff([])}>Tick all</button>
+            <button type="button" className="linkbtn" onClick={() => setOff(all.map(key))}>Untick all</button></div>
+          <div className="cancellist">{days.map(([d, cs]) => <div key={d}>
+            <label className="check"><input type="checkbox" checked={cs.filter(c => !c.cancelled).every(c => !off.includes(key(c)))}
+              onChange={e => setOff(e.target.checked ? off.filter(k => !k.startsWith(d + '|')) : [...off, ...cs.map(key)])} /><b>{day(d)}</b> · all classes</label>
+            {cs.map(c => <label key={key(c)} className="check sub"><input type="checkbox" disabled={c.cancelled} checked={!c.cancelled && !off.includes(key(c))}
+              onChange={e => setOff(e.target.checked ? off.filter(k => k !== key(c)) : [...off, key(c)])} />{time12(c.start)} · {titleCase(c.name)}{c.cancelled ? ' · already cancelled' : ''}</label>)}
+          </div>)}</div></>}
+      </div>
+      <label className="check full"><input type="checkbox" checked={tell} onChange={e => setTell(e.target.checked)} />Tell members and coaches (app notification and email)</label>
+      {msg && <div className="notice change full" role="alert"><p>{msg}</p></div>}
+    </div>
+  </Dialog>;
 }
