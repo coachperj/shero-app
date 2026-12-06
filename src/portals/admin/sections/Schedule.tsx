@@ -188,9 +188,8 @@ function MasterCalendar() {
       <button className="btn ghost sm icon" aria-label="Previous" onClick={() => shift(-1)}><Icon name="left" size={16} /></button>
       <button className="btn ghost sm" onClick={() => setAnchor(today)}>Today</button>
       <button className="btn ghost sm icon" aria-label="Next" onClick={() => shift(1)}><Icon name="chevron" size={16} /></button>
-      <b className="grow" style={{ whiteSpace: 'nowrap' }}>{label}</b>
+      <b className="grow callabel">{label}</b>
       <button className="btn ghost sm" onClick={() => setCancelOpen(true)}>Cancel classes</button>
-      {ADDS.map(a => <button key={a.title} className="btn ghost sm addbtn" onClick={() => setAdd(a)}><Icon name="plus" size={14} />{a.title}</button>)}
       <select className="btn sm addpick" value="" aria-label="Add to schedule" onChange={e => { const a = ADDS.find(x => x.title === e.target.value); if (a) setAdd(a); }}>
         <option value="">+ Add</option>{ADDS.map(a => <option key={a.title} value={a.title}>{a.title}</option>)}</select>
     </div>

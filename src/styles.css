@@ -431,7 +431,8 @@ a.card{text-decoration:none}
 /* Sizing pass (Dec 2026): one spacing scale, compact phones */
 .privrow{flex-wrap:wrap;align-items:flex-start}
 .privrow .btns{display:flex;gap:8px}
-.addpick{display:none;width:auto;padding-right:10px}
+.addpick{display:inline-flex;width:auto!important;flex:none;padding-right:10px;cursor:pointer}
+.callabel{white-space:nowrap;font-size:1.1rem;padding:0 6px;min-width:max-content}
 .legendbox summary{cursor:pointer;font-size:.8rem;color:var(--muted);font-weight:600;list-style:none;padding:2px 0}
 .legendbox summary::-webkit-details-marker{display:none}
 .legendbox summary::before{content:'▸ ';}
