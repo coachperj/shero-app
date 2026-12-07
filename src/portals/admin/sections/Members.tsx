@@ -31,6 +31,7 @@ export default function Members() {
     {t === 'Requests' && <Views views={RVIEWS} cur={rv} set={setRv} counts={pend.data ?? undefined} />}
     {t === 'Students' && sv === 'Profiles' && <Records table="students" title="Student profiles" fields={F.students} addLabel="Student" cacheKey="rec:students"
       defaults={{ active: true, guardian_emails: [], student_emails: [] }} order={[{ col: 'name' }]}
+      filter={q => q.is('merged_into', null)}
       search={r => r.name + (r.guardian_emails ?? []).join(' ')}
       columns={[
         { label: 'Student', render: r => <b>{r.name}</b> },

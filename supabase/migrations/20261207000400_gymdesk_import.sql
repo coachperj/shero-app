@@ -9,3 +9,5 @@ create policy "documents finance read" on storage.objects for select to authenti
 alter table students add column if not exists merged_ids text[] not null default '{}';
 alter table students add column if not exists last_visit date;
 alter table students add column if not exists gymdesk_package text;
+-- Duplicates merged on 2026-12-07 keep their row with merged_into set (hidden in the app).
+alter table students add column if not exists merged_into text;
