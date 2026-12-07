@@ -16,7 +16,7 @@ export function useLookups() {
   return useLoad('lookups', async () => {
     const [c, s, k, p] = await Promise.all([
       supabase.from('coaches').select('id,name,color,email,active,pay_basis,rate_per_session_php,monthly_rate_php,first_hour_rate_php,next_hour_rate_php,private_rate_php').order('name'),
-      supabase.from('students').select('id,name,belt,guardian_emails,student_emails,active').order('name'),
+      supabase.from('students').select('id,name,belt,guardian_emails,student_emails,active').is('merged_into', null).order('name'),
       supabase.from('class_slots').select('id,day_of_week,class_name,start_time,end_time,head_coach_id,assistant_coach_ids,active').order('day_of_week').order('start_time'),
       supabase.from('packages').select('id,name,price_php').eq('active', true).order('name'),
     ]);
