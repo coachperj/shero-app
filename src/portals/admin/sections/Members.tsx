@@ -50,7 +50,7 @@ export default function Members() {
         { label: 'Student', render: r => <><b>{r.student_name}</b>{r.birth_date && <div className="muted">Born {r.birth_date}</div>}</> },
         { label: 'Contact', render: r => <>{r.guardian_name && <div>{r.guardian_name}</div>}<div className="muted">{r.email} · {r.mobile}</div></> },
         { label: 'Paid', render: r => peso(r.amount_php), className: 'num' },
-        { label: 'Status', render: r => <Status s={r.status} /> },
+        { label: 'Status', render: r => <><Status s={r.status} />{r.needs_new_date && <div className="muted">Class cancelled · waiting for a new date</div>}{r.rescheduled_from && <div className="muted">Moved from {r.rescheduled_from}</div>}</> },
       ]} />}
     {t === 'Requests' && rv === 'Registrations' && <Records table="registration_requests" title="Registrations" fields={F.registration_requests} noAdd
       order={[{ col: 'submitted_at', asc: false }]} empty="No registrations yet. New sign-ups from the registration form land here."

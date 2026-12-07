@@ -511,11 +511,19 @@ Deno.serve(async req => {
         await push([g.email], 'Enrolment confirmed', `${who} is enrolled at SHERO.`, '/member/home');
         return json(r);
       }
+      case 'trial-moved': // the class was cancelled: ask the family to pick a new date (staff or the database)
+      case 'trial-rescheduled': // the family moved the trial to a new date
       case 'trial': { // trial class: receipt when booked (anyone, once); confirmed / rejected / invite to register (staff)
         const { data: t } = await db.from('trial_bookings').select('*').eq('id', b.id).maybeSingle();
         if (!t) return json({ ok: false, reason: 'not-found' }, 404);
-        if (t.status !== 'For verification' && !staff) return json({ ok: false, reason: 'not-allowed' }, 403);
-        if (!await once(`trial:${t.id}:${t.status}`)) return json({ ok: true, already: true });
+        const { data: ck } = await db.from('server_secrets').select('value').eq('key', 'cron').maybeSingle();
+        const system = !!ck && req.headers.get('x-cron-key') === ck.value;
+        const ev = b.kind === 'trial-moved' ? 'moved' : b.kind === 'trial-rescheduled' ? 'rescheduled' : t.status;
+        if (ev === 'moved' && !(staff || system)) return json({ ok: false, reason: 'not-allowed' }, 403);
+        if (ev === 'rescheduled' && !t.rescheduled_from) return json({ ok: false, reason: 'not-rescheduled' });
+        if (ev !== 'moved' && ev !== 'rescheduled' && t.status !== 'For verification' && !staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        if (!await once(`trial:${t.id}:${ev}:${ev === 'moved' || ev === 'rescheduled' ? t.class_date : ''}`)) return json({ ok: true, already: true });
+        const manage = { label: 'View or change the date', url: `${APP}/trial/${t.id}` };
         const when = new Date(t.class_date + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
         const { data: sl } = await db.from('class_slots').select('start_time,end_time').eq('id', t.slot_id).maybeSingle();
         const t12 = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
@@ -524,13 +532,21 @@ Deno.serve(async req => {
         const first = String(t.student_name).split(' ')[0];
         const bring = '**What to bring:** water, a towel, and comfortable clothes (shirt and jogging pants). No shoes on the mat. Please come 10 minutes early.\n\n**Where:** SHERO Taekwondo, BGC, Taguig.';
         let r;
-        if (t.status === 'For verification') {
+        if (ev === 'moved') {
+          r = await sendEmail([t.email], `${first}'s trial class on ${when} is cancelled`, `Sorry! The class on ${when} was cancelled, so ${first}'s trial needs a new date. Your payment stays with the booking.\n\nPlease pick a new date using the button below.`, false,
+            { heading: 'Please pick a new date', cta: { label: 'Pick a new date', url: manage.url }, look: { eyebrow: 'Trial class', rows } });
+          await push(await roleEmails(['admin']), 'Trial needs a new date', `${t.student_name} · class on ${when} was cancelled`, '/admin/members?t=Requests&v=Trials');
+        } else if (ev === 'rescheduled') {
+          r = await sendEmail([t.email], `New date for ${first}'s trial class · ${when}`, `${first}'s trial class is moved to the new date below. See you on the mat!\n\n${bring}`, false,
+            { heading: 'Your trial class is moved', cta: manage, look: { eyebrow: 'Trial class', rows } });
+          await push(await roleEmails(['admin']), 'Trial class rescheduled', `${t.student_name} · now ${when}`, '/admin/members?t=Requests&v=Trials');
+        } else if (t.status === 'For verification') {
           r = await sendEmail([t.email], `Trial class booked for ${first} · ${when}`, `Thank you for booking a trial class with SHERO!\n\nWe received your payment screenshot. We'll check it and email you the confirmation, usually within a day.\n\n${bring}`, false,
-            { heading: `${first}'s trial class is booked!`, look: { eyebrow: 'Trial class', rows, total: ['Paid', peso(t.amount_php)] } });
+            { heading: `${first}'s trial class is booked!`, cta: manage, look: { eyebrow: 'Trial class', rows, total: ['Paid', peso(t.amount_php)] } });
           await push(await roleEmails(['admin']), 'New trial class booking', `${t.student_name} · ${when}`, '/admin/members?t=Requests&v=Trials');
         } else if (t.status === 'Confirmed') {
           r = await sendEmail([t.email], `Confirmed: ${first}'s SHERO trial class · ${when}`, `Your payment is confirmed and ${first}'s trial class is all set. See you on the mat!\n\n${bring}`, false,
-            { heading: 'See you on the mat!', look: { eyebrow: 'Trial class', banner: { emoji: '🥋', kicker: 'Trial class confirmed', title: first }, rows, total: ['Paid', peso(t.amount_php)] } });
+            { heading: 'See you on the mat!', cta: manage, look: { eyebrow: 'Trial class', banner: { emoji: '🥋', kicker: 'Trial class confirmed', title: first }, rows, total: ['Paid', peso(t.amount_php)] } });
         } else if (t.status === 'Rejected') {
           r = await sendEmail([t.email], `About ${first}'s SHERO trial class`, `We couldn't match your payment for ${first}'s trial class on ${when}. Please reply to this email with your payment screenshot or reference number and we'll sort it out.`, false,
             { heading: 'We could not confirm your payment', look: { eyebrow: 'Trial class', rows } });

@@ -64,7 +64,7 @@ export function TrialForm() {
 
   if (done) return <div className="notice"><b>Trial class booked. Thank you!</b>
     <p>{v.student} · {done.label}<br />{day(done.class_date)}, {time12(done.start_time)} to {time12(done.end_time)}</p>
-    <p>We sent the details to {v.email}. SHERO will check your payment and email you the confirmation, usually within a day.</p>
+    <p>We sent the details to {v.email}, with a link to change the date if you need to. SHERO will check your payment and email you the confirmation, usually within a day.</p>
     <p>Want to join regular classes? <Link to="/register">Register here</Link>.</p></div>;
 
   return <>
@@ -109,4 +109,49 @@ export function TrialForm() {
       <button className="btn" type="submit" disabled={busy}>{busy ? 'Sending…' : `Book trial class · ${peso(price)}`}</button>
     </form>}
   </>;
+}
+
+// The family's own trial booking (link from their emails): see it, and move it to another open date.
+type Mine = { student_name: string; belt: string | null; birth_date: string | null; slot_id: string; class_date: string; class_label: string; start_time: string; end_time: string; status: string; needs_new_date: boolean };
+export function TrialManage({ id }: { id: string }) {
+  const { data, error, refresh } = useLoad('trial-mine:' + id, async () => {
+    const [m, o] = await Promise.all([supabase.rpc('trial_lookup', { p_id: id }), supabase.rpc('trial_slots')]);
+    if (m.error) throw m.error;
+    return { t: (m.data ?? [])[0] as Mine | undefined, opts: (o.data ?? []) as Opt[] };
+  });
+  const [pick, setPick] = useState(''); const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [moved, setMoved] = useState(false);
+  const t = data?.t;
+  const white = /^white/i.test(t?.belt ?? 'White');
+  const opts = (data?.opts ?? []).filter(o => (o.belts === 'white') === white && (!white || fits(o, t?.birth_date ?? undefined)) && !(o.slot_id === t?.slot_id && o.class_date === t?.class_date));
+  const open = t && ['For verification', 'Confirmed'].includes(t.status) && t.class_date >= manilaToday();
+  async function move() {
+    const o = opts.find(x => x.slot_id + x.class_date === pick);
+    if (!o) return setMsg('Please pick a new date.');
+    setBusy(true); setMsg('');
+    const { error } = await supabase.rpc('reschedule_trial', { p_id: id, p_slot: o.slot_id, p_date: o.class_date });
+    if (error) { setBusy(false); return setMsg(error.message); }
+    await notify({ kind: 'trial-rescheduled', id });
+    setBusy(false); setPick(''); setMoved(true); refresh();
+  }
+  return <PublicFrame title="Trial class">
+    {!data ? <Loading error={error} /> : !t ? <div className="empty">We couldn't find this trial booking. Check the link in your email.</div> : <>
+      <div className="card">
+        <div className="row"><b className="grow">{t.student_name}</b><span className={'pill ' + (t.needs_new_date ? 'bad' : t.status === 'Confirmed' ? 'ok' : 'warn')}>{t.needs_new_date ? 'Needs a new date' : t.status === 'For verification' ? 'Checking payment' : t.status}</span></div>
+        <div>{t.class_label}</div>
+        <div className="small">{day(t.class_date)}, {time12(t.start_time)} to {time12(t.end_time)}</div>
+        {t.needs_new_date && <div className="notice change"><p>This class was cancelled. Please pick a new date below. Your payment stays with the booking.</p></div>}
+      </div>
+      {moved && <div className="notice"><b>Done!</b><p>Your trial class is moved. We emailed you the new details.</p></div>}
+      {open && <div className="card">
+        <b>{t.needs_new_date ? 'Pick a new date' : 'Change the date'}</b>
+        {!opts.length ? <div className="small">No other open dates in the next 4 weeks. Message us at info@shero.com.ph.</div>
+          : <div className="pickgrid">{opts.map(o => { const k = o.slot_id + o.class_date; return <label key={k} className={'pick' + (pick === k ? ' on' : '')}>
+            <input type="radio" name="move" checked={pick === k} onChange={() => setPick(k)} />
+            <b>{day(o.class_date)}</b><span>{time12(o.start_time)}–{time12(o.end_time)} · {o.label}</span></label>; })}</div>}
+        {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
+        {!!opts.length && <button className="btn" disabled={busy || !pick} onClick={move}>{busy ? 'Saving…' : 'Move my trial class'}</button>}
+      </div>}
+      <div className="small">Questions? Email info@shero.com.ph. Keep this page's link to check your booking later.</div>
+    </>}
+  </PublicFrame>;
 }
