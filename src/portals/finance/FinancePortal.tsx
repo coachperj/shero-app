@@ -158,7 +158,7 @@ function SendInvoice({ c, onClose }: { c: Row; onClose: () => void }) {
     // No email sender yet: open the invoice in your own email app and record it.
     const body = `Student: ${s?.name}\nCharge: ${c.description}\nDue date: ${c.due_date}\nAmount: ${peso(c.amount_php)}\nBalance: ${peso(c.balance_php)}\n\nSign in to the SHERO app, open Payments, and upload your payment screenshot for this invoice:\n${location.origin}/member/payments`;
     await supabase.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: to }).eq('id', c.id);
-    location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent('SHERO invoice · ' + c.description)}&body=${encodeURIComponent(body)}`;
+    location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`Your SHERO invoice for ${new Date(String(c.due_date).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })}: ₱${Number(c.balance_php).toLocaleString('en-PH', { maximumFractionDigits: 2 })}`)}&body=${encodeURIComponent(body)}`;
     onClose();
   }
   return <Dialog title="Send invoice" onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={!to} onClick={go}>Send invoice</button></>}>

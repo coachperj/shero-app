@@ -230,6 +230,8 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   const mins = (a: string, b: string) => { const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - h1 * 60 - m1; };
   const rows = L.data.coaches.filter(c => c.active).map(c => {
     let regular = 0, pay = 0, priv = 0, extra = 0, act = 0, special = 0, specialPay = 0;
+    const dayMins: Record<string, number> = {};
+    const tier = (m: number) => m <= 0 ? 0 : Number(c.first_hour_rate_php ?? 0) + Math.max(0, Math.ceil((m - 60) / 60)) * Number(c.next_hour_rate_php ?? 0);
     const lines: Line[] = [];
     const hrs = (a: string, b: string) => mins(a.slice(0, 5), b.slice(0, 5)) / 60;
     for (const [d, list] of Object.entries(data.sched.days)) for (const k of list) {
@@ -240,7 +242,8 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
         lines.push({ date: d, name: k.name, start: k.start, end: k.end, hours: hrs(k.start, k.end), type: 'Special class', role, amount: amt }); continue; }
       regular++;
       let amt: number | null = null;
-      if (c.pay_basis === 'hourly_tiered') { const m = mins(k.start, k.end); amt = Number(c.first_hour_rate_php ?? 0) + Math.max(0, Math.ceil((m - 60) / 60)) * Number(c.next_hour_rate_php ?? 0); }
+      // Hourly: the first hour of the DAY is the first-hour rate, every hour after it that day (same or next class) is the next-hour rate.
+      if (c.pay_basis === 'hourly_tiered') { const before = dayMins[d] ?? 0, m = mins(k.start, k.end); dayMins[d] = before + m; amt = tier(before + m) - tier(before); }
       else if (c.pay_basis !== 'monthly') amt = Number(c.rate_per_session_php ?? 0);
       pay += amt ?? 0;
       lines.push({ date: d, name: k.name, start: k.start, end: k.end, hours: hrs(k.start, k.end), type: 'Class', role, amount: amt });

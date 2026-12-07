@@ -41,7 +41,7 @@ function rich(text: string) {
 // A photo uploaded in the app (public "merch" bucket). Only plain file paths are accepted.
 const photoUrl = (p: unknown) => typeof p === 'string' && /^[\w./-]{1,200}$/.test(p) && !p.includes('..') ? `${Deno.env.get('SUPABASE_URL')}/storage/v1/object/public/merch/${p}` : undefined;
 const plain = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, '$1$2');
-type Look = { image?: string; eyebrow?: string; banner?: { emoji: string; kicker: string; title: string }; rows?: [string, string][]; total?: [string, string]; preheader?: string };
+type Look = { qr?: boolean; image?: string; eyebrow?: string; banner?: { emoji: string; kicker: string; title: string }; rows?: [string, string][]; total?: [string, string]; preheader?: string };
 // SHERO email: plum header with logo and a small label, optional celebration banner, headline, message,
 // optional details table, button, and a proper footer. Table layout and inline styles so every mail app shows it the same.
 function branded(heading: string, text: string, cta?: Cta, hero?: string, look: Look = {}) {
@@ -66,7 +66,7 @@ ${banner.kicker ? `<div style="margin-top:14px;font-size:12px;font-weight:700;le
 ${banner.title ? `<div style="margin-top:6px;font-size:30px;line-height:1.15;font-weight:800">${esc(banner.title)}</div>` : ''}</td></tr>` : ''}
 ${look.image ? `<tr><td style="padding:0"><img src="${look.image}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>` : ''}
 <tr><td style="padding:34px 32px 10px"><h1 style="margin:0 0 18px;font-size:23px;line-height:1.3;font-weight:800;color:#3f2141">${esc(heading)}</h1>
-<div style="font-size:15px;line-height:1.65;color:#3a3140">${body}</div>${rows}
+<div style="font-size:15px;line-height:1.65;color:#3a3140">${body}</div>${rows}${look.qr && QR.length ? `<div style="background:#f7f2f8;border-radius:12px;padding:16px 18px;margin:0 0 22px"><b style="color:#3f2141;font-size:14px">Scan to pay</b>${qrBlock()}</div>` : ''}
 ${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 26px"><tr><td style="background:#3f2141;border-radius:10px"><a href="${cta.url}" style="display:inline-block;padding:14px 26px;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px">${esc(cta.label)} &rarr;</a></td></tr></table>` : ''}
 </td></tr>
 <tr><td style="padding:0 32px"><div style="border-top:1px solid #efe8f0"></div></td></tr>
@@ -77,6 +77,18 @@ ${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margi
 <div style="max-width:600px;padding:16px 12px 0;font-size:11px;line-height:1.5;color:#a397a6;text-align:center">You're receiving this because you're part of the SHERO family.</div>
 </td></tr></table></body></html>`;
 }
+
+// SHERO's payment QR codes (Admin, then Settings), shown in invoices and payment emails. Loaded once per request.
+let QR: { label: string; path: string }[] = [];
+async function loadQr() {
+  const { data } = await db.from('app_settings').select('value').eq('key', 'payment_qr').maybeSingle();
+  try { QR = (JSON.parse(data?.value ?? '[]') as { label: string; path: string }[]).filter(q => photoUrl(q.path)); } catch { QR = []; }
+}
+const qrBlock = () => QR.length ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:14px 0 4px"><tr>${QR.map(q => `<td align="center" valign="top" style="padding:0 14px 0 0"><img src="${photoUrl(q.path)}" alt="${esc(q.label)} QR code" width="170" style="display:block;width:170px;max-width:170px;height:auto;border:1px solid #ece4ee;border-radius:10px;background:#fff"><div style="font-size:13px;font-weight:700;color:#3f2141;margin-top:6px">${esc(q.label)}</div></td>`).join('')}</tr></table><div style="font-size:12px;color:#6b6170">Save or screenshot the QR, then open it in your GCash or bank app.</div>` : '';
+
+// Short, customer-friendly invoice subject: "Your SHERO invoice for December 2026: ₱1,655.27" (invoice number stays in the body).
+const invMonth = (c: { due_date: string }) => new Date(String(c.due_date).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+const invSubject = (c: { due_date: string; balance_php: number }) => `Your SHERO invoice for ${invMonth(c)}: ${peso(c.balance_php)}`;
 
 // A formal invoice: number, dates, bill-to, line item, totals, how to pay.
 type Inv = { id: string; legacy_id?: string | null; description: string; due_date: string; amount_php: number; paid_php: number; balance_php: number; created_at?: string };
@@ -105,7 +117,7 @@ function invoiceHtml(c: Inv, student: string, billTo: string, payText: string) {
 ${row('Subtotal', peso(c.amount_php))}${paid ? row('Paid', '− ' + peso(c.paid_php)) : ''}
 <tr><td colspan="2" style="border-top:1px solid #eee7ef;height:4px"></td></tr>${row(due ? 'Balance due' : 'Balance', peso(c.balance_php), true)}</table></td></tr>
 <tr><td style="padding:20px 28px 0"><div style="background:#f7f2f8;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.6;color:#3a3140">
-<b style="color:#3f2141">${due ? 'How to pay' : 'Paid in full. Thank you!'}</b><br>${due ? esc(payText || 'Open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.').replace(/\n/g, '<br>') + `<br>Please include <b>${no}</b> in your payment reference.` : ''}</div></td></tr>
+<b style="color:#3f2141">${due ? 'How to pay' : 'Paid in full. Thank you!'}</b><br>${due ? esc(payText || 'Open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.').replace(/\n/g, '<br>') + `<br>Please include <b>${no}</b> in your payment reference.` + qrBlock() : ''}</div></td></tr>
 ${due ? `<tr><td style="padding:20px 28px 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#3f2141;border-radius:10px"><a href="${APP}/member/payments" style="display:inline-block;padding:12px 22px;color:#fff;text-decoration:none;font-weight:600;font-size:15px">Pay in the app</a></td></tr></table></td></tr>` : ''}
 <tr><td style="padding:24px 28px 26px;font-size:12px;color:#8a7f8d;line-height:1.5"><div style="border-top:1px solid #eee7ef;padding-top:16px">Thank you for training with SHERO. Questions about this invoice? Just reply to this email.</div></td></tr>
 </table></td></tr></table></body></html>`;
@@ -197,7 +209,7 @@ async function autoInvoices(today: string) {
     if (!to) { out.failed.push(`${key}: no email`); continue; }
     const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
     const inv = invoiceHtml(c, s.name, to, pi?.value ?? '');
-    const r = await sendEmail([to], `SHERO invoice ${inv.no} · ${c.description}`, inv.text, false, { html: inv.html });
+    const r = await sendEmail([to], invSubject(c), inv.text, false, { html: inv.html });
     if (!r.ok) { out.failed.push(`${key}: ${r.reason}`); continue; }
     await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: to }).eq('id', c.id);
     await push([to], 'New SHERO invoice', `${c.description} · ${peso(c.balance_php)} due ${c.due_date}`, '/member/payments');
@@ -207,14 +219,46 @@ async function autoInvoices(today: string) {
   return out;
 }
 
+// Invoices that were emailed: a thank-you once they are fully paid, and while unpaid a reminder every 2 days
+// (day 2, 4, 6 ... after the invoice went out, up to 30 days; then Finance is told to follow up in person).
+async function chaseInvoices(today: string) {
+  const out = { thanked: 0, reminded: 0 };
+  const { data: list } = await db.from('charge_balances').select('*').not('invoice_sent_at', 'is', null);
+  const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
+  const day = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date(iso));
+  const between = (a: string, b: string) => Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000);
+  for (const c of list ?? []) {
+    const to = String(c.invoice_sent_to ?? '').split(/[,\s]+/).map(e => e.toLowerCase()).filter(e => /@/.test(e) && !e.endsWith('.local'));
+    if (!to.length) continue;
+    const { data: s } = await db.from('students').select('name,active').eq('id', c.student_id).maybeSingle();
+    const inv = invoiceHtml(c, s?.name ?? 'Student', to[0], pi?.value ?? '');
+    if (Number(c.balance_php) <= 0) {
+      if (!await once(`paid:${c.id}`)) continue;
+      await sendEmail(to, `Thank you! Your SHERO invoice for ${invMonth(c)} is paid`, inv.text, false, { html: inv.html });
+      await push(to, 'Payment received. Thank you!', `${c.description} is paid in full.`, '/member/payments'); out.thanked++;
+      continue;
+    }
+    if (s && !s.active) continue;
+    const n = between(day(c.invoice_sent_at), today);
+    if (n === 32 && await once(`chase-end:${c.id}`)) await push(await roleEmails(['finance']), 'Invoice still unpaid after 30 days', `${s?.name ?? ''} · ${c.description} · ${peso(c.balance_php)}`, '/finance/charges');
+    if (n < 2 || n > 30 || n % 2 || !await once(`chase:${c.id}:${today}`)) continue;
+    const r = await sendEmail(to, `Reminder: ${invSubject(c)} is still unpaid`, 'Friendly reminder: this invoice is still unpaid. If you already paid, please upload your payment screenshot in the SHERO app so we can match it.\n\n' + inv.text, false,
+      { html: inv.html.replace('<tr><td style="padding:24px 28px 8px">', '<tr><td style="padding:20px 28px 0"><div style="background:#fff6e0;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.5;color:#5a4200"><b>Friendly reminder:</b> this invoice is still unpaid. If you already paid, please upload your payment screenshot in the SHERO app so we can match it.</div></td></tr>\n<tr><td style="padding:24px 28px 8px">') });
+    if (r.ok) { await push(to, 'Invoice reminder', `${c.description} · ${peso(c.balance_php)} unpaid`, '/member/payments'); out.reminded++; }
+  }
+  return out;
+}
+
 // Every morning: automatic invoices, birthdays, SHERO anniversaries, and sessions left in a package.
 async function daily() {
+  await loadQr();
   const invoices = await autoInvoices(manila());
+  const chase = await chaseInvoices(manila());
   // Families only get automatic emails once SHERO switches them on (Admin → Access).
   // off: nothing. test: only the test students (ids starting with test-). on: everyone.
   const { data: flag } = await db.from('app_settings').select('value').eq('key', 'auto_emails').maybeSingle();
   const mode = flag?.value ?? 'off';
-  if (mode !== 'on' && mode !== 'test') return { ok: true, invoices, skipped: 'automatic messages are off' };
+  if (mode !== 'on' && mode !== 'test') return { ok: true, invoices, chase, skipped: 'automatic messages are off' };
   const today = manila(); const md = today.slice(5); const year = Number(today.slice(0, 4));
   const { data: all } = await db.from('students').select('id,name,birth_date,guardian_emails,student_emails').eq('active', true);
   const students = (all ?? []).filter(s => mode === 'on' || String(s.id).startsWith('test-'));
@@ -274,13 +318,14 @@ async function daily() {
     const to = famOf(s); if (!to.length || !await once(`due:${c.id}:${c.due_date}:${c.due_date === today ? 0 : 3}`)) continue;
     await push(to, c.due_date === today ? 'Payment due today' : 'Payment due in 3 days', `${s.name} · ${c.description} · ${peso(c.balance_php)}`, '/member/payments'); out.due++;
   }
-  return { ok: true, mode, invoices, ...out };
+  return { ok: true, mode, invoices, chase, ...out };
 }
 
 Deno.serve(async req => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
     const b = await req.json();
+    await loadQr();
     if (b.kind === 'daily') {
       const { data: k } = await db.from('server_secrets').select('value').eq('key', 'cron').maybeSingle();
       if (!k || req.headers.get('x-cron-key') !== k.value) return json({ ok: false }, 403);
@@ -372,14 +417,14 @@ Deno.serve(async req => {
           const r = await sendEmail(fam, `Coach confirmed! Pay now to lock in ${s?.name ?? 'your'} private class`,
             `Good news! **${coachName}** confirmed the private class.\n\nPay now to **lock in and confirm** the class. Until it is paid, the time slot is not reserved yet.\n\nPlease include **${inv.no}** in your payment reference, then upload your payment screenshot in the app.${pi?.value ? '\n\nHow to pay:\n' + pi.value : ''}`, false,
             { heading: 'Your coach is confirmed!', cta: { label: 'Pay now to confirm', url: `${APP}/member/payments` },
-              look: { eyebrow: 'Private class', banner: { emoji: '🥋', kicker: 'Coach secured', title: coachName }, rows: [['Student', s?.name ?? '—'], ['Date', when], ['Time', `${t12(pc.start_time)} to ${t12(pc.end_time)}`], ['Coach', coachName], ['Invoice no.', inv.no], ['Pay by', c.due_date]], total: ['Amount due', peso(c.balance_php)] } });
+              look: { qr: true, eyebrow: 'Private class', banner: { emoji: '🥋', kicker: 'Coach secured', title: coachName }, rows: [['Student', s?.name ?? '—'], ['Date', when], ['Time', `${t12(pc.start_time)} to ${t12(pc.end_time)}`], ['Coach', coachName], ['Invoice no.', inv.no], ['Pay by', c.due_date]], total: ['Amount due', peso(c.balance_php)] } });
           if (r.ok) await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: fam.join(', ') }).eq('id', b.id);
           await push(fam, 'Coach confirmed! Pay now to lock it in', `${coachName} confirmed ${s?.name ?? 'your'} private class on ${when}. Pay ${peso(c.balance_php)} to confirm.`, '/member/payments');
           return json(r);
         } else if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
         const inv = invoiceHtml(c, s?.name ?? 'Student', b.to, pi?.value ?? '');
-        const r = await sendEmail([b.to], `SHERO invoice ${inv.no} · ${c.description}`, inv.text, false, { html: inv.html });
+        const r = await sendEmail([b.to], invSubject(c), inv.text, false, { html: inv.html });
         if (r.ok) await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: b.to }).eq('id', b.id);
         await push([b.to], 'New SHERO invoice', `${c.description} · ${peso(c.balance_php)} due ${c.due_date}`, '/member/payments');
         return json(r);
@@ -471,6 +516,7 @@ Deno.serve(async req => {
         const { data: pr } = await db.from('payment_proofs').select('*').eq('id', b.id).single();
         if (!pr || !pr.submitted_by || !await once(`proof-ok:${pr.id}`)) return json({ ok: true, already: true });
         const { data: c } = await db.from('charge_balances').select('*').eq('id', pr.charge_id).single();
+        if (c && Number(c.balance_php) <= 0) await once(`paid:${c.id}`); // this email is the thank-you
         const { data: s } = c ? await db.from('students').select('name').eq('id', c.student_id).single() : { data: null };
         const r = await sendEmail([pr.submitted_by], 'Payment received · SHERO', `Thank you! We've received your payment of **${peso(pr.amount_php)}**${c ? ` for ${c.description}` : ''}.${c && Number(c.balance_php) > 0 ? `\n\nRemaining balance: ${peso(c.balance_php)}.` : ''}\n\nThank you for training with SHERO!`, false,
           { heading: 'Payment received', cta: { label: 'See your payments', url: `${APP}/member/payments` },
@@ -509,7 +555,7 @@ Deno.serve(async req => {
             ? 'Your time is on hold for 24 hours. To confirm it, pay under Payments in the SHERO app and upload your payment screenshot. SHERO checks it and emails you the confirmation.'
             : 'What happens next:\n1. SHERO checks the time and assigns a coach.\n2. The coach confirms.\n3. You get the invoice by email. Your private class is booked once it is paid.';
           await sendEmail([email], rental ? 'Studio rental request received' : 'Private class request received', `Thank you! We received your request.\n\n${steps}`, false,
-            { heading: rental ? 'Your studio time is on hold' : 'We got your private class request', cta: rental ? { label: 'Pay to confirm', url: `${APP}/member/payments` } : { label: 'See it in the app', url: `${APP}/member/schedule` }, look: { eyebrow: 'Request', rows } });
+            { heading: rental ? 'Your studio time is on hold' : 'We got your private class request', cta: rental ? { label: 'Pay to confirm', url: `${APP}/member/payments` } : { label: 'See it in the app', url: `${APP}/member/schedule` }, look: { qr: rental, eyebrow: 'Request', rows } });
         }
         return json(await push(await roleEmails(a[0]), a[1], a[2], a[3]));
       }
