@@ -125,7 +125,7 @@ export const F: Record<string, Field[]> = {
   coaches: [
     { key: 'name', label: 'Name', required: true },
     { key: 'email', label: 'Sign-in email', type: 'email' },
-    { key: 'pay_basis', label: 'Pay basis', type: 'select', options: ['per_session', 'monthly', 'hourly_tiered', 'unpaid'], labels: ['Per session', 'Monthly', 'Hourly (first hour + next hours)', 'Not paid (no payroll)'], required: true },
+    { key: 'pay_basis', label: 'Pay basis', type: 'select', options: ['per_session', 'monthly', 'monthly_fixed', 'hourly_tiered', 'unpaid'], labels: ['Per session', 'Monthly + privates and special classes', 'Monthly fixed (nothing on top)', 'Hourly (first hour + next hours)', 'Not paid (no payroll)'], required: true },
     { key: 'color', label: 'Calendar colour', type: 'color' },
     { key: 'rate_per_session_php', label: 'Per session (₱)', type: 'number' },
     { key: 'monthly_rate_php', label: 'Monthly (₱)', type: 'number' },

@@ -72,7 +72,7 @@ export default function Coaches() {
   </>;
 }
 
-const payText = (c: CoachL) => (c.pay_basis === 'unpaid' ? 'Not paid' : c.pay_basis === 'monthly' ? `${peso(c.monthly_rate_php)} / month`
+const payText = (c: CoachL) => (c.pay_basis === 'unpaid' ? 'Not paid' : c.pay_basis === 'monthly_fixed' ? `${peso(c.monthly_rate_php)} / month, fixed` : c.pay_basis === 'monthly' ? `${peso(c.monthly_rate_php)} / month`
   : c.pay_basis === 'hourly_tiered' ? `${peso(c.first_hour_rate_php)} first hour, ${peso(c.next_hour_rate_php)} each next` : `${peso(c.rate_per_session_php)} / session`) + (c.private_rate_php != null && c.pay_basis !== 'unpaid' ? ` · private ${peso(c.private_rate_php)}` : '');
 
 function CoachRequests() {
@@ -183,7 +183,7 @@ const h = (n: number) => (Math.round(n * 100) / 100).toString();
 // One coach's payroll, class by class.
 function PayDetail({ r, start, end, onClose }: { r: { c: { name: string; pay_basis?: string | null; monthly_rate_php?: number | null }; total: number | null; lines: Line[] }; start: string; end: string; onClose: () => void }) {
   const hours = r.lines.reduce((n, l) => n + l.hours, 0);
-  const monthly = r.c.pay_basis === 'monthly';
+  const monthly = r.c.pay_basis === 'monthly' || r.c.pay_basis === 'monthly_fixed';
   function csv() {
     const rows = [['Date', 'Class', 'Time', 'Hours', 'Type', 'Role', 'Amount (PHP)'], ...r.lines.map(l => [l.date, titleCase(l.name), `${time12(l.start)}-${time12(l.end)}`, h(l.hours), l.type, l.role, l.amount == null ? 'Monthly' : String(l.amount)]),
       ...(monthly ? [['', 'Monthly rate', '', '', '', '', String(r.c.monthly_rate_php ?? '')]] : []), ['', 'Total', '', h(hours), '', '', r.total == null ? '' : String(r.total)]];
@@ -231,6 +231,7 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   const rows = L.data.coaches.filter(c => c.active && c.pay_basis !== 'unpaid').map(c => {
     let regular = 0, pay = 0, priv = 0, extra = 0, act = 0, special = 0, specialPay = 0;
     const dayMins: Record<string, number> = {};
+    const fixed = c.pay_basis === 'monthly_fixed', monthlyPay = fixed || c.pay_basis === 'monthly';
     const tier = (m: number) => m <= 0 ? 0 : Number(c.first_hour_rate_php ?? 0) + Math.max(0, Math.ceil((m - 60) / 60)) * Number(c.next_hour_rate_php ?? 0);
     const lines: Line[] = [];
     const hrs = (a: string, b: string) => mins(a.slice(0, 5), b.slice(0, 5)) / 60;
@@ -238,13 +239,14 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
       if (k.cancelled || !(k.head === c.id || k.assistants.includes(c.id))) continue;
       if (!worked.has(d + k.slotId + c.id) && !timedIn.has(d + c.id)) continue;
       const role = k.head === c.id ? 'Head' : 'Assistant';
-      if (k.special) { const amt = Number((k.head === c.id ? k.headRate : k.assistantRate) ?? 0); special++; specialPay += amt;
+      // Monthly fixed: classes are listed but nothing is added on top of the monthly amount.
+      if (k.special) { const amt = fixed ? null : Number((k.head === c.id ? k.headRate : k.assistantRate) ?? 0); special++; specialPay += amt ?? 0;
         lines.push({ date: d, name: k.name, start: k.start, end: k.end, hours: hrs(k.start, k.end), type: 'Special class', role, amount: amt }); continue; }
       regular++;
       let amt: number | null = null;
       // Hourly: the first hour of the DAY is the first-hour rate, every hour after it that day (same or next class) is the next-hour rate.
       if (c.pay_basis === 'hourly_tiered') { const before = dayMins[d] ?? 0, m = mins(k.start, k.end); dayMins[d] = before + m; amt = tier(before + m) - tier(before); }
-      else if (c.pay_basis !== 'monthly') amt = Number(c.rate_per_session_php ?? 0);
+      else if (!monthlyPay) amt = Number(c.rate_per_session_php ?? 0);
       pay += amt ?? 0;
       lines.push({ date: d, name: k.name, start: k.start, end: k.end, hours: hrs(k.start, k.end), type: 'Class', role, amount: amt });
     }
@@ -252,13 +254,13 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
       const isExtra = String(p.session_type).toLowerCase().startsWith('extra');
       const head = p.head_coach_id === c.id;
       // Private classes: the coach's own fixed private rate (head or assistant). Extra training, or a coach with no private rate set: the session's own rates.
-      const amt = !isExtra && c.private_rate_php != null ? Number(c.private_rate_php) : Number((head ? p.coach_rate_php : p.assistant_rate_php ?? p.coach_rate_php) ?? 0);
-      if (isExtra) extra++; else priv++; act += amt;
+      const amt = fixed ? null : !isExtra && c.private_rate_php != null ? Number(c.private_rate_php) : Number((head ? p.coach_rate_php : p.assistant_rate_php ?? p.coach_rate_php) ?? 0);
+      if (isExtra) extra++; else priv++; act += amt ?? 0;
       lines.push({ date: p.date, name: p.class_name ?? 'Private class', start: p.start_time, end: p.end_time, hours: p.start_time && p.end_time ? hrs(p.start_time, p.end_time) : 0,
         type: isExtra ? 'Extra training' : 'Private class', role: head ? 'Head' : 'Assistant', amount: amt });
     }
     lines.sort((a, b) => (a.date + a.start).localeCompare(b.date + b.start));
-    const total = c.pay_basis === 'monthly' ? (fullMonth ? Number(c.monthly_rate_php ?? 0) + act + specialPay : null) : pay + act + specialPay;
+    const total = monthlyPay ? (fullMonth ? Number(c.monthly_rate_php ?? 0) + act + specialPay : null) : pay + act + specialPay;
     return { c, regular, special, specialPay, priv, extra, total, lines, saved: data.runs.find(r => r.coach_id === c.id) };
   });
   async function save() {
@@ -266,7 +268,7 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
     if (pay.some(r => r.saved?.status === 'Approved')) return alert('Some coaches already have approved payroll for this period.');
     for (const r of pay) {
       const row = { period_start: start, period_end: end, coach_id: r.c.id, regular_sessions: r.regular, private_sessions: r.priv, extra_sessions: r.extra, special_sessions: r.special, special_php: r.specialPay,
-        pay_basis: r.c.pay_basis, rate_php: r.c.pay_basis === 'monthly' ? r.c.monthly_rate_php : r.c.rate_per_session_php ?? r.c.first_hour_rate_php, total_php: r.total, status: 'Draft' };
+        pay_basis: r.c.pay_basis, rate_php: r.c.pay_basis === 'monthly' || r.c.pay_basis === 'monthly_fixed' ? r.c.monthly_rate_php : r.c.rate_per_session_php ?? r.c.first_hour_rate_php, total_php: r.total, status: 'Draft' };
       const { error } = r.saved ? await supabase.from('payroll_runs').update(row).eq('id', r.saved.id) : await supabase.from('payroll_runs').insert(row);
       if (error) return alert(error.message);
     }
