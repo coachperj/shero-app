@@ -6,6 +6,7 @@ import { MemberPayments, MemberProfiles, MemberSchedule, MemberShop } from './Me
 
 import { useFamily } from './family';
 import RentStudio from './RentStudio';
+import { TrialForm } from '../../public/Trial';
 
 export default function MemberPortal() {
   // The Feed is for SHERO families: it shows once a student is on the account.
@@ -16,6 +17,7 @@ export default function MemberPortal() {
     { path: 'schedule', label: 'Schedule', icon: 'calendar', element: <MemberSchedule /> },
     // Accounts with no student yet get "Join SHERO Classes" and "Rent a Studio" in the menu.
     { path: 'join', label: 'Join SHERO Classes', short: 'Join', icon: 'belt', element: <RegisterForm inApp />, hidden: member },
+    { path: 'trial', label: 'Book a Trial Class', short: 'Trial', icon: 'star', element: <TrialForm inApp />, hidden: member },
     { path: 'rent', label: 'Rent a Studio', short: 'Rent', icon: 'studio', element: <RentStudio />, hidden: member },
     ...(member ? [{ path: 'feed', label: 'Feed', icon: 'feed', element: <Feed audience="Members" /> }] : []),
     { path: 'payments', label: 'Payments', icon: 'wallet', element: <MemberPayments /> },

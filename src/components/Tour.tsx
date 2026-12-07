@@ -10,7 +10,8 @@ const T: Record<string, { intro: string; tabs: Record<string, string>; extra?: S
     tabs: {
       home: 'Your next class, payments due and studio news, all on one screen.',
       schedule: 'The class calendar. Tap a day to see classes, book an extra class, or request a private class or studio rental.',
-      join: 'Sign up a student for taekwondo classes. Pick a package and class times, then read and sign the SHERO agreement.',
+      join: 'Sign up a student for taekwondo classes. Pick a package, then read and sign the SHERO agreement.',
+      trial: 'Try one class first. Pick a date that fits the student\'s belt and age, pay ₱700 by QR, and you\'re booked.',
       rent: 'Book the studio for your own group. Pick a free time, then pay within 24 hours to confirm it.',
       feed: 'Announcements, photos and birthday greetings from SHERO. React and leave comments.',
       payments: 'See what is due, scan the GCash or bank QR code, and upload your payment screenshot. Studio rentals are paid here too.',

@@ -8,6 +8,7 @@ import { addDays, loadSchedule, weekday, type ClassItem } from './schedule';
 export type Problem = { coachId: string; reasons: string[]; candidates: Candidate[] };
 export type Candidate = { id: string; name: string; qualified: boolean; load: number };
 export type Alert = { cls: ClassItem; problems: Problem[] };
+export type Resolved = { cls: ClassItem; coachId: string; reasons: string[]; note: string | null };
 
 type Span = { start: string; end: string };
 const hm = (t?: string | null) => (t ?? '').slice(0, 5);
@@ -15,7 +16,7 @@ const clash = (a: Span, b: { start?: string | null; end?: string | null }) =>
   !b.start || !b.end ? true : hm(a.start) < hm(b.end) && hm(b.start) < hm(a.end);
 
 export async function findCoverage(from: string, to: string) {
-  const [sched, coaches, slots, leave, rules, priv, events] = await Promise.all([
+  const [sched, coaches, slots, leave, rules, priv, events, done] = await Promise.all([
     loadSchedule(from, to),
     supabase.from('coaches').select('id,name,active,qualifications'),
     supabase.from('class_slots').select('id,required_qualification'),
@@ -24,7 +25,10 @@ export async function findCoverage(from: string, to: string) {
       .eq('active', true).eq('status', 'Unavailable').lte('start_date', to).gte('end_date', from),
     supabase.from('private_classes').select('date,start_time,end_time,class_name,head_coach_id,assistant_coach_ids,status').gte('date', from).lte('date', to).in('status', ['Scheduled', 'Completed']),
     supabase.from('special_events').select('title,start_date,end_date,start_time,end_time,participating_coach_ids,day_coaches,status').neq('status', 'Cancelled').lte('start_date', to),
+    supabase.from('coverage_resolved').select('date,slot_id,coach_id,note').gte('date', from).lte('date', to),
   ]);
+  const marked = new Map((done.data ?? []).map(r => [`${r.date}|${r.slot_id}|${r.coach_id}`, r.note as string | null]));
+  const resolved: Resolved[] = [];
   const C = (coaches.data ?? []) as { id: string; name: string; active: boolean; qualifications: string[] }[];
   const qual = new Map((slots.data ?? []).map(s => [s.id, String(s.required_qualification ?? '').toLowerCase()]));
   const rulesOk = (rules.data ?? []).filter(r => !r.approval_status || r.approval_status === 'Approved');
@@ -58,6 +62,8 @@ export async function findCoverage(from: string, to: string) {
     for (const id of people(k)) {
       const reasons = reasonsFor(id, d, k, k.slotId);
       if (!reasons.length) continue;
+      const key = `${d}|${k.slotId}|${id}`;
+      if (marked.has(key)) { resolved.push({ cls: k, coachId: id, reasons, note: marked.get(key) ?? null }); continue; }
       const need = qual.get(k.slotId) ?? '';
       const candidates = C.filter(c => c.active && !people(k).includes(c.id) && reasonsFor(c.id, d, k, k.slotId).length === 0)
         .map(c => ({ id: c.id, name: c.name, qualified: !need || (c.qualifications ?? []).some(q => q.toLowerCase().startsWith(need.slice(0, 5))), load: load.get(c.id) ?? 0 }))
@@ -66,7 +72,7 @@ export async function findCoverage(from: string, to: string) {
     }
     if (problems.length) alerts.push({ cls: k, problems });
   }
-  return { alerts, names: Object.fromEntries(C.map(c => [c.id, c.name])) as Record<string, string> }; // plain data: cached as JSON
+  return { alerts, resolved, names: Object.fromEntries(C.map(c => [c.id, c.name])) as Record<string, string> }; // plain data: cached as JSON
 }
 
 // Admin confirms a suggestion: the sub replaces the conflicted coach on that date only.

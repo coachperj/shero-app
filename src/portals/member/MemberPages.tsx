@@ -23,8 +23,8 @@ const NoKids = () => <JoinCard />;
 // For accounts with no student yet: join classes, or ask SHERO to link an existing student.
 export function JoinCard() {
   return <div className="card joincard"><b>Train with SHERO</b>
-    <div className="small">Register a student for taekwondo classes. Pick a package and class times, and we'll email the first invoice once SHERO confirms. Already a SHERO student? Ask us to link them under Profiles.</div>
-    <div className="btns"><Link className="btn" to="/member/join">Join SHERO classes</Link></div></div>;
+    <div className="small">Not sure yet? Book a trial class first. Ready to start? Register a student and pick a package, and we'll email the first invoice once SHERO confirms. Already a SHERO student? Ask us to link them under Profiles.</div>
+    <div className="btns"><Link className="btn" to="/member/trial">Book a trial class</Link><Link className="btn ghost" to="/member/join">Join SHERO classes</Link></div></div>;
 }
 
 // ── Schedule: upcoming classes, sign-ups for events and extra training, class requests ──

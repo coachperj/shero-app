@@ -7,6 +7,7 @@ import { notify } from '../lib/notify';
 import Loading from '../components/Loading';
 import PayInfo from '../components/PayInfo';
 import { PublicFrame } from './Register';
+import { useAuth } from '../lib/auth';
 
 type Opt = { slot_id: string; class_date: string; label: string; start_time: string; end_time: string; min_age: number | null; max_age: number | null; belts: string; price: number };
 const ageOn = (birth: string, on: string) => { const b = new Date(birth), d = new Date(on); let a = d.getFullYear() - b.getFullYear(); if (d.getMonth() < b.getMonth() || (d.getMonth() === b.getMonth() && d.getDate() < b.getDate())) a--; return a; };
@@ -19,13 +20,14 @@ export default function Trial() {
 }
 
 // Book one beginner trial class: pick a date that fits the student's age, pay by QR, upload the screenshot.
-export function TrialForm() {
+export function TrialForm({ inApp = false }: { inApp?: boolean }) {
+  const { session } = useAuth();
   const { data, error } = useLoad('trial-options', async () => {
     const [o, w] = await Promise.all([supabase.rpc('trial_slots'), supabase.from('app_settings').select('value').eq('key', 'waiver_text').maybeSingle()]);
     if (o.error) throw o.error;
     return { opts: (o.data ?? []) as Opt[], waiver: (w.data?.value ?? '') as string };
   });
-  const [v, setV] = useState<Record<string, string>>({ belt: 'White belt', relationship: 'Parent' });
+  const [v, setV] = useState<Record<string, string>>({ belt: 'White belt', relationship: 'Parent', email: inApp ? session?.user.email ?? '' : '' });
   const [pick, setPick] = useState('');
   const [file, setFile] = useState<File | null>(null);
   const [paid, setPaid] = useState(manilaToday());
@@ -65,7 +67,7 @@ export function TrialForm() {
   if (done) return <div className="notice"><b>Trial class booked. Thank you!</b>
     <p>{v.student} · {done.label}<br />{day(done.class_date)}, {time12(done.start_time)} to {time12(done.end_time)}</p>
     <p>We sent the details to {v.email}, with a link to change the date if you need to. SHERO will check your payment and email you the confirmation, usually within a day.</p>
-    <p>Want to join regular classes? <Link to="/register">Register here</Link>.</p></div>;
+    <p>Want to join regular classes? <Link to={inApp ? '/member/join' : '/register'}>Register here</Link>.</p></div>;
 
   return <>
     <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Book a Trial Class</h2></div>
