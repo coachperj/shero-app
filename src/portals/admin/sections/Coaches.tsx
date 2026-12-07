@@ -72,8 +72,8 @@ export default function Coaches() {
   </>;
 }
 
-const payText = (c: CoachL) => c.pay_basis === 'monthly' ? `${peso(c.monthly_rate_php)} / month`
-  : c.pay_basis === 'hourly_tiered' ? `${peso(c.first_hour_rate_php)} first hour, ${peso(c.next_hour_rate_php)} each next` : `${peso(c.rate_per_session_php)} / session`;
+const payText = (c: CoachL) => (c.pay_basis === 'unpaid' ? 'Not paid' : c.pay_basis === 'monthly' ? `${peso(c.monthly_rate_php)} / month`
+  : c.pay_basis === 'hourly_tiered' ? `${peso(c.first_hour_rate_php)} first hour, ${peso(c.next_hour_rate_php)} each next` : `${peso(c.rate_per_session_php)} / session`) + (c.private_rate_php != null && c.pay_basis !== 'unpaid' ? ` · private ${peso(c.private_rate_php)}` : '');
 
 function CoachRequests() {
   const decide = (table: string, id: string, status: string, col = 'status') => async (reload: () => void) => {
@@ -228,7 +228,7 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   const pvWorked = new Set(data.att.filter(a => a.private_id && ['Present', 'Late', 'Substitute'].includes(a.status)).map(a => a.private_id + a.coach_id));
   const timedIn = new Set(data.logs.map(l => l.date + l.coach_id));
   const mins = (a: string, b: string) => { const [h1, m1] = a.split(':').map(Number), [h2, m2] = b.split(':').map(Number); return h2 * 60 + m2 - h1 * 60 - m1; };
-  const rows = L.data.coaches.filter(c => c.active).map(c => {
+  const rows = L.data.coaches.filter(c => c.active && c.pay_basis !== 'unpaid').map(c => {
     let regular = 0, pay = 0, priv = 0, extra = 0, act = 0, special = 0, specialPay = 0;
     const dayMins: Record<string, number> = {};
     const tier = (m: number) => m <= 0 ? 0 : Number(c.first_hour_rate_php ?? 0) + Math.max(0, Math.ceil((m - 60) / 60)) * Number(c.next_hour_rate_php ?? 0);
@@ -251,7 +251,8 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
     for (const p of data.priv) if ((p.head_coach_id === c.id || (p.assistant_coach_ids ?? []).includes(c.id)) && (!pvMarked.has(p.id) || pvWorked.has(p.id + c.id))) {
       const isExtra = String(p.session_type).toLowerCase().startsWith('extra');
       const head = p.head_coach_id === c.id;
-      const amt = Number((head ? p.coach_rate_php : p.assistant_rate_php ?? p.coach_rate_php) ?? 0);
+      // Private classes: the coach's own fixed private rate (head or assistant). Extra training, or a coach with no private rate set: the session's own rates.
+      const amt = !isExtra && c.private_rate_php != null ? Number(c.private_rate_php) : Number((head ? p.coach_rate_php : p.assistant_rate_php ?? p.coach_rate_php) ?? 0);
       if (isExtra) extra++; else priv++; act += amt;
       lines.push({ date: p.date, name: p.class_name ?? 'Private class', start: p.start_time, end: p.end_time, hours: p.start_time && p.end_time ? hrs(p.start_time, p.end_time) : 0,
         type: isExtra ? 'Extra training' : 'Private class', role: head ? 'Head' : 'Assistant', amount: amt });
