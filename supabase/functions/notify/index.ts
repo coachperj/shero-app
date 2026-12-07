@@ -170,13 +170,51 @@ async function once(key: string) {
 }
 const manila = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
 
-// Every morning: birthdays, SHERO anniversaries, and sessions left in a package.
+// Billing plans set to "Email invoice automatically": on the due date, create that month's charge
+// (same key as Finance's Generate button, so it is never billed twice) and email the invoice.
+// Runs whatever the family auto-email switch says, because each plan opts in on its own.
+async function autoInvoices(today: string) {
+  const out = { created: 0, sent: 0, failed: [] as string[] };
+  const month = today.slice(0, 7);
+  const lastDay = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).getUTCDate();
+  const { data: plans } = await db.from('billing_plans').select('*').eq('active', true).eq('auto_invoice', true).lte('first_due', today);
+  for (const p of plans ?? []) {
+    const due = month === String(p.first_due).slice(0, 7) ? String(p.first_due)
+      : `${month}-${String(Math.min(Number(p.renewal_day || String(p.first_due).slice(8)), lastDay)).padStart(2, '0')}`;
+    if (due > today || (p.last_due && due > p.last_due)) continue;
+    const { data: s } = await db.from('students').select('id,name,active,guardian_emails,student_emails').eq('id', p.student_id).maybeSingle();
+    if (!s?.active) continue;
+    const key = `monthly-${p.student_id}-${month}`;
+    let { data: c } = await db.from('charge_balances').select('*').eq('legacy_id', key).maybeSingle();
+    if (!c) {
+      const { error } = await db.from('student_charges').insert({ legacy_id: key, student_id: p.student_id, billing_plan_id: p.id, description: `${p.description} · ${month}`, due_date: due, amount_php: p.amount_php });
+      if (error) { out.failed.push(`${key}: ${error.message}`); continue; }
+      out.created++;
+      ({ data: c } = await db.from('charge_balances').select('*').eq('legacy_id', key).maybeSingle());
+    }
+    if (!c || c.invoice_sent_at || Number(c.balance_php) <= 0) continue;
+    const to = String(p.invoice_email || [...(s.guardian_emails ?? []), ...(s.student_emails ?? [])][0] || '').toLowerCase();
+    if (!to) { out.failed.push(`${key}: no email`); continue; }
+    const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
+    const inv = invoiceHtml(c, s.name, to, pi?.value ?? '');
+    const r = await sendEmail([to], `SHERO invoice ${inv.no} · ${c.description}`, inv.text, false, { html: inv.html });
+    if (!r.ok) { out.failed.push(`${key}: ${r.reason}`); continue; }
+    await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: to }).eq('id', c.id);
+    await push([to], 'New SHERO invoice', `${c.description} · ${peso(c.balance_php)} due ${c.due_date}`, '/member/payments');
+    out.sent++;
+  }
+  if (out.failed.length) await push(await roleEmails(['finance']), 'Automatic invoice not sent', out.failed.join('; ').slice(0, 300), '/finance/charges');
+  return out;
+}
+
+// Every morning: automatic invoices, birthdays, SHERO anniversaries, and sessions left in a package.
 async function daily() {
+  const invoices = await autoInvoices(manila());
   // Families only get automatic emails once SHERO switches them on (Admin → Access).
   // off: nothing. test: only the test students (ids starting with test-). on: everyone.
   const { data: flag } = await db.from('app_settings').select('value').eq('key', 'auto_emails').maybeSingle();
   const mode = flag?.value ?? 'off';
-  if (mode !== 'on' && mode !== 'test') return { ok: true, skipped: 'automatic messages are off' };
+  if (mode !== 'on' && mode !== 'test') return { ok: true, invoices, skipped: 'automatic messages are off' };
   const today = manila(); const md = today.slice(5); const year = Number(today.slice(0, 4));
   const { data: all } = await db.from('students').select('id,name,birth_date,guardian_emails,student_emails').eq('active', true);
   const students = (all ?? []).filter(s => mode === 'on' || String(s.id).startsWith('test-'));
@@ -185,7 +223,7 @@ async function daily() {
   const addDays = (d: string, n: number) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
   const [{ data: roster }, { data: plans }, { data: pkgs }] = await Promise.all([
     db.from('student_roster').select('student_id,start_date'),
-    db.from('billing_plans').select('id,student_id,package_id,description,first_due,last_due,active'),
+    db.from('billing_plans').select('id,student_id,package_id,description,first_due,last_due,active,auto_invoice'),
     db.from('packages').select('id,name,sessions_included'),
   ]);
   const out = { birthdays: 0, anniversaries: 0, sessions: 0, due: 0 };
@@ -202,7 +240,7 @@ async function daily() {
         audience: 'Everyone', card: 'birthday', tagged_student_id: s.id, tagged_name: s.name, start_date: today, end_date: addDays(today, 6), pinned: false, active: true, comments_enabled: true, created_by: 'SHERO' });
       await push(everyone.filter(e => !to.includes(e)), `It's ${first}'s birthday! 🎂`, 'Say happy birthday in the Feed.', '/member/feed');
     }
-    const starts = [...(roster ?? []).filter(r => r.student_id === s.id).map(r => r.start_date), ...(plans ?? []).filter(p => p.student_id === s.id).map(p => p.first_due)].filter(Boolean).sort();
+    const starts = [...(roster ?? []).filter(r => r.student_id === s.id).map(r => r.start_date), ...(plans ?? []).filter(p => p.student_id === s.id && !p.auto_invoice).map(p => p.first_due)].filter(Boolean).sort();
     const since = starts[0] as string | undefined;
     if (since && since.slice(5) === md && year > Number(since.slice(0, 4)) && await once(`anniv:${s.id}:${year}`)) {
       const n = year - Number(since.slice(0, 4));
@@ -236,7 +274,7 @@ async function daily() {
     const to = famOf(s); if (!to.length || !await once(`due:${c.id}:${c.due_date}:${c.due_date === today ? 0 : 3}`)) continue;
     await push(to, c.due_date === today ? 'Payment due today' : 'Payment due in 3 days', `${s.name} · ${c.description} · ${peso(c.balance_php)}`, '/member/payments'); out.due++;
   }
-  return { ok: true, mode, ...out };
+  return { ok: true, mode, invoices, ...out };
 }
 
 Deno.serve(async req => {

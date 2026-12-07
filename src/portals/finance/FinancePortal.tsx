@@ -205,6 +205,7 @@ function Plans() {
         { key: 'renewal_day', label: 'Renewal day (1–31)', type: 'number' },
         { key: 'last_due', label: 'Last due date (optional)', type: 'date' },
         { key: 'invoice_email', label: 'Preferred invoice email', type: 'email' },
+        { key: 'auto_invoice', label: 'Create and email the invoice automatically on each due date', type: 'bool', full: true },
         { key: 'active', label: 'Active', type: 'bool' },
       ]}
       columns={[
@@ -212,7 +213,7 @@ function Plans() {
         { label: 'Plan', render: r => r.description },
         { label: 'Amount', render: r => peso(r.amount_php), className: 'num' },
         { label: 'From', render: r => r.first_due, className: 'nowrap' },
-        { label: 'Renews', render: r => r.renewal_day ? `Day ${r.renewal_day}` : '' },
+        { label: 'Renews', render: r => <>{r.renewal_day ? `Day ${r.renewal_day}` : ''}{r.auto_invoice && <div className="muted">Auto-invoiced</div>}</> },
         { label: 'Until', render: r => r.last_due ?? 'Ongoing', className: 'nowrap' },
         { label: 'Active', render: r => r.active ? <Status s="Yes" /> : <Status s="No" /> },
       ]} />
