@@ -10,9 +10,9 @@ import Loading from '../../../components/Loading';
 import { F } from '../fields';
 
 const TABS = ['Students', 'Requests', 'Attendance', 'Packages'];
-const SVIEWS = ['Profiles', 'Class roster', 'Notes'], RVIEWS = ['Registrations', 'Family requests'];
+const SVIEWS = ['Profiles', 'Class roster', 'Notes'], RVIEWS = ['Registrations', 'Trials', 'Family requests'];
 // Old tab names still open the right place (links in notifications and the overview).
-const ALIAS: Alias = { Roster: ['Students', 'Class roster'], Notes: ['Students', 'Notes'], Registrations: ['Requests', 'Registrations'], 'Family requests': ['Requests', 'Family requests'] };
+const ALIAS: Alias = { Roster: ['Students', 'Class roster'], Notes: ['Students', 'Notes'], Registrations: ['Requests', 'Registrations'], 'Family requests': ['Requests', 'Family requests'], Trials: ['Requests', 'Trials'] };
 
 export default function Members() {
   const [t, setT] = useSubTab(TABS, ALIAS);
@@ -20,8 +20,8 @@ export default function Members() {
   const [rv, setRv] = useView(RVIEWS, ALIAS);
   const pend = useLoad('mem-pending', async () => {
     const c = (tb: string, col: string, v: string[]) => supabase.from(tb).select('*', { count: 'exact', head: true }).in(col, v).then(r => r.count ?? 0);
-    const [a, b, c2, d] = await Promise.all([c('registration_requests', 'status', ['Pending', 'Processing']), c('family_link_requests', 'status', ['Pending']), c('family_class_requests', 'status', ['Pending']), c('family_package_requests', 'status', ['Pending'])]);
-    return { Registrations: a, 'Family requests': b + c2 + d };
+    const [a, b, c2, d, tr] = await Promise.all([c('registration_requests', 'status', ['Pending', 'Processing']), c('family_link_requests', 'status', ['Pending']), c('family_class_requests', 'status', ['Pending']), c('family_package_requests', 'status', ['Pending']), c('trial_bookings', 'status', ['For verification'])]);
+    return { Registrations: a, Trials: tr, 'Family requests': b + c2 + d };
   });
   return <>
     <div><div className="eyebrow">Members</div><h2 className="h">{t === 'Students' ? sv === 'Profiles' ? 'Students' : sv : t === 'Requests' ? rv : t}</h2></div>
@@ -36,6 +36,17 @@ export default function Members() {
         { label: 'Belt', render: r => r.belt ? <span className={'belt ' + beltColor(r.belt)}>{r.belt}</span> : '' },
         { label: 'Guardian emails', render: r => <span className="muted">{(r.guardian_emails ?? []).join(', ')}</span> },
         { label: 'Active', render: r => r.active ? <Status s="Yes" /> : <Status s="No" /> },
+      ]} />}
+    {t === 'Requests' && rv === 'Trials' && <Records table="trial_bookings" title="Trial classes" fields={F.trial_bookings} noAdd
+      order={[{ col: 'class_date', asc: false }]} empty="No trial bookings yet. Families book at app.shero.com.ph/trial."
+      search={r => [r.student_name, r.guardian_name, r.email, r.mobile, r.status].join(' ')}
+      actions={(r, reload) => <TrialActions r={r} done={() => { reload(); pend.refresh(); }} />}
+      columns={[
+        { label: 'Class', render: r => <><b>{r.class_date}</b><div className="muted">{r.class_label}</div></>, className: 'nowrap' },
+        { label: 'Student', render: r => <><b>{r.student_name}</b>{r.birth_date && <div className="muted">Born {r.birth_date}</div>}</> },
+        { label: 'Contact', render: r => <>{r.guardian_name && <div>{r.guardian_name}</div>}<div className="muted">{r.email} · {r.mobile}</div></> },
+        { label: 'Paid', render: r => peso(r.amount_php), className: 'num' },
+        { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
     {t === 'Requests' && rv === 'Registrations' && <Records table="registration_requests" title="Registrations" fields={F.registration_requests} noAdd
       order={[{ col: 'submitted_at', asc: false }]} empty="No registrations yet. New sign-ups from the registration form land here."
@@ -250,4 +261,32 @@ function Roster() {
       { label: 'From', render: r => r.start_date, className: 'nowrap' },
       { label: 'Until', render: r => r.end_date ?? 'Ongoing', className: 'nowrap' },
     ]} />;
+}
+
+// Trial class: check the payment screenshot, confirm (records ₱ in the ledger and emails the family), then mark how it went.
+function TrialActions({ r, done }: { r: Row; done: () => void }) {
+  const [busy, setBusy] = useState(false);
+  async function view() {
+    const { data, error } = await supabase.storage.from('proofs').createSignedUrl(r.proof_path, 300);
+    if (error) return alert(error.message); window.open(data.signedUrl, '_blank', 'noopener');
+  }
+  async function to(status: string) {
+    setBusy(true);
+    const { data: u } = await supabase.auth.getUser();
+    const { error } = await supabase.from('trial_bookings').update({ status, reviewed_by: u.user?.email, reviewed_at: new Date().toISOString() }).eq('id', r.id);
+    if (error) { setBusy(false); return alert(error.message); }
+    if (status === 'Confirmed' || status === 'Rejected') await notify({ kind: 'trial', id: r.id });
+    if (status === 'Confirmed') await supabase.from('finance_ledger').insert({ type: 'Other income', category: 'Trial class', date: r.payment_date || manilaToday(),
+      description: `Trial class · ${r.student_name} · ${r.class_date}`, amount_php: r.amount_php, reference: r.payment_reference || r.id });
+    if (status === 'Invited') await notify({ kind: 'trial', id: r.id });
+    setBusy(false); done();
+  }
+  return <>
+    {r.proof_path && <button className="btn ghost sm" onClick={view}>Screenshot</button>}
+    {r.status === 'For verification' && <><button className="btn sm" disabled={busy} onClick={() => to('Confirmed')}>Confirm paid</button>
+      <button className="btn ghost sm" disabled={busy} onClick={() => confirm('Reject this payment? The family is emailed to contact SHERO.') && to('Rejected')}>Reject</button></>}
+    {r.status === 'Confirmed' && <><button className="btn sm" disabled={busy} onClick={() => to('Attended')}>Attended</button>
+      <button className="btn ghost sm" disabled={busy} onClick={() => to('No-show')}>No-show</button></>}
+    {r.status === 'Attended' && <button className="btn sm" disabled={busy} onClick={() => confirm(`Email ${r.email} an invitation to register for regular classes?`) && to('Invited')}>Invite to register</button>}
+  </>;
 }

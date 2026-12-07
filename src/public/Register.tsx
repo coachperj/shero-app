@@ -30,7 +30,7 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
   const account = inApp ? session?.user.email?.toLowerCase() ?? '' : '';
   const { data, error } = useLoad('register', async () => {
     const p = await supabase.from('packages').select('id,name,price_php,cadence,details').eq('active', true).order('price_php');
-    return { pkgs: (p.data ?? []) as Pkg[] };
+    return { pkgs: ((p.data ?? []) as Pkg[]).filter(k => !/trial/i.test(k.name)) };
   });
   const [v, setV] = useState<Record<string, string>>({ belt: 'White belt', relationship: 'Parent', email: account });
   const [consent, setConsent] = useState(false);
@@ -72,6 +72,7 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
     {inApp && <p><Link to="/member/home">Back to Home</Link> · <button type="button" className="linkbtn" onClick={() => { setDone(false); setV(o => ({ belt: 'White belt', relationship: o.relationship, email: o.email, contact: o.contact ?? '', mobile: o.mobile ?? '', emergency_name: o.emergency_name ?? '', emergency_mobile: o.emergency_mobile ?? '', emergency_relation: o.emergency_relation ?? '' })); setConsent(false); }}>Register another student</button></p>}</div>;
   return <>
     <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">{inApp ? 'Join SHERO Classes' : 'Registration'}</h2></div>
+    <div className="notice"><b>Just want to try first?</b> <Link to="/trial">Book a trial class</Link> for one beginner class.</div>
     {!inApp && <div className="small">Already have a SHERO app account? <Link to="/">Sign in</Link> and tap "Join SHERO classes" so your details are filled in.</div>}
     {!data ? <Loading error={error} /> : <form className="card" onSubmit={submit} noValidate>
       <b>Student</b>

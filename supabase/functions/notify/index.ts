@@ -511,6 +511,35 @@ Deno.serve(async req => {
         await push([g.email], 'Enrolment confirmed', `${who} is enrolled at SHERO.`, '/member/home');
         return json(r);
       }
+      case 'trial': { // trial class: receipt when booked (anyone, once); confirmed / rejected / invite to register (staff)
+        const { data: t } = await db.from('trial_bookings').select('*').eq('id', b.id).maybeSingle();
+        if (!t) return json({ ok: false, reason: 'not-found' }, 404);
+        if (t.status !== 'For verification' && !staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        if (!await once(`trial:${t.id}:${t.status}`)) return json({ ok: true, already: true });
+        const when = new Date(t.class_date + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+        const { data: sl } = await db.from('class_slots').select('start_time,end_time').eq('id', t.slot_id).maybeSingle();
+        const t12 = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+        const time = sl ? `${t12(sl.start_time)} to ${t12(sl.end_time)}` : '';
+        const rows: [string, string][] = [['Student', t.student_name], ['Class', t.class_label ?? 'Trial class'], ['Date', when], ['Time', time]];
+        const first = String(t.student_name).split(' ')[0];
+        const bring = '**What to bring:** water, a towel, and comfortable clothes (shirt and jogging pants). No shoes on the mat. Please come 10 minutes early.\n\n**Where:** SHERO Taekwondo, BGC, Taguig.';
+        let r;
+        if (t.status === 'For verification') {
+          r = await sendEmail([t.email], `Trial class booked for ${first} · ${when}`, `Thank you for booking a trial class with SHERO!\n\nWe received your payment screenshot. We'll check it and email you the confirmation, usually within a day.\n\n${bring}`, false,
+            { heading: `${first}'s trial class is booked!`, look: { eyebrow: 'Trial class', rows, total: ['Paid', peso(t.amount_php)] } });
+          await push(await roleEmails(['admin']), 'New trial class booking', `${t.student_name} · ${when}`, '/admin/members?t=Requests&v=Trials');
+        } else if (t.status === 'Confirmed') {
+          r = await sendEmail([t.email], `Confirmed: ${first}'s SHERO trial class · ${when}`, `Your payment is confirmed and ${first}'s trial class is all set. See you on the mat!\n\n${bring}`, false,
+            { heading: 'See you on the mat!', look: { eyebrow: 'Trial class', banner: { emoji: '🥋', kicker: 'Trial class confirmed', title: first }, rows, total: ['Paid', peso(t.amount_php)] } });
+        } else if (t.status === 'Rejected') {
+          r = await sendEmail([t.email], `About ${first}'s SHERO trial class`, `We couldn't match your payment for ${first}'s trial class on ${when}. Please reply to this email with your payment screenshot or reference number and we'll sort it out.`, false,
+            { heading: 'We could not confirm your payment', look: { eyebrow: 'Trial class', rows } });
+        } else if (t.status === 'Invited') {
+          r = await sendEmail([t.email], `Ready to join SHERO, ${first}?`, `Thank you for trying a class with us! We loved having ${first} on the mat.\n\nTo keep training, register for regular classes and pick the package that fits you. It only takes a few minutes.\n\nSee you soon!\nSHERO`, false,
+            { heading: `Keep training with SHERO, ${first}!`, cta: { label: 'Register for classes', url: `${APP}/register` }, look: { eyebrow: 'Join SHERO' } });
+        } else return json({ ok: false, reason: 'nothing-to-send' });
+        return json(r);
+      }
       case 'payslip': { // staff: tell a coach they were paid, with the breakdown (sent only to the coach's own email on file)
         // A sample payslip (made-up numbers, nothing saved) can be sent with the server's cron key, for testing.
         const { data: ck } = await db.from('server_secrets').select('value').eq('key', 'cron').maybeSingle();
