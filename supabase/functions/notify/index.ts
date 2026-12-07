@@ -525,7 +525,8 @@ Deno.serve(async req => {
         rows.push(['Paid on', run.paid_on ? fd(run.paid_on) : fd(manila())]);
         if (run.paid_method) rows.push(['Paid by', String(run.paid_method)]);
         const first = String(co?.name ?? 'Coach').replace(/^Coach\s+/i, '');
-        const r = await sendEmail([to], `Your SHERO payslip · ${period}: ${peso(run.total_php)}`, `Hi Coach ${first},\n\nYour pay for **${period}** has been sent. Thank you for all your hard work on the mat!\n\nHere's the breakdown. If anything looks off, just reply to this email.\n\nSHERO`, false,
+        const payDay = new Date(String(run.period_end).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+        const r = await sendEmail([to], `Payslip for ${payDay}`, `Hi Coach ${first},\n\nYour pay for **${period}** has been sent. Thank you for all your hard work on the mat!\n\nHere's the breakdown. If anything looks off, just reply to this email.\n\nSHERO`, false,
           { heading: 'You have been paid!', cta: { label: 'Open the SHERO app', url: `${APP}/coach/today` },
             look: { eyebrow: 'Payslip', rows, total: ['Total paid', peso(run.total_php)], preheader: `${peso(run.total_php)} for ${period}` } });
         if (r.ok) await db.from('payroll_runs').update({ payslip_sent_at: new Date().toISOString() }).eq('id', run.id);
