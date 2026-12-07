@@ -511,6 +511,27 @@ Deno.serve(async req => {
         await push([g.email], 'Enrolment confirmed', `${who} is enrolled at SHERO.`, '/member/home');
         return json(r);
       }
+      case 'payslip': { // staff: tell a coach they were paid, with the breakdown (sent only to the coach's own email on file)
+        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        const { data: run } = await db.from('payroll_runs').select('*').eq('id', b.run_id).single();
+        if (!run) return json({ ok: false, reason: 'not-found' }, 404);
+        const { data: co } = await db.from('coaches').select('name,email').eq('id', run.coach_id).single();
+        const to = String(co?.email ?? '').toLowerCase();
+        if (!/@/.test(to)) return json({ ok: false, reason: 'no-email' });
+        const fd = (d: string) => new Date(String(d).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+        const period = `${fd(run.period_start)} to ${fd(run.period_end)}`;
+        const lines = (Array.isArray(b.lines) ? b.lines : []).slice(0, 80) as { label?: string; amount?: string }[];
+        const rows: [string, string][] = lines.map(l => [String(l.label ?? '').slice(0, 90), String(l.amount ?? '').slice(0, 30)]);
+        rows.push(['Paid on', run.paid_on ? fd(run.paid_on) : fd(manila())]);
+        if (run.paid_method) rows.push(['Paid by', String(run.paid_method)]);
+        const first = String(co?.name ?? 'Coach').replace(/^Coach\s+/i, '');
+        const r = await sendEmail([to], `Your SHERO payslip · ${period}: ${peso(run.total_php)}`, `Hi Coach ${first},\n\nYour pay for **${period}** has been sent. Thank you for all your hard work on the mat!\n\nHere's the breakdown. If anything looks off, just reply to this email.\n\nSHERO`, false,
+          { heading: 'You have been paid!', cta: { label: 'Open the SHERO app', url: `${APP}/coach/today` },
+            look: { eyebrow: 'Payslip', rows, total: ['Total paid', peso(run.total_php)], preheader: `${peso(run.total_php)} for ${period}` } });
+        if (r.ok) await db.from('payroll_runs').update({ payslip_sent_at: new Date().toISOString() }).eq('id', run.id);
+        await push([to], 'You have been paid', `${peso(run.total_php)} for ${period}. See your payslip in your email.`, '/coach/today');
+        return json(r);
+      }
       case 'proof-approved': { // finance: tell the family their payment was received
         if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const { data: pr } = await db.from('payment_proofs').select('*').eq('id', b.id).single();

@@ -265,7 +265,7 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   });
   async function save() {
     const pay = rows.filter(r => r.total != null);
-    if (pay.some(r => r.saved?.status === 'Approved')) return alert('Some coaches already have approved payroll for this period.');
+    if (pay.some(r => r.saved?.status === 'Approved' || r.saved?.status === 'Paid')) return alert('Some coaches already have approved or paid payroll for this period.');
     for (const r of pay) {
       const row = { period_start: start, period_end: end, coach_id: r.c.id, regular_sessions: r.regular, private_sessions: r.priv, extra_sessions: r.extra, special_sessions: r.special, special_php: r.specialPay,
         pay_basis: r.c.pay_basis, rate_php: r.c.pay_basis === 'monthly' || r.c.pay_basis === 'monthly_fixed' ? r.c.monthly_rate_php : r.c.rate_per_session_php ?? r.c.first_hour_rate_php, total_php: r.total, status: 'Draft' };
@@ -274,22 +274,64 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
     }
     refresh();
   }
-  async function approve() { await supabase.from('payroll_runs').update({ status: 'Approved' }).eq('period_start', start).eq('period_end', end); refresh(); }
+  async function approve() { await supabase.from('payroll_runs').update({ status: 'Approved' }).eq('period_start', start).eq('period_end', end).eq('status', 'Draft'); refresh(); }
   const sum = rows.reduce((n, r) => n + (r.total ?? 0), 0);
   const open = rows.find(r => r.c.id === detail);
+  const [paying, setPaying] = useState(false);
+  const approved = rows.filter(r => r.saved?.status === 'Approved' || r.saved?.status === 'Paid');
   return <>
     <div className="toolbar">
       <input type="date" className="search" value={start} onChange={e => setStart(e.target.value)} aria-label="From" />
       <input type="date" className="search" value={end} onChange={e => setEnd(e.target.value)} aria-label="To" />
       <span className="grow" /><b className="num">{peso(sum)}</b>
       {!readOnly && <><button className="btn ghost sm" onClick={save}>Save as draft</button>
-      <button className="btn sm" disabled={!data.runs.length} onClick={approve}>Approve</button></>}
+      <button className="btn sm" disabled={!data.runs.length} onClick={approve}>Approve</button>
+      <button className="btn sm" disabled={!approved.length} title="Approve payroll first" onClick={() => setPaying(true)}>Mark paid and send payslips</button></>}
     </div>
     <div className="card flush tblwrap"><table className="tbl"><thead><tr><th>Coach</th><th>Basis</th><th>Classes</th><th>Special classes</th><th>Special pay</th><th>Private</th><th>Extra</th><th>Total</th><th>Saved</th></tr></thead>
       <tbody>{rows.map(r => <tr key={r.c.id}><td><button className="linkbtn" onClick={() => setDetail(r.c.id)} title="See the details"><b><i className="dot" style={{ background: r.c.color ?? '#ccc' }} />{r.c.name}</b></button></td><td className="muted">{payText(r.c)}</td>
         <td className="num">{r.regular}</td><td className="num">{r.special}</td><td className="num">{r.specialPay ? peso(r.specialPay) : ''}</td><td className="num">{r.priv}</td><td className="num">{r.extra}</td>
-        <td className="num"><b>{r.total == null ? 'Full month only' : peso(r.total)}</b></td><td><Status s={r.saved?.status} /></td></tr>)}</tbody></table></div>
+        <td className="num"><b>{r.total == null ? 'Full month only' : peso(r.total)}</b></td><td><Status s={r.saved?.status} />{r.saved?.payslip_sent_at && <div className="muted small">Payslip sent</div>}</td></tr>)}</tbody></table></div>
     {open && <PayDetail r={open} start={start} end={end} onClose={() => setDetail('')} />}
+    {paying && <Payslips rows={approved} onClose={() => setPaying(false)} onDone={() => { setPaying(false); refresh(); }} />}
     <div className="small">Tap a coach to see each class, the hours and the pay. Classes count when the coach is marked Present, Late or Substitute in Coach attendance, or timed in by GPS that day. Privates and extra training count when marked Completed. Special classes (like Pebble Brook) are paid at their own head and assistant rates, on top of a monthly coach's pay.</div>
   </>;
+}
+
+// Mark approved payroll as paid and email each coach a payslip with their class-by-class breakdown.
+type PayRow = { c: { id: string; name: string; email?: string | null; pay_basis?: string | null; monthly_rate_php?: number | null }; total: number | null; lines: Line[]; saved?: Row };
+function Payslips({ rows, onClose, onDone }: { rows: PayRow[]; onClose: () => void; onDone: () => void }) {
+  const [paidOn, setPaidOn] = useState(manilaToday()); const [method, setMethod] = useState('GCash');
+  const [pick, setPick] = useState<string[]>(() => rows.filter(r => !r.saved?.payslip_sent_at).map(r => r.c.id));
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  const lineItems = (r: PayRow) => {
+    const out = r.lines.map(l => ({ label: `${fmtD(l.date)} · ${titleCase(l.name)}${l.role === 'Assistant' ? ' (assistant)' : ''} · ${time12(l.start)}–${time12(l.end)}`, amount: l.amount == null ? 'Monthly' : peso(l.amount) }));
+    if (r.c.pay_basis === 'monthly' || r.c.pay_basis === 'monthly_fixed') out.unshift({ label: 'Monthly rate', amount: peso(Number(r.c.monthly_rate_php ?? 0)) });
+    return out;
+  };
+  async function go() {
+    setBusy(true); setMsg('');
+    const sent: string[] = [], skipped: string[] = [];
+    for (const r of rows.filter(x => pick.includes(x.c.id))) {
+      const { error } = await supabase.from('payroll_runs').update({ status: 'Paid', paid_on: paidOn, paid_method: method }).eq('id', r.saved!.id);
+      if (error) { setBusy(false); return setMsg(error.message); }
+      const res = await notify({ kind: 'payslip', run_id: r.saved!.id, lines: lineItems(r) }) as { ok?: boolean; reason?: string } | null;
+      (res?.ok ? sent : skipped).push(r.c.name + (res?.reason === 'no-email' ? ' (no email on file)' : ''));
+    }
+    setBusy(false);
+    alert(`Marked paid. Payslips sent: ${sent.length ? sent.join(', ') : 'none'}.${skipped.length ? `\nNot sent: ${skipped.join(', ')}. Add their email under Coaches, then send again.` : ''}`);
+    onDone();
+  }
+  return <Dialog title="Mark paid and send payslips" onClose={onClose}
+    footer={<><button className="btn ghost sm" onClick={onClose}>Cancel</button><button className="btn sm" disabled={busy || !pick.length} onClick={go}>{busy ? 'Sending…' : `Mark paid and email ${pick.length}`}</button></>}>
+    <div className="form">
+      <div className="field"><label htmlFor="ps-d">Paid on</label><input id="ps-d" type="date" value={paidOn} onChange={e => setPaidOn(e.target.value)} /></div>
+      <div className="field"><label htmlFor="ps-m">Paid by</label><select id="ps-m" value={method} onChange={e => setMethod(e.target.value)}>{['GCash', 'Bank transfer', 'Cash'].map(m => <option key={m}>{m}</option>)}</select></div>
+      <div className="field full"><span className="lbl">Coaches</span>
+        {rows.map(r => <label key={r.c.id} className="check"><input type="checkbox" checked={pick.includes(r.c.id)} onChange={e => setPick(e.target.checked ? [...pick, r.c.id] : pick.filter(x => x !== r.c.id))} />
+          <b>{r.c.name}</b>&nbsp;· {r.total == null ? '—' : peso(r.total)}{!r.c.email ? <span className="muted"> · no email on file</span> : r.saved?.payslip_sent_at ? <span className="muted"> · payslip already sent</span> : ''}</label>)}</div>
+      <div className="small full">Each coach gets an email: "You have been paid!", with every class, private and special class, the amount for each, and the total. A copy goes to info@shero.com.ph.</div>
+      {msg && <div className="notice change full" role="alert"><p>{msg}</p></div>}
+    </div>
+  </Dialog>;
 }
