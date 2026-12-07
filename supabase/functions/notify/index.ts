@@ -512,8 +512,11 @@ Deno.serve(async req => {
         return json(r);
       }
       case 'payslip': { // staff: tell a coach they were paid, with the breakdown (sent only to the coach's own email on file)
-        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
-        const { data: run } = await db.from('payroll_runs').select('*').eq('id', b.run_id).single();
+        // A sample payslip (made-up numbers, nothing saved) can be sent with the server's cron key, for testing.
+        const { data: ck } = await db.from('server_secrets').select('value').eq('key', 'cron').maybeSingle();
+        const sample = ck && req.headers.get('x-cron-key') === ck.value && b.sample && typeof b.sample === 'object' ? b.sample : null;
+        if (!staff && !sample) return json({ ok: false, reason: 'not-allowed' }, 403);
+        const { data: run } = sample ? { data: sample } : await db.from('payroll_runs').select('*').eq('id', b.run_id).single();
         if (!run) return json({ ok: false, reason: 'not-found' }, 404);
         const { data: co } = await db.from('coaches').select('name,email').eq('id', run.coach_id).single();
         const to = String(co?.email ?? '').toLowerCase();
@@ -529,7 +532,7 @@ Deno.serve(async req => {
         const r = await sendEmail([to], `Payslip for ${payDay}`, `Hi Coach ${first},\n\nYour pay for **${period}** has been sent. Thank you for all your hard work on the mat!\n\nHere's the breakdown. If anything looks off, just reply to this email.\n\nSHERO`, false,
           { heading: 'You have been paid!', cta: { label: 'Open the SHERO app', url: `${APP}/coach/today` },
             look: { eyebrow: 'Payslip', rows, total: ['Total paid', peso(run.total_php)], preheader: `${peso(run.total_php)} for ${period}` } });
-        if (r.ok) await db.from('payroll_runs').update({ payslip_sent_at: new Date().toISOString() }).eq('id', run.id);
+        if (r.ok && !sample) await db.from('payroll_runs').update({ payslip_sent_at: new Date().toISOString() }).eq('id', run.id);
         await push([to], 'You have been paid', `${peso(run.total_php)} for ${period}. See your payslip in your email.`, '/coach/today');
         return json(r);
       }
