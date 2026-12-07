@@ -63,3 +63,16 @@ export function endTimes(f: Free | null | undefined, start: string) {
   for (let m = a + 60; m <= f.close; m += 30) { if (f.taken.some(([x, y]) => a < y && m > x)) break; out.push(toTime(m)); }
   return out;
 }
+
+// Same as freeRange, for people who aren't signed in (the server works out classes and bookings).
+export async function freeRangePublic(from: string, to: string, today: string) {
+  const [busy, info] = await Promise.all([supabase.rpc('studio_busy', { p_from: from, p_to: to }), supabase.rpc('rental_info')]);
+  const [open, close] = String((info.data as { hours?: string } | null)?.hours ?? '07:00-21:00').split('-').map(toMin);
+  const rows = (busy.data ?? []) as { date: string; start_time: string; end_time: string }[];
+  const out: Record<string, Free> = {};
+  for (let d = from; d <= to; d = new Date(Date.parse(d + 'T00:00:00Z') + 86400000).toISOString().slice(0, 10)) {
+    const earliest = d === today ? Math.ceil((nowMin() + 60) / 30) * 30 : 0;
+    out[d] = { open: Math.max(open, earliest), close, taken: rows.filter(b => String(b.date) === d).map(b => [toMin(b.start_time), toMin(b.end_time)]) };
+  }
+  return out;
+}

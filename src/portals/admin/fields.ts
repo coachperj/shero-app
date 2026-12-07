@@ -41,6 +41,7 @@ export const F: Record<string, Field[]> = {
   ],
   studio_rentals: [
     { key: 'client_name', label: 'Client', required: true },
+    { key: 'requested_by', label: 'Email', type: 'email' }, { key: 'contact_mobile', label: 'Viber number' },
     { key: 'activity', label: 'Activity' },
     { key: 'participants', label: 'People coming (one per line)', type: 'textarea' },
     { key: 'date', label: 'Date (first day)', type: 'date', required: true },

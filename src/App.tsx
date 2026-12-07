@@ -12,6 +12,7 @@ import AdminPortal from './portals/admin/AdminPortal';
 import FinancePortal from './portals/finance/FinancePortal';
 import Register from './public/Register';
 import Trial, { TrialManage } from './public/Trial';
+import PublicRent from './public/Rent';
 import PublicShop, { OrderPage } from './public/Shop';
 import { useLocation } from 'react-router-dom';
 
@@ -46,6 +47,7 @@ export default function App() {
   // Public pages work without signing in.
   if (path === '/register') return <Register />;
   if (path === '/trial') return <Trial />;
+  if (path === '/rent') return <PublicRent />;
   if (path.startsWith('/trial/')) return <TrialManage id={path.slice(7)} />;
   if (path === '/shop') return <PublicShop />;
   if (path.startsWith('/shop/order/')) return <Routes><Route path="/shop/order/:id" element={<OrderPage />} /></Routes>;

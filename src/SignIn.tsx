@@ -69,7 +69,7 @@ export default function SignIn() {
         {msg && <p className="small" role="status" style={{ margin: 0 }}>{msg}</p>}
       </form>
       {mode === 'in' && <p className="small" style={{ textAlign: 'center' }}>New to SHERO? <button type="button" className="linkbtn" onClick={() => { setMode('up'); setMsg(''); }}>Create an account</button> · <a href="/shop">Visit the shop</a></p>}
-      <a className="btn ghost" href="/trial" style={{ alignSelf: 'center' }}>Book a trial class</a>
+      <p className="small" style={{ textAlign: 'center' }}><a className="btn ghost sm" href="/trial">Book a trial class</a> <a className="btn ghost sm" href="/rent">Rent the studio</a></p>
       <InstallBanner dismissible={false} />
       <p className="foot">SHERO Taekwondo</p>
     </div>

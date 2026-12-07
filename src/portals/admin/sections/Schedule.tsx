@@ -331,8 +331,8 @@ function RentalCheck({ r, done }: { r: Row; done: () => void }) {
     if (r.requested_by) notify({ kind: 'email', to: [r.requested_by], subject: ok ? 'Your SHERO studio rental is confirmed' : 'Please check your studio rental payment',
       heading: ok ? 'Your studio rental is confirmed!' : 'We could not match your payment',
       text: ok ? `Thank you! We received your payment of ${peso(total)}.\n\n${r.activity || 'Studio rental'}\n${dates.length === 1 ? dates[0] : dates.length + ' dates: ' + dates.join(', ')}\n${time12(r.start_time)} to ${time12(r.end_time)}\n\nSee you at the studio!`
-        : `We could not confirm the payment screenshot for your studio rental (${dates.join(', ')}). Please check the amount and upload it again under Payments in the SHERO app within 24 hours.`,
-      ctaLabel: 'Open the SHERO app', ctaUrl: location.origin + '/member/payments' });
+        : r.contact_mobile ? `We could not confirm the payment screenshot for your studio rental (${dates.join(', ')}). Please reply to this email with your payment screenshot or reference number within 24 hours so we can keep your booking.` : `We could not confirm the payment screenshot for your studio rental (${dates.join(', ')}). Please check the amount and upload it again under Payments in the SHERO app within 24 hours.`,
+      ...(r.contact_mobile ? {} : { ctaLabel: 'Open the SHERO app', ctaUrl: location.origin + '/member/payments' }) });
     setBusy(false); done();
   }
   return <><button className="btn ghost sm" onClick={view}>Screenshot</button>

@@ -511,6 +511,19 @@ Deno.serve(async req => {
         await push([g.email], 'Enrolment confirmed', `${who} is enrolled at SHERO.`, '/member/home');
         return json(r);
       }
+      case 'rental-public': { // anyone: receipt for a studio rental booked without an account (once), and tell admin
+        const { data: rs } = await db.from('studio_rentals').select('*').eq('series_id', b.id).eq('status', 'For verification').order('date');
+        if (!rs?.length || !await once(`rental-public:${b.id}`)) return json({ ok: true, already: true });
+        const r0 = rs[0];
+        const t12 = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+        const fd = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' });
+        const total = rs.reduce((n, x) => n + Number(x.total_php ?? 0), 0);
+        const rows: [string, string][] = [['Name', r0.client_name], ['For', r0.activity ?? 'Studio rental'], [rs.length === 1 ? 'Date' : 'Dates', rs.map(x => fd(x.date)).join(', ').slice(0, 200)], ['Time', `${t12(r0.start_time)} to ${t12(r0.end_time)}`]];
+        const r = await sendEmail([r0.requested_by], 'Studio rental received · SHERO', `Thank you for booking the SHERO studio!\n\nWe received your payment screenshot. We'll check it and email you the confirmation, usually within a day.\n\n**Where:** SHERO Taekwondo, BGC, Taguig. Please come on time and wear clean indoor shoes or go barefoot on the mat.`, false,
+          { heading: 'Your studio booking is in!', look: { eyebrow: 'Studio rental', rows, total: ['Paid', peso(total)] } });
+        await push(await roleEmails(['admin']), 'New studio rental to confirm', `${r0.client_name} · ${fd(r0.date)}${rs.length > 1 ? ` + ${rs.length - 1} more` : ''}`, '/admin/schedule?t=Bookings');
+        return json(r);
+      }
       case 'trial-moved': // the class was cancelled: ask the family to pick a new date (staff or the database)
       case 'trial-rescheduled': // the family moved the trial to a new date
       case 'trial': { // trial class: receipt when booked (anyone, once); confirmed / rejected / invite to register (staff)
