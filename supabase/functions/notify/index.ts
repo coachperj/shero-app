@@ -511,9 +511,41 @@ Deno.serve(async req => {
         await push([g.email], 'Enrolment confirmed', `${who} is enrolled at SHERO.`, '/member/home');
         return json(r);
       }
+      case 'trial': { // trial class: receipt when booked (anyone, once); confirmed / rejected / invite to register (staff)
+        const { data: t } = await db.from('trial_bookings').select('*').eq('id', b.id).maybeSingle();
+        if (!t) return json({ ok: false, reason: 'not-found' }, 404);
+        if (t.status !== 'For verification' && !staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        if (!await once(`trial:${t.id}:${t.status}`)) return json({ ok: true, already: true });
+        const when = new Date(t.class_date + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
+        const { data: sl } = await db.from('class_slots').select('start_time,end_time').eq('id', t.slot_id).maybeSingle();
+        const t12 = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+        const time = sl ? `${t12(sl.start_time)} to ${t12(sl.end_time)}` : '';
+        const rows: [string, string][] = [['Student', t.student_name], ['Class', t.class_label ?? 'Trial class'], ['Date', when], ['Time', time]];
+        const first = String(t.student_name).split(' ')[0];
+        const bring = '**What to bring:** water, a towel, and comfortable clothes (shirt and jogging pants). No shoes on the mat. Please come 10 minutes early.\n\n**Where:** SHERO Taekwondo, BGC, Taguig.';
+        let r;
+        if (t.status === 'For verification') {
+          r = await sendEmail([t.email], `Trial class booked for ${first} · ${when}`, `Thank you for booking a trial class with SHERO!\n\nWe received your payment screenshot. We'll check it and email you the confirmation, usually within a day.\n\n${bring}`, false,
+            { heading: `${first}'s trial class is booked!`, look: { eyebrow: 'Trial class', rows, total: ['Paid', peso(t.amount_php)] } });
+          await push(await roleEmails(['admin']), 'New trial class booking', `${t.student_name} · ${when}`, '/admin/members?t=Requests&v=Trials');
+        } else if (t.status === 'Confirmed') {
+          r = await sendEmail([t.email], `Confirmed: ${first}'s SHERO trial class · ${when}`, `Your payment is confirmed and ${first}'s trial class is all set. See you on the mat!\n\n${bring}`, false,
+            { heading: 'See you on the mat!', look: { eyebrow: 'Trial class', banner: { emoji: '🥋', kicker: 'Trial class confirmed', title: first }, rows, total: ['Paid', peso(t.amount_php)] } });
+        } else if (t.status === 'Rejected') {
+          r = await sendEmail([t.email], `About ${first}'s SHERO trial class`, `We couldn't match your payment for ${first}'s trial class on ${when}. Please reply to this email with your payment screenshot or reference number and we'll sort it out.`, false,
+            { heading: 'We could not confirm your payment', look: { eyebrow: 'Trial class', rows } });
+        } else if (t.status === 'Invited') {
+          r = await sendEmail([t.email], `Ready to join SHERO, ${first}?`, `Thank you for trying a class with us! We loved having ${first} on the mat.\n\nTo keep training, register for regular classes and pick the package that fits you. It only takes a few minutes.\n\nSee you soon!\nSHERO`, false,
+            { heading: `Keep training with SHERO, ${first}!`, cta: { label: 'Register for classes', url: `${APP}/register` }, look: { eyebrow: 'Join SHERO' } });
+        } else return json({ ok: false, reason: 'nothing-to-send' });
+        return json(r);
+      }
       case 'payslip': { // staff: tell a coach they were paid, with the breakdown (sent only to the coach's own email on file)
-        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
-        const { data: run } = await db.from('payroll_runs').select('*').eq('id', b.run_id).single();
+        // A sample payslip (made-up numbers, nothing saved) can be sent with the server's cron key, for testing.
+        const { data: ck } = await db.from('server_secrets').select('value').eq('key', 'cron').maybeSingle();
+        const sample = ck && req.headers.get('x-cron-key') === ck.value && b.sample && typeof b.sample === 'object' ? b.sample : null;
+        if (!staff && !sample) return json({ ok: false, reason: 'not-allowed' }, 403);
+        const { data: run } = sample ? { data: sample } : await db.from('payroll_runs').select('*').eq('id', b.run_id).single();
         if (!run) return json({ ok: false, reason: 'not-found' }, 404);
         const { data: co } = await db.from('coaches').select('name,email').eq('id', run.coach_id).single();
         const to = String(co?.email ?? '').toLowerCase();
@@ -525,10 +557,11 @@ Deno.serve(async req => {
         rows.push(['Paid on', run.paid_on ? fd(run.paid_on) : fd(manila())]);
         if (run.paid_method) rows.push(['Paid by', String(run.paid_method)]);
         const first = String(co?.name ?? 'Coach').replace(/^Coach\s+/i, '');
-        const r = await sendEmail([to], `Your SHERO payslip · ${period}: ${peso(run.total_php)}`, `Hi Coach ${first},\n\nYour pay for **${period}** has been sent. Thank you for all your hard work on the mat!\n\nHere's the breakdown. If anything looks off, just reply to this email.\n\nSHERO`, false,
+        const payDay = new Date(String(run.period_end).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', day: 'numeric', timeZone: 'UTC' });
+        const r = await sendEmail([to], `Payslip for ${payDay}`, `Hi Coach ${first},\n\nYour pay for **${period}** has been sent. Thank you for all your hard work on the mat!\n\nHere's the breakdown. If anything looks off, just reply to this email.\n\nSHERO`, false,
           { heading: 'You have been paid!', cta: { label: 'Open the SHERO app', url: `${APP}/coach/today` },
             look: { eyebrow: 'Payslip', rows, total: ['Total paid', peso(run.total_php)], preheader: `${peso(run.total_php)} for ${period}` } });
-        if (r.ok) await db.from('payroll_runs').update({ payslip_sent_at: new Date().toISOString() }).eq('id', run.id);
+        if (r.ok && !sample) await db.from('payroll_runs').update({ payslip_sent_at: new Date().toISOString() }).eq('id', run.id);
         await push([to], 'You have been paid', `${peso(run.total_php)} for ${period}. See your payslip in your email.`, '/coach/today');
         return json(r);
       }
