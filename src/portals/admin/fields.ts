@@ -95,6 +95,9 @@ export const F: Record<string, Field[]> = {
     { key: 'emergency_mobile', label: 'Emergency mobile' },
     { key: 'emergency_relation', label: 'Relationship' },
     { key: 'active', label: 'Active', type: 'bool' },
+    { key: 'lead_status', label: 'Lead status (blank if not a lead)' },
+    { key: 'last_visit', label: 'Last visit in Gymdesk', type: 'date' },
+    { key: 'gymdesk_package', label: 'Gymdesk package', full: true },
   ],
   family_announcements: [
     { key: 'title', label: 'Title', required: true, full: true },

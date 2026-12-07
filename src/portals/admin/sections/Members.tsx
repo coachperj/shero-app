@@ -8,6 +8,7 @@ import Records, { studentName, Status, type Row } from '../../../components/Reco
 import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
+import { readZip } from '../../../lib/unzip';
 
 const TABS = ['Students', 'Requests', 'Attendance', 'Packages'];
 const SVIEWS = ['Profiles', 'Class roster', 'Notes'], RVIEWS = ['Registrations', 'Family requests'];
@@ -35,8 +36,10 @@ export default function Members() {
         { label: 'Student', render: r => <b>{r.name}</b> },
         { label: 'Belt', render: r => r.belt ? <span className={'belt ' + beltColor(r.belt)}>{r.belt}</span> : '' },
         { label: 'Guardian emails', render: r => <span className="muted">{(r.guardian_emails ?? []).join(', ')}</span> },
-        { label: 'Active', render: r => r.active ? <Status s="Yes" /> : <Status s="No" /> },
-      ]} />}
+        { label: 'Active', render: r => r.active ? <Status s="Yes" /> : r.lead_status ? <Status s="Lead" /> : <Status s="No" /> },
+      ]}
+      actions={r => (r.docs ?? []).length ? <button className="btn ghost sm" onClick={() => openDocs(r.docs)}>Waiver</button> : null}
+      toolbar={<GymdeskDocs />} />}
     {t === 'Requests' && rv === 'Registrations' && <Records table="registration_requests" title="Registrations" fields={F.registration_requests} noAdd
       order={[{ col: 'submitted_at', asc: false }]} empty="No registrations yet. New sign-ups from the registration form land here."
       search={r => [r.first_name, r.last_name, r.email, r.package, r.status].join(' ')}
@@ -82,6 +85,49 @@ export default function Members() {
         { label: 'Offered', render: r => <Status s={r.active ? 'Yes' : 'No'} /> },
       ]} />}
   </>;
+}
+
+async function openDocs(paths: string[]) {
+  for (const path of paths) {
+    const { data, error } = await supabase.storage.from('documents').createSignedUrl(path, 300);
+    if (error) { alert(error.message); return; }
+    window.open(data.signedUrl, '_blank');
+  }
+}
+
+// One-time import of the Gymdesk documents export (documents.zip): each folder is a Gymdesk member ID.
+function GymdeskDocs() {
+  const [msg, setMsg] = useState('');
+  async function run(file: File) {
+    try {
+      setMsg('Reading zip…');
+      const entries = (await readZip(file)).filter(e => /\.pdf$/i.test(e.name));
+      const { data: st, error } = await supabase.from('students').select('id,docs,merged_ids');
+      if (error) throw new Error(error.message);
+      const byGd = new Map<string, any>();
+      (st ?? []).forEach(s => { byGd.set(s.id, s); (s.merged_ids ?? []).forEach((m: string) => byGd.set(m, s)); });
+      let done = 0; const missing: string[] = []; const changed = new Map<string, Set<string>>();
+      for (const e of entries) {
+        const [folder, ...rest] = e.name.split('/');
+        const s = byGd.get('gd-' + folder);
+        if (!s) { missing.push(e.name); continue; }
+        const path = `${s.id}/${rest.join('_').replace(/[^\w.\- ]+/g, '-')}`;
+        const up = await supabase.storage.from('documents').upload(path, await e.data(), { contentType: 'application/pdf', upsert: true });
+        if (up.error) throw new Error(e.name + ': ' + up.error.message);
+        const set = changed.get(s.id) ?? new Set<string>(s.docs ?? []); set.add(path); changed.set(s.id, set);
+        setMsg(`Uploaded ${++done} of ${entries.length}…`);
+      }
+      for (const [id, set] of changed) {
+        const r = await supabase.from('students').update({ docs: [...set] }).eq('id', id);
+        if (r.error) throw new Error(r.error.message);
+      }
+      setMsg(`Done: ${done} waivers attached to ${changed.size} students.` + (missing.length ? ` Not matched: ${missing.join(', ')}` : ''));
+    } catch (err: any) { setMsg('Import stopped: ' + err.message); }
+  }
+  return <label className="btn ghost sm" title={msg || 'Attach the waivers from the Gymdesk documents export'}>
+    {msg || 'Import Gymdesk waivers'}
+    <input type="file" accept=".zip" hidden onChange={e => { const f = e.target.files?.[0]; if (f) run(f); e.target.value = ''; }} />
+  </label>;
 }
 
 async function setStatus(table: string, id: string, status: string, col = 'status') {
