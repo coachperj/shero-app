@@ -184,7 +184,7 @@ export const F: Record<string, Field[]> = {
   ],
   trial_bookings: [
     { key: 'student_name', label: 'Student', required: true }, { key: 'birth_date', label: 'Birthday', type: 'date' }, { key: 'belt', label: 'Belt', type: 'belt' },
-    { key: 'guardian_name', label: 'Parent or guardian' }, { key: 'email', label: 'Email', type: 'email', required: true }, { key: 'mobile', label: 'Mobile' },
+    { key: 'guardian_name', label: 'Parent or guardian' }, { key: 'email', label: 'Email', type: 'email', required: true }, { key: 'mobile', label: 'Viber number' },
     { key: 'class_date', label: 'Class date', type: 'date', required: true }, { key: 'class_label', label: 'Class' },
     { key: 'amount_php', label: 'Amount (₱)', type: 'number' }, { key: 'payment_reference', label: 'Payment reference' },
     { key: 'status', label: 'Status', type: 'select', options: ['For verification', 'Confirmed', 'Attended', 'No-show', 'Invited', 'Rejected', 'Cancelled'], required: true },

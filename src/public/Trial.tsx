@@ -8,7 +8,7 @@ import Loading from '../components/Loading';
 import PayInfo from '../components/PayInfo';
 import { PublicFrame } from './Register';
 
-type Opt = { slot_id: string; class_date: string; label: string; start_time: string; end_time: string; min_age: number | null; max_age: number | null; price: number };
+type Opt = { slot_id: string; class_date: string; label: string; start_time: string; end_time: string; min_age: number | null; max_age: number | null; belts: string; price: number };
 const ageOn = (birth: string, on: string) => { const b = new Date(birth), d = new Date(on); let a = d.getFullYear() - b.getFullYear(); if (d.getMonth() < b.getMonth() || (d.getMonth() === b.getMonth() && d.getDate() < b.getDate())) a--; return a; };
 const fits = (o: Opt, birth?: string) => !birth || ((o.min_age == null || ageOn(birth, o.class_date) >= o.min_age) && (o.max_age == null || ageOn(birth, o.class_date) <= o.max_age));
 const ages = (o: Opt) => o.max_age != null ? `${o.max_age} years old and below` : o.min_age != null ? `${o.min_age} years old and up` : '';
@@ -21,7 +21,7 @@ export default function Trial() {
 // Book one beginner trial class: pick a date that fits the student's age, pay by QR, upload the screenshot.
 export function TrialForm() {
   const { data, error } = useLoad('trial-options', async () => {
-    const [o, w] = await Promise.all([supabase.rpc('trial_options'), supabase.from('app_settings').select('value').eq('key', 'waiver_text').maybeSingle()]);
+    const [o, w] = await Promise.all([supabase.rpc('trial_slots'), supabase.from('app_settings').select('value').eq('key', 'waiver_text').maybeSingle()]);
     if (o.error) throw o.error;
     return { opts: (o.data ?? []) as Opt[], waiver: (w.data?.value ?? '') as string };
   });
@@ -34,14 +34,15 @@ export function TrialForm() {
   const set = (k: string) => (e: { target: { value: string } }) => setV(o => ({ ...o, [k]: e.target.value }));
   const F = (k: string, label: string, type = 'text', extra: Record<string, unknown> = {}) =>
     <div className="field"><label htmlFor={'t-' + k}>{label}</label><input id={'t-' + k} type={type} value={v[k] ?? ''} onChange={set(k)} {...extra} /></div>;
-  const opts = useMemo(() => (data?.opts ?? []).filter(o => fits(o, v.birth_date)), [data, v.birth_date]);
+  const white = /^white/i.test(v.belt ?? '');
+  const opts = useMemo(() => (data?.opts ?? []).filter(o => (o.belts === 'white') === white && (!white || fits(o, v.birth_date))), [data, v.birth_date, white]);
   const chosen = opts.find(o => o.slot_id + o.class_date === pick);
   const price = data?.opts[0]?.price ?? 700;
   const self = v.relationship === 'Self (adult student)';
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const need: [string, string][] = [['student', 'student name'], ['birth_date', 'birthday'], ['email', 'email'], ['mobile', 'mobile number']];
+    const need: [string, string][] = [['student', 'student name'], ['birth_date', 'birthday'], ['email', 'email'], ['mobile', 'Viber number']];
     const miss = need.find(([k]) => !v[k]?.trim());
     if (miss) return setMsg(`Please enter the ${miss[1]}.`);
     if (!chosen) return setMsg('Please pick a trial class.');
@@ -68,7 +69,7 @@ export function TrialForm() {
 
   return <>
     <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Book a Trial Class</h2></div>
-    <div className="small">One beginner class for {peso(price)}, paid ahead by QR. Wear comfortable clothes and bring water and a towel. Adult classes are not open for trials.</div>
+    <div className="small">One class for {peso(price)}, paid ahead by QR. Wear comfortable clothes and bring water and a towel. Adult classes are not open for trials.</div>
     {!data ? <Loading error={error} /> : <form className="card" onSubmit={submit} noValidate>
       <b>Student</b>
       <div className="form">
@@ -80,14 +81,15 @@ export function TrialForm() {
       <div className="form">
         <div className="field"><label htmlFor="t-rel">Relationship to student</label><select id="t-rel" value={v.relationship} onChange={set('relationship')}><option>Parent</option><option>Guardian</option><option>Self (adult student)</option></select></div>
         {!self && F('guardian', 'Name', 'text', { autoComplete: 'name' })}
-        {F('email', 'Email', 'email', { autoComplete: 'email' })}{F('mobile', 'Mobile', 'tel', { autoComplete: 'tel' })}
+        {F('email', 'Email', 'email', { autoComplete: 'email' })}{F('mobile', 'Viber number', 'tel', { autoComplete: 'tel', placeholder: '09XX XXX XXXX', required: true })}
       </div>
       <b>Pick a trial class</b>
+      <div className="small">{white ? 'White belts join a beginner class for their age.' : 'Coloured belts can join these classes.'}</div>
       {!v.birth_date ? <div className="small">Enter the birthday first so we show the classes for the student's age.</div>
         : !opts.length ? <div className="small">No trial class fits this age in the next 4 weeks. Message us at info@shero.com.ph and we'll help.</div>
         : <div className="pickgrid">{opts.map(o => { const k = o.slot_id + o.class_date; return <label key={k} className={'pick' + (pick === k ? ' on' : '')}>
           <input type="radio" name="trial" checked={pick === k} onChange={() => setPick(k)} />
-          <b>{day(o.class_date)}</b><span>{time12(o.start_time)}–{time12(o.end_time)} · {o.label}</span>{ages(o) && <small>{ages(o)}</small>}</label>; })}</div>}
+          <b>{day(o.class_date)}</b><span>{time12(o.start_time)}–{time12(o.end_time)} · {o.label}</span>{white && ages(o) && <small>{ages(o)}</small>}</label>; })}</div>}
       <b>Pay {peso(price)}</b>
       <PayInfo />
       <div className="form">
