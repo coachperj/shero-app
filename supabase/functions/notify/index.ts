@@ -487,7 +487,7 @@ Deno.serve(async req => {
         const { data: g } = await db.from('registration_requests').select('*').eq('id', b.id).single();
         if (!g || g.receipt_email_status) return json({ ok: false, reason: 'already-sent' });
         const who = [g.first_name, g.last_name].filter(Boolean).join(' ');
-        const text = `Hi,\n\nThank you for registering with SHERO! We've received ${who}'s registration and our team will review it shortly.\n\nWe'll email you as soon as the enrolment is confirmed.\n\nThank you,\nSHERO`;
+        const text = `Hi,\n\nThank you for registering with SHERO! We've received ${who}'s registration${g.proof_path ? ' and your payment screenshot' : ''}. Our team will check it shortly.\n\nWe'll email you as soon as the enrolment is confirmed.\n\nThank you,\nSHERO`;
         const signed = g.waiver_name ? `\n\n**Your signed SHERO agreement and waiver**\nSigned by ${g.waiver_name} on ${new Date(g.waiver_signed_at ?? Date.now()).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' })} for ${who}.\n\n${g.waiver_text ?? ''}` : '';
         const r = await sendEmail([g.email], 'SHERO registration received', text + `\n\nPackage: ${g.package ?? ''}\nPreferred start: ${g.preferred_start ?? ''}` + signed, false, { heading: `Welcome to SHERO, ${g.first_name ?? who}!`,
           look: { eyebrow: 'Registration', banner: { emoji: '🥋', kicker: 'Registration received', title: 'Welcome to the family' }, rows: [['Student', who], ['Package', String(g.package ?? '—')], ['Preferred start', String(g.preferred_start ?? '—')]] } });
@@ -506,8 +506,8 @@ Deno.serve(async req => {
         if (!g || !await once(`enrolled:${g.id}`)) return json({ ok: true, already: true });
         const who = [g.first_name, g.last_name].filter(Boolean).join(' ');
         const cls = (g.preferred_class_labels ?? []) as string[];
-        const r = await sendEmail([g.email], `${g.first_name ?? who} is enrolled at SHERO!`, `Great news! **${who}** is now enrolled at SHERO Taekwondo.\n\n${cls.length ? 'Classes:\n' + cls.map(c => '- ' + c).join('\n') + '\n\n' : ''}Sign in to the SHERO app with this email to see the schedule, book classes and pay invoices.${g.charge_id ? ' Your first invoice is in a separate email.' : ''}\n\nWhat to bring: water, a towel, and comfortable clothes (or your dobok).\n\nSee you on the mat!\nSHERO`, false,
-          { heading: `Welcome to the SHERO family, ${g.first_name ?? who}!`, cta: { label: 'Open the SHERO app', url: `${APP}/member/home` },
+        const r = await sendEmail([g.email], `${g.first_name ?? who} is enrolled at SHERO!`, `Great news! **${who}** is now enrolled at SHERO Taekwondo.\n\n${cls.length ? 'Classes:\n' + cls.map(c => '- ' + c).join('\n') + '\n\n' : ''}${g.proof_path ? `We checked your payment for **${g.package ?? 'your package'}**. Thank you!\n\n` : ''}**Your SHERO app login:** tap the button below, then tap **Email me a link to set my password**. Use this email (${g.email}). You'll see the schedule, payments and updates there.${g.charge_id && !g.proof_path ? ' Your first invoice is in a separate email.' : ''}\n\nWhat to bring: water, a towel, and comfortable clothes (or your dobok).\n\nSee you on the mat!\nSHERO`, false,
+          { heading: `Welcome to the SHERO family, ${g.first_name ?? who}!`, cta: { label: 'Set up your app login', url: `${APP}/?email=${encodeURIComponent(g.email)}` },
             look: { eyebrow: 'Enrolment', banner: { emoji: '🎉', kicker: 'Enrolment confirmed', title: who }, rows: [['Student', who], ['Package', String(g.package ?? '—')], ['Start', String(g.preferred_start ?? 'Your first class')], ['Agreement', g.waiver_name ? `Signed by ${g.waiver_name}` : 'Not signed yet']] } });
         await push([g.email], 'Enrolment confirmed', `${who} is enrolled at SHERO.`, '/member/home');
         return json(r);

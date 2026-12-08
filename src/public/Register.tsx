@@ -2,7 +2,8 @@ import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../lib/useQuery';
-import { BELTS, peso, time12 } from '../lib/format';
+import { BELTS, manilaToday, peso, time12 } from '../lib/format';
+import PayInfo from '../components/PayInfo';
 import { DAY } from '../lib/lookups';
 import { notify } from '../lib/notify';
 import { useAuth } from '../lib/auth';
@@ -34,10 +35,13 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
   });
   const [v, setV] = useState<Record<string, string>>({ belt: 'White belt', relationship: 'Parent', email: account });
   const [consent, setConsent] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [paid, setPaid] = useState(manilaToday());
   const [sign, setSign] = useState('');
   const waiver = useLoad('waiver-text', async () => (await supabase.from('app_settings').select('value').eq('key', 'waiver_text').maybeSingle()).data?.value ?? '').data ?? '' as string;
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false); const [done, setDone] = useState(false);
   const set = (k: string) => (e: { target: { value: string } }) => setV(o => ({ ...o, [k]: e.target.value }));
+  const pkg = data?.pkgs.find(p => p.id === v.package_id);
   const F = (k: string, label: string, type = 'text', extra: Record<string, unknown> = {}) =>
     <div className="field"><label htmlFor={'r-' + k}>{label}</label><input id={'r-' + k} type={type} value={v[k] ?? ''} onChange={set(k)} {...extra} /></div>;
 
@@ -47,13 +51,18 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
     const miss = need.find(([k]) => !v[k]?.trim());
     if (miss) return setMsg(`Please enter the ${miss[1]}.`);
     if (!v.package_id) return setMsg('Please choose a package.');
+    if (!file) return setMsg('Please pay for the package and upload your payment screenshot.');
     if (sign.trim().split(/\s+/).length < 2) return setMsg('Sign the agreement by typing your full name (first and last name).');
     if (!consent) return setMsg('Please tick the box to agree to the SHERO agreement and waiver.');
-    const pkg = data!.pkgs.find(p => p.id === v.package_id)!;
+    if (!pkg) return;
     
     setBusy(true); setMsg('');
     const id = crypto.randomUUID();
+    const proof = `registration/${id}/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
+    const up = await supabase.storage.from('proofs').upload(proof, file);
+    if (up.error) { setBusy(false); return setMsg(up.error.message); }
     const { error } = await supabase.from('registration_requests').insert({
+      proof_path: proof, payment_reference: v.reference || null, payment_date: paid || null,
       id, email: v.email.trim().toLowerCase(), first_name: v.first_name, middle_name: v.middle_name || null, last_name: v.last_name,
       athlete: [v.first_name, v.last_name].join(' '), birth_date: v.birth_date, belt: v.belt, contact: v.contact || null, mobile: v.mobile,
       relationship: v.relationship, emergency_name: v.emergency_name, emergency_mobile: v.emergency_mobile, emergency_relation: v.emergency_relation || null,
@@ -68,7 +77,7 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
     setDone(true); scrollTo(0, 0);
   }
 
-  if (done) return <div className="notice"><b>Registration sent. Thank you!</b><p>SHERO will confirm the enrolment and email the first invoice to {v.email}.{inApp ? ' The student will then show on your Home and Profiles.' : ' Sign in to the SHERO app with that email to see classes and payments.'}</p>
+  if (done) return <div className="notice"><b>Registration sent. Thank you!</b><p>SHERO will check your payment, confirm the enrolment and email {v.email}.{inApp ? ' The student will then show on your Home and Profiles.' : ' Sign in to the SHERO app with that email to see classes and payments.'}</p>
     {inApp && <p><Link to="/member/home">Back to Home</Link> · <button type="button" className="linkbtn" onClick={() => { setDone(false); setV(o => ({ belt: 'White belt', relationship: o.relationship, email: o.email, contact: o.contact ?? '', mobile: o.mobile ?? '', emergency_name: o.emergency_name ?? '', emergency_mobile: o.emergency_mobile ?? '', emergency_relation: o.emergency_relation ?? '' })); setConsent(false); }}>Register another student</button></p>}</div>;
   return <>
     <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">{inApp ? 'Join SHERO Classes' : 'Registration'}</h2></div>
@@ -95,6 +104,14 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
         <b>{p.name}</b><span>{peso(p.price_php)} · {p.cadence}</span>{p.details && <small>{p.details}</small>}</label>)}</div>
       <div className="form">{F('preferred_start', 'Preferred start date', 'date')}
         <div className="field full"><label htmlFor="r-notes">Anything we should know? (optional)</label><textarea id="r-notes" rows={3} value={v.notes ?? ''} onChange={set('notes')} /></div></div>
+      <b>Payment{pkg ? `: ${peso(pkg.price_php)}` : ''}</b>
+      <p className="small" style={{ margin: 0 }}>Pay for the package now to secure the slot. SHERO checks the payment and confirms the enrolment by email.</p>
+      <PayInfo />
+      <div className="form">
+        <div className="field full"><label htmlFor="r-f">Payment screenshot</label><input id="r-f" type="file" accept="image/*,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div>
+        {F('reference', 'Reference number (optional)')}
+        <div className="field"><label htmlFor="r-paid">Date paid</label><input id="r-paid" type="date" value={paid} onChange={e => setPaid(e.target.value)} /></div>
+      </div>
       <b>SHERO agreement and waiver</b>
       <div className="waiverbox" tabIndex={0} aria-label="SHERO agreement and waiver">{waiver ? String(waiver).split('\n').map((l: string, i: number) => /^[A-Z][A-Z &,]+$/.test(l.trim()) ? <h4 key={i}>{l}</h4> : l.trim() ? <p key={i}>{l}</p> : null) : <Loading />}</div>
       <div className="form">

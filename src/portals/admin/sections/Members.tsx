@@ -66,15 +66,15 @@ export default function Members() {
     {t === 'Requests' && rv === 'Registrations' && <Records table="registration_requests" title="Registrations" fields={F.registration_requests} noAdd
       order={[{ col: 'submitted_at', asc: false }]} empty="No registrations yet. New sign-ups from the registration form land here."
       search={r => [r.first_name, r.last_name, r.email, r.package, r.status].join(' ')}
-      actions={(r, reload) => r.status === 'Pending' || r.status === 'Processing' ? <>
-        <button className="btn sm" onClick={() => confirm(r.package_id && Number(r.price_php) !== 0 ? `Enroll and email the first invoice${r.package ? ' for ' + r.package : ''}${r.price_php ? ' (' + peso(r.price_php) + ')' : ''} to ${r.email}?` : `Enroll ${r.email}'s student? No package was picked, so no invoice goes out.`) && approveRegistration(r).then(reload)}>Approve</button>
-        <button className="btn ghost sm" onClick={() => setStatus('registration_requests', r.id, 'Declined').then(reload)}>Decline</button></> : null}
+      actions={(r, reload) => <>{r.proof_path && <button className="btn ghost sm" onClick={async () => { const { data, error } = await supabase.storage.from('proofs').createSignedUrl(r.proof_path, 300); if (error) return alert(error.message); window.open(data.signedUrl, '_blank', 'noopener'); }}>Screenshot</button>}
+      {r.status === 'Pending' || r.status === 'Processing' ? <>
+        <button className="btn sm" onClick={() => confirm(r.proof_path ? `Confirm the ${peso(r.price_php ?? 0)} payment${r.payment_reference ? ' (ref ' + r.payment_reference + ')' : ''} and enroll? Check the screenshot first.` : r.package_id && Number(r.price_php) !== 0 ? `Enroll and email the first invoice${r.package ? ' for ' + r.package : ''}${r.price_php ? ' (' + peso(r.price_php) + ')' : ''} to ${r.email}?` : `Enroll ${r.email}'s student? No package was picked, so no invoice goes out.`) && approveRegistration(r).then(reload)}>Approve</button>
+        <button className="btn ghost sm" onClick={() => setStatus('registration_requests', r.id, 'Declined').then(reload)}>Decline</button></> : null}</>}
       columns={[
         { label: 'Submitted', render: r => String(r.submitted_at).slice(0, 10), className: 'nowrap' },
         { label: 'Name', render: r => <b>{[r.first_name, r.last_name].filter(Boolean).join(' ') || r.athlete}</b> },
         { label: 'Email', render: r => r.email },
-        { label: 'Package', render: r => r.package },
-        { label: 'Classes', render: r => <span className="muted">{(r.preferred_class_labels ?? []).join(', ')}</span> },
+        { label: 'Package', render: r => <>{r.package}{r.proof_path && <div className="muted">Paid {r.price_php ? peso(r.price_php) : ''}{r.payment_date ? ' on ' + r.payment_date : ''}{r.payment_reference ? ' · ref ' + r.payment_reference : ''}</div>}</> },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
     {t === 'Requests' && rv === 'Family requests' && <FamilyRequests />}
@@ -188,6 +188,14 @@ async function approveRegistration(r: Row) {
       const { data: ch, error } = await supabase.from('student_charges').insert({ legacy_id: legacy, student_id: sid, billing_plan_id: plan,
         description: plan ? `${desc} · ${start.slice(0, 7)}` : desc, due_date: start, amount_php: amount }).select('id').single();
       if (error) alert('Enrolled, but the first invoice could not be made: ' + error.message);
+      else if (r.proof_path) {
+        // Paid up front with the form: record the payment, so the charge shows as paid (no invoice email).
+        charge_id = ch.id;
+        const { error: le } = await supabase.from('finance_ledger').insert({ type: 'Student payment', charge_id: ch.id, date: r.payment_date || manilaToday(),
+          category: 'Tuition', description: `${desc} · registration`, amount_php: amount, reference: r.payment_reference || `reg-${r.id}` });
+        billed = le ? '' : `paid ${peso(amount)} for ${desc}`;
+        if (le) alert('Enrolled, but the payment could not be recorded: ' + le.message);
+      }
       else { charge_id = ch.id; billed = `${peso(amount)} for ${desc}`; await notify({ kind: 'invoice', id: ch.id, to: email }); }
     }
   }
@@ -195,7 +203,7 @@ async function approveRegistration(r: Row) {
   await supabase.from('registration_requests').update({ status: 'Enrolled', student_id: sid, charge_id, reviewed_by: u.user?.email, reviewed_at: new Date().toISOString() }).eq('id', r.id);
   if (r.student_id && r.waiver_name) await supabase.from('students').update({ waiver_name: r.waiver_name, waiver_signed_at: r.waiver_signed_at }).eq('id', sid);
   await notify({ kind: 'enrolled', id: r.id });
-  alert(billed ? `Enrolled. The first invoice (${billed}) was emailed to ${email}.` : 'Enrolled. No package price was picked, so no invoice was sent.');
+  alert(billed.startsWith('paid') ? `Enrolled and payment recorded (${billed.slice(5)}). ${email} was emailed.` : billed ? `Enrolled. The first invoice (${billed}) was emailed to ${email}.` : 'Enrolled. No package price was picked, so no invoice was sent.');
 }
 
 function FamilyRequests() {

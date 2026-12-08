@@ -5,7 +5,7 @@ import { supabase } from './lib/supabase';
 const GOOGLE = import.meta.env.VITE_GOOGLE_SIGNIN === 'on';
 
 export default function SignIn() {
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(() => new URLSearchParams(location.search).get('email') ?? '');
   const [password, setPassword] = useState('');
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
