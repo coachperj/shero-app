@@ -20,8 +20,10 @@ export default function Contact() {
     await notify({ kind: 'contact', id }).catch(() => null);
     setBusy(false); setDone(true);
   }
-  return <PublicFrame title="Contact us">
-    <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Contact us</h2></div>
+  // ?embed: just the form, for putting inside another website (e.g. the Canva site).
+  const embed = new URLSearchParams(location.search).has('embed');
+  const body = <>
+    {!embed && <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Contact us</h2></div>}
     <p className="small" style={{ marginTop: -6 }}>Questions about classes, trials, prices or renting the studio? Send us a message and we'll reply by email, usually within a day. You can also email <a href="mailto:info@shero.com.ph">info@shero.com.ph</a>.</p>
     {done ? <div className="notice ok" role="status"><b>Thank you! Your message is sent.</b><p>We emailed you a copy and will get back to you soon.</p></div> :
     <form className="card" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
@@ -33,5 +35,6 @@ export default function Contact() {
       {msg && <p className="small" role="alert" style={{ margin: 0 }}>{msg}</p>}
       <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send message'}</button>
     </form>}
-  </PublicFrame>;
+  </>;
+  return embed ? <main className="view public" style={{ padding: 12 }}>{body}</main> : <PublicFrame title="Contact us">{body}</PublicFrame>;
 }
