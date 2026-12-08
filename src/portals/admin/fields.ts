@@ -183,6 +183,12 @@ export const F: Record<string, Field[]> = {
     { key: 'approval_status', label: 'Approval', type: 'select', options: ['Pending', 'Approved', 'Declined'], required: true },
     { key: 'notes', label: 'Notes', type: 'textarea' },
   ],
+  contact_messages: [
+    { key: 'name', label: 'Name', required: true }, { key: 'email', label: 'Email', type: 'email', required: true }, { key: 'mobile', label: 'Viber number' },
+    { key: 'topic', label: 'Topic' }, { key: 'message', label: 'Message', type: 'textarea', required: true },
+    { key: 'status', label: 'Status', type: 'select', options: ['New', 'Replied', 'Closed'], required: true },
+    { key: 'notes', label: 'Notes', type: 'textarea' },
+  ],
   trial_bookings: [
     { key: 'student_name', label: 'Student', required: true }, { key: 'birth_date', label: 'Birthday', type: 'date' }, { key: 'belt', label: 'Belt', type: 'belt' },
     { key: 'guardian_name', label: 'Parent or guardian' }, { key: 'email', label: 'Email', type: 'email', required: true }, { key: 'mobile', label: 'Viber number' },

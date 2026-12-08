@@ -12,6 +12,7 @@ import AdminPortal from './portals/admin/AdminPortal';
 import FinancePortal from './portals/finance/FinancePortal';
 import Register from './public/Register';
 import Trial, { TrialManage } from './public/Trial';
+import Contact from './public/Contact';
 import PublicRent from './public/Rent';
 import PublicShop, { OrderPage } from './public/Shop';
 import { useLocation } from 'react-router-dom';
@@ -48,6 +49,7 @@ export default function App() {
   if (path === '/register') return <Register />;
   if (path === '/trial') return <Trial />;
   if (path === '/rent') return <PublicRent />;
+  if (path === '/contact') return <Contact />;
   if (path.startsWith('/trial/')) return <TrialManage id={path.slice(7)} />;
   if (path === '/shop') return <PublicShop />;
   if (path.startsWith('/shop/order/')) return <Routes><Route path="/shop/order/:id" element={<OrderPage />} /></Routes>;

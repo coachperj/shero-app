@@ -11,9 +11,9 @@ import { F } from '../fields';
 import { readZip } from '../../../lib/unzip';
 
 const TABS = ['Students', 'Requests', 'Attendance', 'Packages'];
-const SVIEWS = ['Profiles', 'Class roster', 'Notes'], RVIEWS = ['Registrations', 'Trials', 'Family requests'];
+const SVIEWS = ['Profiles', 'Class roster', 'Notes'], RVIEWS = ['Registrations', 'Trials', 'Family requests', 'Messages'];
 // Old tab names still open the right place (links in notifications and the overview).
-const ALIAS: Alias = { Roster: ['Students', 'Class roster'], Notes: ['Students', 'Notes'], Registrations: ['Requests', 'Registrations'], 'Family requests': ['Requests', 'Family requests'], Trials: ['Requests', 'Trials'] };
+const ALIAS: Alias = { Roster: ['Students', 'Class roster'], Notes: ['Students', 'Notes'], Registrations: ['Requests', 'Registrations'], 'Family requests': ['Requests', 'Family requests'], Trials: ['Requests', 'Trials'], Messages: ['Requests', 'Messages'] };
 
 export default function Members() {
   const [t, setT] = useSubTab(TABS, ALIAS);
@@ -21,8 +21,8 @@ export default function Members() {
   const [rv, setRv] = useView(RVIEWS, ALIAS);
   const pend = useLoad('mem-pending', async () => {
     const c = (tb: string, col: string, v: string[]) => supabase.from(tb).select('*', { count: 'exact', head: true }).in(col, v).then(r => r.count ?? 0);
-    const [a, b, c2, d, tr] = await Promise.all([c('registration_requests', 'status', ['Pending', 'Processing']), c('family_link_requests', 'status', ['Pending']), c('family_class_requests', 'status', ['Pending']), c('family_package_requests', 'status', ['Pending']), c('trial_bookings', 'status', ['For verification'])]);
-    return { Registrations: a, Trials: tr, 'Family requests': b + c2 + d };
+    const [a, b, c2, d, tr, ms] = await Promise.all([c('registration_requests', 'status', ['Pending', 'Processing']), c('family_link_requests', 'status', ['Pending']), c('family_class_requests', 'status', ['Pending']), c('family_package_requests', 'status', ['Pending']), c('trial_bookings', 'status', ['For verification']), c('contact_messages', 'status', ['New'])]);
+    return { Registrations: a, Trials: tr, 'Family requests': b + c2 + d, Messages: ms };
   });
   return <>
     <div><div className="eyebrow">Members</div><h2 className="h">{t === 'Students' ? sv === 'Profiles' ? 'Students' : sv : t === 'Requests' ? rv : t}</h2></div>
@@ -41,6 +41,17 @@ export default function Members() {
       ]}
       actions={r => (r.docs ?? []).length ? <button className="btn ghost sm" onClick={() => openDocs(r.docs)}>Waiver</button> : null}
       toolbar={<GymdeskDocs />} />}
+    {t === 'Requests' && rv === 'Messages' && <Records table="contact_messages" title="Messages" fields={F.contact_messages} noAdd
+      order={[{ col: 'created_at', asc: false }]} empty="No messages yet. People write in at app.shero.com.ph/contact."
+      search={r => [r.name, r.email, r.mobile, r.topic, r.message, r.status].join(' ')}
+      actions={(r, reload) => <>{r.status === 'New' && <button className="btn ghost sm" onClick={async () => { await supabase.from('contact_messages').update({ status: 'Replied' }).eq('id', r.id); reload(); pend.refresh(); }}>Mark replied</button>}
+        <a className="btn ghost sm" href={`mailto:${r.email}?subject=${encodeURIComponent('Re: your message to SHERO')}`}>Reply</a></>}
+      columns={[
+        { label: 'Received', render: r => new Date(r.created_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }), className: 'nowrap' },
+        { label: 'From', render: r => <><b>{r.name}</b><div className="muted">{r.email}{r.mobile ? ' · ' + r.mobile : ''}</div></> },
+        { label: 'Message', render: r => <>{r.topic && <b>{r.topic}</b>}<div style={{ whiteSpace: 'pre-line' }}>{r.message}</div></> },
+        { label: 'Status', render: r => <Status s={r.status} /> },
+      ]} />}
     {t === 'Requests' && rv === 'Trials' && <Records table="trial_bookings" title="Trial classes" fields={F.trial_bookings} noAdd
       order={[{ col: 'class_date', asc: false }]} empty="No trial bookings yet. Families book at app.shero.com.ph/trial."
       search={r => [r.student_name, r.guardian_name, r.email, r.mobile, r.status].join(' ')}

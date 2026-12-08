@@ -125,7 +125,8 @@ ${due ? `<tr><td style="padding:20px 28px 0"><table role="presentation" cellpadd
   return { no, html, text };
 }
 
-async function sendEmail(to: string[], subject: string, text: string, bcc = false, opts: { heading?: string; cta?: Cta; hero?: string; html?: string; look?: Look } = {}) {
+async function sendEmail(to: string[], subject: string, text: string, bcc = false, opts: { heading?: string; cta?: Cta; hero?: string; html?: string; look?: Look; replyTo?: string } = {}) {
+  const RT = opts.replyTo ?? REPLY_TO;
   if (!gmail && !RESEND) return { ok: false, reason: 'no-email-sender' };
   const html = opts.html ?? branded(opts.heading ?? subject, text, opts.cta, opts.hero, opts.look);
   let sent = 0;
@@ -133,13 +134,13 @@ async function sendEmail(to: string[], subject: string, text: string, bcc = fals
     const chunk = to.slice(i, i + 49);
     const copy = i === 0 && ARCHIVE && !to.some(e => e.toLowerCase() === ARCHIVE) ? [ARCHIVE] : [];
     if (gmail) {
-      try { await gmail.sendMail({ from: FROM, replyTo: REPLY_TO, ...(bcc ? { to: GMAIL_USER, bcc: [...chunk, ...copy] } : { to: chunk, ...(copy.length ? { bcc: copy } : {}) }), subject, text: plain(text), html }); }
+      try { await gmail.sendMail({ from: FROM, replyTo: RT, ...(bcc ? { to: GMAIL_USER, bcc: [...chunk, ...copy] } : { to: chunk, ...(copy.length ? { bcc: copy } : {}) }), subject, text: plain(text), html }); }
       catch (e) { return { ok: false, reason: String(e), sent }; }
       sent += chunk.length; continue;
     }
     const r = await fetch('https://api.resend.com/emails', {
       method: 'POST', headers: { Authorization: `Bearer ${RESEND}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(bcc ? { from: FROM, reply_to: REPLY_TO, to: [FROM.match(/<(.+)>/)?.[1] ?? FROM], bcc: [...chunk, ...copy], subject, text: plain(text), html } : { from: FROM, reply_to: REPLY_TO, to: chunk, ...(copy.length ? { bcc: copy } : {}), subject, text: plain(text), html }),
+      body: JSON.stringify(bcc ? { from: FROM, reply_to: RT, to: [FROM.match(/<(.+)>/)?.[1] ?? FROM], bcc: [...chunk, ...copy], subject, text: plain(text), html } : { from: FROM, reply_to: RT, to: chunk, ...(copy.length ? { bcc: copy } : {}), subject, text: plain(text), html }),
     });
     if (!r.ok) return { ok: false, reason: await r.text(), sent };
     sent += chunk.length;
@@ -509,6 +510,17 @@ Deno.serve(async req => {
           { heading: `Welcome to the SHERO family, ${g.first_name ?? who}!`, cta: { label: 'Open the SHERO app', url: `${APP}/member/home` },
             look: { eyebrow: 'Enrolment', banner: { emoji: '🎉', kicker: 'Enrolment confirmed', title: who }, rows: [['Student', who], ['Package', String(g.package ?? '—')], ['Start', String(g.preferred_start ?? 'Your first class')], ['Agreement', g.waiver_name ? `Signed by ${g.waiver_name}` : 'Not signed yet']] } });
         await push([g.email], 'Enrolment confirmed', `${who} is enrolled at SHERO.`, '/member/home');
+        return json(r);
+      }
+      case 'contact': { // anyone: a "Contact us" message goes to the studio inbox (reply goes straight to the sender), with a receipt to the sender
+        const { data: m } = await db.from('contact_messages').select('*').eq('id', b.id).maybeSingle();
+        if (!m || !await once(`contact:${b.id}`)) return json({ ok: true, already: true });
+        const rows: [string, string][] = [['Name', m.name], ['Email', m.email], ['Viber / mobile', m.mobile ?? '—'], ['Topic', m.topic ?? '—']];
+        const r = await sendEmail([REPLY_TO], `Website message from ${m.name}${m.topic ? ' · ' + m.topic : ''}`, `${m.message}\n\nReply to this email to answer ${m.name} directly.`, false,
+          { heading: `New message from ${m.name}`, replyTo: m.email, cta: { label: 'See it in the app', url: `${APP}/admin/members?t=Requests&v=Messages` }, look: { eyebrow: 'Contact us', rows } });
+        await sendEmail([m.email], 'We got your message · SHERO', `Hi ${String(m.name).split(' ')[0]},\n\nThank you for reaching out to SHERO! We received your message and will get back to you soon, usually within a day.\n\nYour message:\n${m.message}`, false,
+          { heading: 'Thanks for your message!', look: { eyebrow: 'Contact us' } });
+        await push(await roleEmails(['admin']), 'New website message', `${m.name}${m.topic ? ' · ' + m.topic : ''}`, '/admin/members?t=Requests&v=Messages');
         return json(r);
       }
       case 'rental-public': { // anyone: receipt for a studio rental booked without an account (once), and tell admin
