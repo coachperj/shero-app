@@ -6,6 +6,7 @@ import { BELTS, manilaToday, peso, time12 } from '../lib/format';
 import { notify } from '../lib/notify';
 import Loading from '../components/Loading';
 import PayInfo from '../components/PayInfo';
+import AccountOffer from './AccountOffer';
 import { PublicFrame } from './Register';
 import { useAuth } from '../lib/auth';
 
@@ -67,7 +68,8 @@ export function TrialForm({ inApp = false }: { inApp?: boolean }) {
   if (done) return <div className="notice"><b>Trial class booked. Thank you!</b>
     <p>{v.student} · {done.label}<br />{day(done.class_date)}, {time12(done.start_time)} to {time12(done.end_time)}</p>
     <p>We sent the details to {v.email}, with a link to change the date if you need to. SHERO will check your payment and email you the confirmation, usually within a day.</p>
-    <p>Want to join regular classes? <Link to={inApp ? '/member/join' : '/register'}>Register here</Link>.</p></div>;
+    <p>Want to join regular classes? <Link to={inApp ? '/member/join' : '/register'}>Register here</Link>.</p>
+    {!inApp && !session && <AccountOffer email={v.email} />}</div>;
 
   return <>
     <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Book a Trial Class</h2></div>

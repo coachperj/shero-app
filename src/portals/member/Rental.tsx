@@ -1,3 +1,4 @@
+import AccountOffer from '../../public/AccountOffer';
 import { useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLoad } from '../../lib/useQuery';
@@ -73,7 +74,7 @@ export default function RentalRequest({ onDone, pub = false }: { onDone?: (msg: 
     setSent(done); onDone?.(done);
   }
   if (!pub && !fam.data) return null;
-  if (sent && pub) return <div className="notice ok" role="status"><p><b>{sent}</b></p></div>;
+  if (sent && pub) return <><div className="notice ok" role="status"><p><b>{sent}</b></p></div><AccountOffer email={v.email} /></>;
   if (sent) return <div className="notice ok" role="status"><p><b>{sent}</b></p><Link className="btn sm" to="/member/payments">Pay now</Link> <button className="btn ghost sm" onClick={() => { setSent(''); setStart(''); setEnd(''); setSkip([]); }}>Make another request</button></div>;
   return <div className="form">
     <div className="field"><label htmlFor="rt-c">Your name or group</label><input id="rt-c" value={v.client} onChange={e => set('client', e.target.value)} placeholder={fam.data?.students[0]?.contact_name ?? 'Name'} /></div>
