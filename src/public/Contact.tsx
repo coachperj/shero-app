@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { notify } from '../lib/notify';
-import { PublicFrame } from './Register';
+import ImmersivePage from './Immersive';
 
 const TOPICS = ['Classes and schedule', 'Trial class', 'Prices and packages', 'Studio rental', 'Shop and orders', 'Other'];
 
@@ -23,8 +23,7 @@ export default function Contact() {
   // ?embed: just the form, for putting inside another website (e.g. the Canva site).
   const embed = new URLSearchParams(location.search).has('embed');
   const body = <>
-    {!embed && <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Contact us</h2></div>}
-    <p className="small" style={{ marginTop: -6 }}>Questions about classes, trials, prices or renting the studio? Send us a message and we'll reply by email, usually within a day. You can also email <a href="mailto:info@shero.com.ph">info@shero.com.ph</a>.</p>
+    {embed && <p className="small" style={{ margin: 0 }}>Questions about classes, trials, prices or renting the studio? Send us a message and we'll reply by email, usually within a day.</p>}
     {done ? <div className="notice ok" role="status"><b>Thank you! Your message is sent.</b><p>We emailed you a copy and will get back to you soon.</p></div> :
     <form className="card" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div className="field"><label htmlFor="c-name">Your name</label><input id="c-name" value={v.name ?? ''} onChange={set('name')} autoComplete="name" required /></div>
@@ -36,5 +35,5 @@ export default function Contact() {
       <button className="btn" disabled={busy}>{busy ? 'Sending…' : 'Send message'}</button>
     </form>}
   </>;
-  return embed ? <main className="view public" style={{ padding: 12 }}>{body}</main> : <PublicFrame title="Contact us">{body}</PublicFrame>;
+  return embed ? <main className="view public" style={{ padding: 12 }}>{body}</main> : <ImmersivePage tab="Contact us" kicker="SHERO" title={<>Contact <em>us</em></>} lead="Questions about classes, trials, prices or renting the studio? Send us a message and we'll reply by email, usually within a day.">{body}</ImmersivePage>;
 }

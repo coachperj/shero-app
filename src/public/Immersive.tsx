@@ -4,7 +4,7 @@ import { Link } from 'react-router-dom';
 // Public page (trial, registration, studio rental): a real SHERO photo across the top with a plain headline, then the form.
 // Without a photo the top is plain SHERO plum.
 export default function ImmersivePage({ tab, kicker, title, lead, photo, children }:
-  { tab: string; kicker: string; title: string; lead: ReactNode; photo?: string; children: ReactNode }) {
+  { tab: string; kicker: string; title: ReactNode; lead: ReactNode; photo?: string; children: ReactNode }) {
   return <div className="screen public imm">
     <header className="appbar"><Link to="/"><img src="/logo-white.png" alt="SHERO" /></Link><span className="switch" style={{ backgroundImage: 'none', paddingRight: 11 }}>{tab}</span>
       <span className="grow" /><Link className="btn ghost sm onplum" to="/">Sign in</Link></header>

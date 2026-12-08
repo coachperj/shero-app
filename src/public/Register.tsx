@@ -23,7 +23,7 @@ type Pkg = { id: string; name: string; price_php: number; cadence: string; detai
 type Slot = { id: string; day_of_week: number; class_name: string; start_time: string; end_time: string; registration_label: string | null };
 
 export default function Register() {
-  return <ImmersivePage tab="Register" kicker="SHERO Taekwondo · BGC" title="Register for classes"
+  return <ImmersivePage tab="Register" kicker="Taekwondo" title={<>Enroll <em>now</em></>}
     lead="Choose a package, pay by QR and sign the agreement. We'll email you once you're enrolled.">
     <RegisterForm bare />
   </ImmersivePage>;

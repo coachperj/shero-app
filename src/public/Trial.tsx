@@ -19,7 +19,7 @@ const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH',
 
 export default function Trial() {
   const price = useLoad('trial-price', async () => (await supabase.from('app_settings').select('value').eq('key', 'trial_price').maybeSingle()).data?.value ?? '700').data;
-  return <ImmersivePage tab="Trial class" kicker="SHERO Taekwondo · BGC" title="Book a trial class"
+  return <ImmersivePage tab="Trial class" kicker="Taekwondo" title={<>Book a <em>trial</em></>}
     lead={`One class for ${price ? peso(Number(price)) : '₱700'}, paid ahead by QR. Bring water and a towel.`}>
     <TrialForm bare />
   </ImmersivePage>;
