@@ -24,6 +24,9 @@ registerSW({
 });
 
 applyTheme(getTheme());
+// The page loaded fine: allow another fresh-copy reload later, and tidy the address bar after one.
+setTimeout(() => sessionStorage.removeItem('shero-fresh'), 10_000);
+{ const u = new URL(location.href); if (u.searchParams.has('fresh')) { u.searchParams.delete('fresh'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

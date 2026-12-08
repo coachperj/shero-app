@@ -13,6 +13,17 @@
     <meta name="description" content="SHERO Taekwondo: classes, bookings, payments and shop." />
     <title>SHERO</title>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" />
+    <script>
+      // If an old cached copy of the page points to app files that no longer exist (after an update), load a fresh copy once.
+      addEventListener('error', function (e) {
+        var t = e.target;
+        if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK') || !/\/assets\//.test(t.src || t.href || '')) return;
+        if (sessionStorage.getItem('shero-fresh')) return;
+        sessionStorage.setItem('shero-fresh', '1');
+        var go = function () { location.replace(location.pathname + location.search + (location.search ? '&' : '?') + 'fresh=' + Date.now() + location.hash); };
+        if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(function (rs) { return Promise.all(rs.map(function (r) { return r.unregister(); })); }).then(go, go); else go();
+      }, true);
+    </script>
   </head>
   <body>
     <div id="root"></div>
