@@ -1,3 +1,4 @@
+import MemberChart from '../../../components/MemberChart';
 import { Link } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useLoad } from '../../../lib/useQuery';
@@ -62,6 +63,7 @@ export default function Overview() {
       <div className="card"><span className="v">{coaches.length}</span><span className="l">Active coaches</span></div>
       <div className="card"><span className="v">{data.logs.length}</span><span className="l">Clocked in today</span></div>
     </div>
+    <MemberChart link="/admin/members?t=Students" />
     <div className="card">
       <b>Needs attention</b>
       <div className="list">{attention.map(a => <Link key={a.label} to={a.to} className="item">

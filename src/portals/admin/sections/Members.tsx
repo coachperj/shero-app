@@ -9,6 +9,7 @@ import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../compone
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
 import { readZip } from '../../../lib/unzip';
+import Attendance from '../../../components/Attendance';
 
 const TABS = ['Students', 'Requests', 'Attendance', 'Packages'];
 const SVIEWS = ['Profiles', 'Class roster', 'Notes'], RVIEWS = ['Registrations', 'Trials', 'Family requests', 'Messages'];
@@ -29,18 +30,7 @@ export default function Members() {
     <SubTabs tabs={TABS} cur={t} set={setT} />
     {t === 'Students' && <Views views={SVIEWS} cur={sv} set={setSv} />}
     {t === 'Requests' && <Views views={RVIEWS} cur={rv} set={setRv} counts={pend.data ?? undefined} />}
-    {t === 'Students' && sv === 'Profiles' && <Records table="students" title="Student profiles" fields={F.students} addLabel="Student" cacheKey="rec:students"
-      defaults={{ active: true, guardian_emails: [], student_emails: [] }} order={[{ col: 'name' }]}
-      filter={q => q.is('merged_into', null)}
-      search={r => r.name + (r.guardian_emails ?? []).join(' ')}
-      columns={[
-        { label: 'Student', render: r => <b>{r.name}</b> },
-        { label: 'Belt', render: r => r.belt ? <span className={'belt ' + beltColor(r.belt)}>{r.belt}</span> : '' },
-        { label: 'Guardian emails', render: r => <span className="muted">{(r.guardian_emails ?? []).join(', ')}</span> },
-        { label: 'Active', render: r => r.active ? <Status s="Yes" /> : r.lead_status ? <Status s="Lead" /> : <Status s="No" /> },
-      ]}
-      actions={r => (r.docs ?? []).length ? <button className="btn ghost sm" onClick={() => openDocs(r.docs)}>Waiver</button> : null}
-      toolbar={<GymdeskDocs />} />}
+    {t === 'Students' && sv === 'Profiles' && <MemberList />}
     {t === 'Requests' && rv === 'Messages' && <Records table="contact_messages" title="Messages" fields={F.contact_messages} noAdd
       order={[{ col: 'created_at', asc: false }]} empty="No messages yet. People write in at app.shero.com.ph/contact."
       search={r => [r.name, r.email, r.mobile, r.topic, r.message, r.status].join(' ')}
@@ -79,7 +69,7 @@ export default function Members() {
       ]} />}
     {t === 'Requests' && rv === 'Family requests' && <FamilyRequests />}
     {t === 'Students' && sv === 'Class roster' && <Roster />}
-    {t === 'Attendance' && <StudentAttendance />}
+    {t === 'Attendance' && <Attendance />}
     {t === 'Students' && sv === 'Notes' && <Records table="student_notes" title="Student and class notes" fields={F.student_notes} addLabel="Note"
       defaults={{ target_type: 'Student', date: manilaToday() }} order={[{ col: 'date', asc: false }]}
       search={(r, L) => r.note + studentName(L, r.target_id)}
@@ -354,5 +344,41 @@ function TrialActions({ r, done }: { r: Row; done: () => void }) {
     {r.status === 'Confirmed' && <><button className="btn sm" disabled={busy} onClick={() => to('Attended')}>Attended</button>
       <button className="btn ghost sm" disabled={busy} onClick={() => to('No-show')}>No-show</button></>}
     {r.status === 'Attended' && <button className="btn sm" disabled={busy} onClick={() => confirm(`Email ${r.email} an invitation to register for regular classes?`) && to('Invited')}>Invite to register</button>}
+  </>;
+}
+
+// Members list like Gymdesk: status tabs with counts, initials, contact, age, belt and membership.
+export const MSTATUS = ['Member', 'Visitor', 'Frozen', 'Canceled', 'Lead'] as const;
+const MLABEL: Record<string, string> = { Member: 'Members', Visitor: 'Visitors', Frozen: 'Frozen', Canceled: 'Canceled', Lead: 'Leads' };
+const ageOf = (b?: string | null) => { if (!b) return null; const d = new Date(b + 'T00:00:00'), n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n.getMonth() < d.getMonth() || (n.getMonth() === d.getMonth() && n.getDate() < d.getDate())) a--; return a; };
+const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
+const HUES = ['#e8a33d', '#c76b8f', '#6b8fd6', '#5aa27c', '#9a6bd6', '#d6705a', '#4aa3a8'];
+const hue = (id: string) => HUES[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
+function MemberList() {
+  const [tab, setTab] = useState<string>('Member');
+  const counts = useLoad('member-counts', async () => Object.fromEntries(((await supabase.rpc('member_status_counts')).data ?? []).map((r: { status: string; n: number }) => [r.status, Number(r.n)])) as Record<string, number>);
+  const plans = useLoad('member-plans', async () => {
+    const { data } = await supabase.from('billing_plans').select('student_id,description').eq('active', true);
+    const m: Record<string, string> = {}; for (const p of data ?? []) m[p.student_id] = m[p.student_id] ? m[p.student_id] + ', ' + p.description : p.description; return m;
+  });
+  return <>
+    <div className="mtabs" role="tablist">{MSTATUS.map(k => <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
+      {MLABEL[k]} <span className="mcount">{counts.data?.[k] ?? '…'}</span></button>)}</div>
+    <Records table="students" fields={F.students} addLabel="Member" cacheKey="rec:students"
+      defaults={{ active: true, member_status: 'Member', guardian_emails: [], student_emails: [] }} order={[{ col: 'name' }]}
+      filter={q => q.is('merged_into', null).not('id', 'like', 'test-%')}
+      only={r => (r.member_status ?? 'Member') === tab}
+      search={r => [r.name, ...(r.guardian_emails ?? []), ...(r.student_emails ?? []), r.contact_mobile, r.contact_name].join(' ')}
+      afterSave={() => counts.refresh()}
+      columns={[
+        { label: 'Member', render: r => <div className="mrow"><span className="mavatar" style={{ background: hue(r.id) }}>{initials(r.name)}</span>
+          <div><b>{r.name}</b><div><span className={'mbadge ' + String(r.member_status ?? 'Member').toLowerCase()}>{r.member_status ?? 'Member'}{r.last_visit ? ' · last visit ' + r.last_visit : ''}</span></div></div></div> },
+        { label: 'Contact', render: r => <div className="small">{[...(r.guardian_emails ?? []), ...(r.student_emails ?? [])][0] ?? <span className="muted">No email</span>}<div className="muted">{r.contact_mobile ?? ''}</div></div> },
+        { label: 'Age', render: r => { const a = ageOf(r.birth_date); return a == null ? <span className="muted">—</span> : <><b>{a}</b><div className="muted small">{r.birth_date}</div></>; }, className: 'nowrap' },
+        { label: 'Belt', render: r => r.belt ? <span className={'belt ' + beltColor(r.belt)}>{r.belt}</span> : <span className="muted small">No ranking</span> },
+        { label: 'Membership', render: r => plans.data?.[r.id] ? <span className="small">{plans.data[r.id]}</span> : <span className="muted small">{r.gymdesk_package || 'No active membership'}</span> },
+      ]}
+      actions={r => (r.docs ?? []).length ? <button className="btn ghost sm" onClick={() => openDocs(r.docs)}>Waiver</button> : null}
+      toolbar={<GymdeskDocs />} />
   </>;
 }

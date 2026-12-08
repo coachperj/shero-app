@@ -1,3 +1,4 @@
+import MemberChart from '../../components/MemberChart';
 import { useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLoad } from '../../lib/useQuery';
@@ -77,6 +78,7 @@ function Summary() {
       <div className="card"><span className="v">{peso(other)}</span><span className="l">Other income</span></div>
       <div className="card"><span className="v" style={allOpen ? { color: 'var(--bad)' } : undefined}>{peso(allOpen)}</span><span className="l">Outstanding, all months</span></div>
     </div>
+    <MemberChart />
     <div className="grid2">
       <div className="card"><b>Invoice collection · {monthLabel(m)}</b>
         <div className="row" style={{ gap: 20 }}>

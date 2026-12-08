@@ -23,6 +23,7 @@ type Props = {
   search?: (r: Row, L: Lookups) => string;
   actions?: (r: Row, reload: () => void) => ReactNode;
   toolbar?: ReactNode; empty?: string; cacheKey?: string;
+  only?: (r: Row) => boolean; // client-side filter, e.g. a status tab
   beforeSave?: (r: Row, isNew: boolean) => Row | Promise<Row>;
   afterSave?: (r: Row, isNew: boolean) => Promise<void> | void;
 };
@@ -44,8 +45,9 @@ export default function Records(p: Props) {
   const rows = useMemo(() => {
     if (!data || !L.data) return [];
     const s = q.trim().toLowerCase();
-    if (!s) return data;
-    return data.filter(r => (p.search ? p.search(r, L.data!) : JSON.stringify(r)).toLowerCase().includes(s));
+    const base = p.only ? data.filter(p.only) : data;
+    if (!s) return base;
+    return base.filter(r => (p.search ? p.search(r, L.data!) : JSON.stringify(r)).toLowerCase().includes(s));
   }, [data, q, L.data, p]);
 
   if (!data || !L.data) return <Loading error={error || L.error} />;
