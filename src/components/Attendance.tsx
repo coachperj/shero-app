@@ -44,8 +44,8 @@ export default function Attendance() {
         {today.length ? today.map(s => <option key={s.id} value={s.id}>{slotLabel(s)}</option>) : <option>No classes this day</option>}</select>
     </div>
     {sid && <div className="card">
-      <label htmlFor="att-q"><b>Add a student</b> <span className="muted small">type at least 2 letters of their name</span></label>
-      <input id="att-q" className="search" style={{ width: '100%' }} type="search" placeholder="Search name…" value={q} onChange={e => setQ(e.target.value)} autoComplete="off" />
+      <label htmlFor="att-q" className="small"><b>Add a student</b> <span className="muted">· type at least 2 letters of their name</span></label>
+      <input id="att-q" className="search att-q" type="search" placeholder="Search name…" value={q} onChange={e => setQ(e.target.value)} autoComplete="off" />
       {hits.length > 0 && <div className="list">{hits.map(h => {
         const on = rows.find(r => r.student_id === h.student_id)?.status;
         return <div className="item" key={h.student_id}>
