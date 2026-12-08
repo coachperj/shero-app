@@ -23,10 +23,8 @@ type Pkg = { id: string; name: string; price_php: number; cadence: string; detai
 type Slot = { id: string; day_of_week: number; class_name: string; start_time: string; end_time: string; registration_label: string | null };
 
 export default function Register() {
-  return <ImmersivePage tab="Register" kicker="SHERO Taekwondo · BGC" title="Join SHERO"
-    lead="Register a student for regular taekwondo classes. Pick a package, pay by QR, and sign the agreement online. It takes about 5 minutes."
-    facts={[['Pay', 'GCash or bank'], ['Agreement', 'Signed online'], ['Confirmation', 'By email']]}
-    steps={['Enter the student, guardian and emergency contact.', 'Pick a package and preferred start date.', 'Pay by QR and upload the screenshot.', 'Sign the SHERO agreement by typing your name.', 'SHERO confirms the enrolment and sends your app login.']}>
+  return <ImmersivePage tab="Register" kicker="SHERO Taekwondo · BGC" title="Register for classes"
+    lead="Choose a package, pay by QR and sign the agreement. We'll email you once you're enrolled.">
     <RegisterForm bare />
   </ImmersivePage>;
 }

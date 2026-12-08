@@ -19,10 +19,8 @@ const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH',
 
 export default function Trial() {
   const price = useLoad('trial-price', async () => (await supabase.from('app_settings').select('value').eq('key', 'trial_price').maybeSingle()).data?.value ?? '700').data;
-  return <ImmersivePage tab="Trial class" kicker="SHERO Taekwondo · BGC" title="Book a Trial Class"
-    lead="Try one real SHERO class before you join. Pick a date that fits the student's age and belt, pay ahead by QR, and you're in."
-    facts={[['One class', price ? peso(Number(price)) : '…'], ['Ages', '4 and up'], ['Bring', 'Water + towel']]}
-    steps={['Enter the student and contact details.', 'Pick a class date (only classes that fit are shown).', 'Pay by QR and upload the screenshot.', 'SHERO confirms by email, usually within a day.']}>
+  return <ImmersivePage tab="Trial class" kicker="SHERO Taekwondo · BGC" title="Book a trial class"
+    lead={`One class for ${price ? peso(Number(price)) : '₱700'}, paid ahead by QR. Bring water and a towel.`}>
     <TrialForm bare />
   </ImmersivePage>;
 }
