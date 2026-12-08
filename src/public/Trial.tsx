@@ -7,6 +7,7 @@ import { notify } from '../lib/notify';
 import Loading from '../components/Loading';
 import PayInfo from '../components/PayInfo';
 import AccountOffer from './AccountOffer';
+import ImmersivePage from './Immersive';
 import { PublicFrame } from './Register';
 import { useAuth } from '../lib/auth';
 
@@ -17,11 +18,17 @@ const ages = (o: Opt) => o.max_age != null ? `${o.max_age} years old and below` 
 const day = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric' });
 
 export default function Trial() {
-  return <PublicFrame title="Trial class"><TrialForm /></PublicFrame>;
+  const price = useLoad('trial-price', async () => (await supabase.from('app_settings').select('value').eq('key', 'trial_price').maybeSingle()).data?.value ?? '700').data;
+  return <ImmersivePage tab="Trial class" kicker="SHERO Taekwondo · BGC" title="Book a Trial Class"
+    lead="Try one real SHERO class before you join. Pick a date that fits the student's age and belt, pay ahead by QR, and you're in."
+    facts={[['One class', price ? peso(Number(price)) : '…'], ['Ages', '4 and up'], ['Bring', 'Water + towel']]}
+    steps={['Enter the student and contact details.', 'Pick a class date (only classes that fit are shown).', 'Pay by QR and upload the screenshot.', 'SHERO confirms by email, usually within a day.']}>
+    <TrialForm bare />
+  </ImmersivePage>;
 }
 
 // Book one beginner trial class: pick a date that fits the student's age, pay by QR, upload the screenshot.
-export function TrialForm({ inApp = false }: { inApp?: boolean }) {
+export function TrialForm({ inApp = false, bare = false }: { inApp?: boolean; bare?: boolean }) {
   const { session } = useAuth();
   const { data, error } = useLoad('trial-options', async () => {
     const [o, w] = await Promise.all([supabase.rpc('trial_slots'), supabase.from('app_settings').select('value').eq('key', 'waiver_text').maybeSingle()]);
@@ -72,8 +79,8 @@ export function TrialForm({ inApp = false }: { inApp?: boolean }) {
     {!inApp && !session && <AccountOffer email={v.email} />}</div>;
 
   return <>
-    <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Book a Trial Class</h2></div>
-    <div className="small">One class for {peso(price)}, paid ahead by QR. Wear comfortable clothes and bring water and a towel. Adult classes are not open for trials.</div>
+    {!bare && <><div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Book a Trial Class</h2></div>
+    <div className="small">One class for {peso(price)}, paid ahead by QR. Wear comfortable clothes and bring water and a towel. Adult classes are not open for trials.</div></>}
     {!data ? <Loading error={error} /> : <form className="card" onSubmit={submit} noValidate>
       <b>Student</b>
       <div className="form">

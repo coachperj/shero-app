@@ -8,6 +8,7 @@ import { DAY } from '../lib/lookups';
 import { notify } from '../lib/notify';
 import { useAuth } from '../lib/auth';
 import Loading from '../components/Loading';
+import ImmersivePage from './Immersive';
 
 // Simple branded page for people who aren't signed in (registration form, shop).
 export function PublicFrame({ title, children }: { title: string; children: ReactNode }) {
@@ -22,11 +23,16 @@ type Pkg = { id: string; name: string; price_php: number; cadence: string; detai
 type Slot = { id: string; day_of_week: number; class_name: string; start_time: string; end_time: string; registration_label: string | null };
 
 export default function Register() {
-  return <PublicFrame title="Register"><RegisterForm /></PublicFrame>;
+  return <ImmersivePage tab="Register" kicker="SHERO Taekwondo · BGC" title="Join SHERO"
+    lead="Register a student for regular taekwondo classes. Pick a package, pay by QR, and sign the agreement online. It takes about 5 minutes."
+    facts={[['Pay', 'GCash or bank'], ['Agreement', 'Signed online'], ['Confirmation', 'By email']]}
+    steps={['Enter the student, guardian and emergency contact.', 'Pick a package and preferred start date.', 'Pay by QR and upload the screenshot.', 'Sign the SHERO agreement by typing your name.', 'SHERO confirms the enrolment and sends your app login.']}>
+    <RegisterForm bare />
+  </ImmersivePage>;
 }
 
 // The class registration form. In the app (inApp) the signed-in email is used, so families don't type it again.
-export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
+export function RegisterForm({ inApp = false, bare = false }: { inApp?: boolean; bare?: boolean }) {
   const { session } = useAuth();
   const account = inApp ? session?.user.email?.toLowerCase() ?? '' : '';
   const { data, error } = useLoad('register', async () => {
@@ -80,7 +86,7 @@ export function RegisterForm({ inApp = false }: { inApp?: boolean }) {
   if (done) return <div className="notice"><b>Registration sent. Thank you!</b><p>SHERO will check your payment, confirm the enrolment and email {v.email}.{inApp ? ' The student will then show on your Home and Profiles.' : ' Sign in to the SHERO app with that email to see classes and payments.'}</p>
     {inApp && <p><Link to="/member/home">Back to Home</Link> · <button type="button" className="linkbtn" onClick={() => { setDone(false); setV(o => ({ belt: 'White belt', relationship: o.relationship, email: o.email, contact: o.contact ?? '', mobile: o.mobile ?? '', emergency_name: o.emergency_name ?? '', emergency_mobile: o.emergency_mobile ?? '', emergency_relation: o.emergency_relation ?? '' })); setConsent(false); }}>Register another student</button></p>}</div>;
   return <>
-    <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">{inApp ? 'Join SHERO Classes' : 'Registration'}</h2></div>
+    {!bare && <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">{inApp ? 'Join SHERO Classes' : 'Registration'}</h2></div>}
     <div className="notice"><b>Just want to try first?</b> <Link to="/trial">Book a trial class</Link> for one beginner class.</div>
     {!inApp && <div className="small">Already have a SHERO app account? <Link to="/">Sign in</Link> and tap "Join SHERO classes" so your details are filled in.</div>}
     {!data ? <Loading error={error} /> : <form className="card" onSubmit={submit} noValidate>

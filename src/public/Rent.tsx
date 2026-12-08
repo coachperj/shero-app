@@ -1,11 +1,12 @@
 import RentalRequest from '../portals/member/Rental';
-import { PublicFrame } from './Register';
+import ImmersivePage from './Immersive';
 
 // "Rent a Studio" for anyone, no account needed: pick a free time, pay by QR, upload the screenshot.
 export default function PublicRent() {
-  return <PublicFrame title="Rent a Studio">
-    <div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Rent a Studio</h2></div>
-    <p className="small" style={{ marginTop: -6 }}>Book the SHERO studio in BGC for your own group. Pick a free time, pay by QR, and upload the screenshot. SHERO confirms by email, usually within a day.</p>
+  return <ImmersivePage tab="Rent a Studio" kicker="SHERO Studio · BGC, Taguig" title="Rent the SHERO Studio"
+    lead="A matted studio for your class, team training, workshop or shoot. See the free times, book by the hour, and pay ahead by QR."
+    facts={[['Booking', 'By the hour'], ['Repeat', 'Weekly option'], ['Confirmation', 'By email']]}
+    steps={['Pick a date and a free time (classes are blocked out).', 'Repeat it weekly if you need to.', 'Enter your name, email and Viber number.', 'Pay by QR and upload the screenshot.', 'SHERO confirms by email, usually within a day.']}>
     <div className="card"><RentalRequest pub /></div>
-  </PublicFrame>;
+  </ImmersivePage>;
 }
