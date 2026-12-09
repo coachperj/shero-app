@@ -56,6 +56,50 @@ async function monthData(month: string) {
   return { all, billed: all.filter(c => String(c.due_date).slice(0, 7) === month), unbilled, ledger: (ledger.data ?? []) as Row[] };
 }
 
+// What Finance should act on: payment screenshots to check, and every overdue invoice (all months), with a reminder button.
+function Attention({ today }: { today: string }) {
+  const { data, error, refresh } = useLoad('fin-attn', async () => {
+    const [od, pf, sh] = await Promise.all([
+      supabase.from('charge_balances').select('id,student_id,description,due_date,balance_php,legacy_id,invoice_sent_at').gt('balance_php', 0).lt('due_date', today).order('due_date'),
+      supabase.from('payment_proofs').select('id', { count: 'exact', head: true }).not('status', 'in', '(Approved,Declined)'),
+      supabase.from('merch_orders').select('id', { count: 'exact', head: true }).eq('status', 'For verification'),
+    ]);
+    const rows = (od.data ?? []) as Row[];
+    const ids = [...new Set(rows.map(r => r.student_id))];
+    const st = ids.length ? (await supabase.from('students').select('id,name,guardian_emails,student_emails').in('id', ids)).data ?? [] : [];
+    const by = Object.fromEntries(st.map(x => [x.id, x]));
+    return { rows: rows.map(r => ({ ...r, s: by[r.student_id] }) as Row), proofs: pf.count ?? 0, shop: sh.count ?? 0 };
+  });
+  const [busy, setBusy] = useState('');
+  const [all, setAll] = useState(false);
+  if (!data) return <Loading error={error} />;
+  const total = data.rows.reduce((n, r) => n + Number(r.balance_php), 0);
+  async function remind(r: Row) {
+    const to = [...(r.s?.guardian_emails ?? []), ...(r.s?.student_emails ?? [])][0];
+    if (!to) return alert('No email on file for ' + (r.s?.name ?? 'this member') + '.');
+    if (!confirm(`Email the invoice "${r.description}" (${peso(r.balance_php)}) to ${to}? The app then follows up every 2 days until it is paid.`)) return;
+    setBusy(r.id); const res = await notify({ kind: 'invoice', id: r.id, to }); setBusy('');
+    if (!res.ok) return alert('Could not send: ' + (res.reason ?? 'unknown error'));
+    refresh();
+  }
+  const shown = all ? data.rows : data.rows.slice(0, 8);
+  return <div className="card">
+    <b>Needs attention</b>
+    <div className="list">
+      <a href="/finance/proofs" className="item"><span className="badge num" style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, color: data.proofs ? 'var(--gold-ink)' : 'var(--faint)' }}>{data.proofs}</span><span className="grow">tuition payment screenshots to check</span><span className="chev">›</span></a>
+      <a href="/admin/merch?t=Sales&v=Payment+proofs" className="item"><span className="badge num" style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, color: data.shop ? 'var(--gold-ink)' : 'var(--faint)' }}>{data.shop}</span><span className="grow">shop payments to check</span><span className="chev">›</span></a>
+      <div className="item"><span className="badge num" style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, color: data.rows.length ? 'var(--bad)' : 'var(--faint)' }}>{data.rows.length}</span><span className="grow">overdue invoices · <b style={{ color: data.rows.length ? 'var(--bad)' : undefined }}>{peso(total)}</b></span></div>
+    </div>
+    {data.rows.length > 0 && <div className="list">{shown.map(r => <div className="item" key={r.id} style={{ flexWrap: 'wrap' }}>
+      <div className="grow" style={{ minWidth: 180 }}><div className="title wrap">{r.s?.name ?? r.student_id}</div>
+        <div className="sub">{r.description} · due {r.due_date}{String(r.legacy_id ?? '').startsWith('gd-inv-') ? ' · ' : ''}{String(r.legacy_id ?? '').startsWith('gd-inv-') && <span className="pill n">Gymdesk</span>}{r.invoice_sent_at ? ' · reminders on' : ''}</div></div>
+      <b style={{ color: 'var(--bad)' }}>{peso(r.balance_php)}</b>
+      {!r.invoice_sent_at && <button className="btn ghost sm" disabled={busy === r.id} onClick={() => remind(r)}>{busy === r.id ? 'Sending…' : 'Send reminder'}</button>}
+    </div>)}</div>}
+    {data.rows.length > 8 && <button className="linkbtn" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${data.rows.length}`}</button>}
+  </div>;
+}
+
 function Summary() {
   const [m, setM] = useState(thisMonth());
   const today = manilaToday();
@@ -78,6 +122,7 @@ function Summary() {
       <div className="card"><span className="v">{peso(other)}</span><span className="l">Other income</span></div>
       <div className="card"><span className="v" style={allOpen ? { color: 'var(--bad)' } : undefined}>{peso(allOpen)}</span><span className="l">Outstanding, all months</span></div>
     </div>
+    <Attention today={today} />
     <MemberChart />
     <div className="grid2">
       <div className="card"><b>Invoice collection · {monthLabel(m)}</b>
