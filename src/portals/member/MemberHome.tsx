@@ -19,7 +19,7 @@ export default function MemberHome() {
   const { data, error } = useLoad('member-home:' + email, async () => {
     const today = manilaToday();
     const { data: students, error: e1 } = await supabase.from('students')
-      .select('id,name,belt,guardian_emails,student_emails').eq('active', true);
+      .select('id,name,belt,guardian_emails,student_emails').or('active.eq.true,demo.eq.true');
     if (e1) throw e1;
     const mine = (students ?? []).filter(s => [...s.guardian_emails, ...s.student_emails].some((e: string) => e.toLowerCase() === email));
     const ids = mine.map(s => s.id);
