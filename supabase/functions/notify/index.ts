@@ -41,7 +41,7 @@ function rich(text: string) {
 // A photo uploaded in the app (public "merch" bucket). Only plain file paths are accepted.
 const photoUrl = (p: unknown) => typeof p === 'string' && /^[\w./-]{1,200}$/.test(p) && !p.includes('..') ? `${Deno.env.get('SUPABASE_URL')}/storage/v1/object/public/merch/${p}` : undefined;
 const plain = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, '$1$2');
-type Look = { qr?: boolean; image?: string; eyebrow?: string; banner?: { emoji: string; kicker: string; title: string }; rows?: [string, string][]; total?: [string, string]; preheader?: string };
+type Look = { qr?: boolean; image?: string; eyebrow?: string; banner?: { emoji: string; kicker: string; title: string; accent?: string; sub?: string }; rows?: [string, string][]; total?: [string, string]; preheader?: string };
 // SHERO email: plum header with logo and a small label, optional celebration banner, headline, message,
 // optional details table, button, and a proper footer. Table layout and inline styles so every mail app shows it the same.
 function branded(heading: string, text: string, cta?: Cta, hero?: string, look: Look = {}) {
@@ -60,10 +60,10 @@ ${look.total ? `<tr><td style="padding:14px 16px;font-size:14px;font-weight:700;
 <tr><td style="background:#3f2141;padding:24px 32px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
 <td><img src="${APP}/logo-white.png" alt="SHERO" height="28" style="display:block;height:28px;border:0;color:#ffffff;font-size:20px;font-weight:800;letter-spacing:2px"></td>
 ${look.eyebrow ? `<td align="right" style="color:#d9c3da;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase">${esc(look.eyebrow)}</td>` : ''}</tr></table></td></tr>
-${banner ? `<tr><td align="center" style="background:#5a2d5c;background-image:linear-gradient(135deg,#3f2141 0%,#7b3f7a 60%,#b0679f 100%);padding:34px 32px 38px;color:#ffffff">
-<div style="font-size:52px;line-height:1">${banner.emoji}</div>
-${banner.kicker ? `<div style="margin-top:14px;font-size:12px;font-weight:700;letter-spacing:3px;text-transform:uppercase;color:#f3d9a4">${esc(banner.kicker)}</div>` : ''}
-${banner.title ? `<div style="margin-top:6px;font-size:30px;line-height:1.15;font-weight:800">${esc(banner.title)}</div>` : ''}</td></tr>` : ''}
+${banner ? `<tr><td align="center" style="background:#2a0c21;background-image:radial-gradient(120% 140% at 80% 0%,#4f1a3f 0%,#2a0c21 60%,#1a0714 100%);padding:40px 28px 42px;color:#ffffff;font-family:Poppins,'Arial Black','Helvetica Neue',Arial,sans-serif">
+${banner.kicker ? `<div style="font-size:11px;font-weight:700;letter-spacing:6px;text-transform:uppercase;color:#ffffff;opacity:.9">${esc(banner.kicker)}</div>` : ''}
+${banner.title ? `<div style="margin-top:8px;font-size:40px;line-height:1;font-weight:900;font-style:italic;text-transform:uppercase;letter-spacing:-1px">${esc(banner.title)}${banner.accent ? ` <span style="color:#d0727e">${esc(banner.accent)}</span>` : ''}</div>` : ''}
+${banner.sub ? `<div style="margin-top:14px;font-size:20px;font-weight:800;font-style:italic;text-transform:uppercase">${esc(banner.sub)}</div>` : ''}</td></tr>` : ''}
 ${look.image ? `<tr><td style="padding:0"><img src="${look.image}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>` : ''}
 <tr><td style="padding:34px 32px 10px"><h1 style="margin:0 0 18px;font-size:23px;line-height:1.3;font-weight:800;color:#3f2141">${esc(heading)}</h1>
 <div style="font-size:15px;line-height:1.65;color:#3a3140">${body}</div>${rows}${look.qr && QR.length ? `<div style="background:#f7f2f8;border-radius:12px;padding:16px 18px;margin:0 0 22px"><b style="color:#3f2141;font-size:14px">Scan to pay</b>${qrBlock()}</div>` : ''}
@@ -277,13 +277,13 @@ async function daily() {
     if (!to.length) continue;
     const first = String(s.name).split(' ')[0];
     if (s.birth_date && String(s.birth_date).slice(5) === md && await once(`bday:${s.id}:${year}`)) {
-      await sendEmail(to, `Happy birthday, ${first}! 🎂`, `Everyone at SHERO is wishing you the happiest birthday!\n\nWe're so proud of how hard you train, on the mat and off it. Enjoy your special day, and we can't wait to see you at your next class.\n\nWith love,\nYour SHERO coaches`, false,
-        { heading: `Have an amazing day, ${first}!`, cta: { label: 'See your birthday card', url: `${APP}/member/feed` }, look: { eyebrow: 'Birthday', banner: { emoji: '🎂', kicker: 'Happy birthday', title: s.name }, preheader: `Happy birthday from everyone at SHERO, ${first}!` } });
-      await push(to, `Happy birthday, ${first}! 🎂`, 'From all of us at SHERO.', '/member/feed'); out.birthdays++;
+      await sendEmail(to, `Happy birthday, ${first}!`, `Everyone at SHERO is wishing you the happiest birthday!\n\nWe're so proud of how hard you train, on the mat and off it. Enjoy your special day, and we can't wait to see you at your next class.\n\nWith love,\nYour SHERO coaches`, false,
+        { heading: `Have an amazing day, ${first}!`, cta: { label: 'See your birthday card', url: `${APP}/member/feed` }, look: { eyebrow: 'Birthday', banner: { emoji: '', kicker: 'Taekwondo', title: 'Happy', accent: 'birthday', sub: s.name }, preheader: `Happy birthday from everyone at SHERO, ${first}!` } });
+      await push(to, `Happy birthday, ${first}!`, 'From all of us at SHERO.', '/member/feed'); out.birthdays++;
       // A greeting card in the Feed, tagging the birthday student, for a week.
-      await db.from('family_announcements').insert({ title: `Happy birthday, ${first}! 🎂`, message: `Today we celebrate ${s.name}! Wishing you a year full of strong kicks, new belts and lots of fun on the mat. Leave a greeting below! 🥋🎉`,
+      await db.from('family_announcements').insert({ title: `Happy birthday, ${first}!`, message: `Today we celebrate ${s.name}! Wishing you a year full of strong kicks, new belts and lots of fun on the mat. Leave a greeting below.`,
         audience: 'Everyone', card: 'birthday', tagged_student_id: s.id, tagged_name: s.name, start_date: today, end_date: addDays(today, 6), pinned: false, active: true, comments_enabled: true, created_by: 'SHERO' });
-      await push(everyone.filter(e => !to.includes(e)), `It's ${first}'s birthday! 🎂`, 'Say happy birthday in the Feed.', '/member/feed');
+      await push(everyone.filter(e => !to.includes(e)), `It's ${first}'s birthday!`, 'Say happy birthday in the Feed.', '/member/feed');
     }
     const starts = [...(roster ?? []).filter(r => r.student_id === s.id).map(r => r.start_date), ...(plans ?? []).filter(p => p.student_id === s.id && !p.auto_invoice).map(p => p.first_due)].filter(Boolean).sort();
     const since = starts[0] as string | undefined;

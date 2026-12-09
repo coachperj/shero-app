@@ -30,7 +30,9 @@ setTimeout(() => sessionStorage.removeItem('shero-fresh'), 10_000);
 addEventListener('load', () => {
   if (getComputedStyle(document.documentElement).getPropertyValue('--plum').trim() || sessionStorage.getItem('shero-css')) return;
   sessionStorage.setItem('shero-css', '1');
-  const u = new URL(location.href); u.searchParams.set('fresh', String(Date.now())); location.replace(u.toString());
+  const u = new URL(location.href); u.searchParams.set('fresh', String(Date.now()));
+  const go = () => location.replace(u.toString());
+  if (navigator.serviceWorker) navigator.serviceWorker.getRegistrations().then(rs => Promise.all(rs.map(r => r.unregister()))).then(go, go); else go();
 });
 setTimeout(() => sessionStorage.removeItem('shero-css'), 30_000);
 { const u = new URL(location.href); if (u.searchParams.has('fresh')) { u.searchParams.delete('fresh'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } }
