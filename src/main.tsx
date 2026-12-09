@@ -26,6 +26,13 @@ registerSW({
 applyTheme(getTheme());
 // The page loaded fine: allow another fresh-copy reload later, and tidy the address bar after one.
 setTimeout(() => sessionStorage.removeItem('shero-fresh'), 10_000);
+// If the page's styles didn't load (an update was half-way out), load a fresh copy once.
+addEventListener('load', () => {
+  if (getComputedStyle(document.documentElement).getPropertyValue('--plum').trim() || sessionStorage.getItem('shero-css')) return;
+  sessionStorage.setItem('shero-css', '1');
+  const u = new URL(location.href); u.searchParams.set('fresh', String(Date.now())); location.replace(u.toString());
+});
+setTimeout(() => sessionStorage.removeItem('shero-css'), 30_000);
 { const u = new URL(location.href); if (u.searchParams.has('fresh')) { u.searchParams.delete('fresh'); history.replaceState(history.state, '', u.pathname + u.search + u.hash); } }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
