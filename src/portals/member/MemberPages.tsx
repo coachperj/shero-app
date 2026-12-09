@@ -33,7 +33,12 @@ const STABS = ['Calendar', 'Extra classes & events', 'Private & rentals', 'Join 
 const SALIAS = { Events: ['Extra classes & events'] } as Record<string, [string]>;
 export function MemberSchedule() {
   const [t, setT] = useSubTab(STABS, SALIAS);
-  return <><h2 className="h">Schedule</h2><SubTabs tabs={STABS} cur={t} set={setT} />
+  const fam = useFamily();
+  const newcomer = !!fam.data && fam.data.students.length === 0;
+  return <><h2 className="h">Schedule</h2>
+    {newcomer && <div className="card"><b>New to SHERO?</b><div className="small">Try a class first, or sign up for regular classes.</div>
+      <div className="btns" style={{ marginTop: 10 }}><Link className="btn" to="../join" style={{ textDecoration: 'none' }}>Join SHERO Classes</Link><Link className="btn ghost" to="../trial" style={{ textDecoration: 'none' }}>Book a Trial Class</Link></div></div>}
+    <SubTabs tabs={STABS} cur={t} set={setT} />
     {t === 'Calendar' && <MemberCalendar />}{t === 'Extra classes & events' && <SignUps />}{t === 'Private & rentals' && <Book />}{t === 'Join a class' && <ClassRequests />}</>;
 }
 
