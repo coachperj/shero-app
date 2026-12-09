@@ -20,7 +20,7 @@ const addMonth = (d: string) => { const x = new Date(d + 'T00:00:00'); x.setMont
 
 // Works out the package a member is on from their latest package invoice, and how many classes
 // they used since it started (one month from the invoice date).
-function sessionsLeft(inv: Inv[], att: Att[], pkgs: Pkg[], gymdesk?: string | null) {
+function sessionsLeft(inv: Inv[], att: Att[], pkgs: Pkg[], gymdesk?: string | null, today = manilaToday()) {
   const match = (t: string) => {
     const s = t.toLowerCase();
     if (/unlimited/.test(s)) return { name: 'Monthly Unlimited', included: null as number | null };
@@ -28,7 +28,7 @@ function sessionsLeft(inv: Inv[], att: Att[], pkgs: Pkg[], gymdesk?: string | nu
     const p = pkgs.find(k => k.id === id);
     return p ? { name: p.name, included: p.sessions_included } : null;
   };
-  const last = [...inv].sort((a, b) => b.due_date.localeCompare(a.due_date)).map(i => ({ i, m: match(i.description) })).find(x => x.m);
+  const last = [...inv].filter(i => i.due_date <= today).sort((a, b) => b.due_date.localeCompare(a.due_date)).map(i => ({ i, m: match(i.description) })).find(x => x.m);
   if (!last) return { name: gymdesk || null, start: null, end: null, included: null, used: 0 };
   const start = last.i.due_date, end = addMonth(start);
   const used = att.filter(a => a.date >= start && a.date < end && (a.status === 'Present' || a.status === 'Late')).length;
@@ -36,7 +36,7 @@ function sessionsLeft(inv: Inv[], att: Att[], pkgs: Pkg[], gymdesk?: string | nu
 }
 
 const TABS = ['Overview', 'Attendance', 'Invoices', 'Belts', 'Notes', 'Orders'] as const;
-export default function MemberProfile({ s, onClose, onOpen }: { s: Row; onClose: () => void; onOpen?: (r: Row) => void }) {
+export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; onClose: () => void; onOpen?: (r: Row) => void; member?: boolean }) {
   const [tab, setTab] = useState<typeof TABS[number]>('Overview');
   const { data, error, refresh } = useLoad('profile:' + s.id, async () => {
     const [a, c, p] = await Promise.all([
@@ -57,16 +57,17 @@ export default function MemberProfile({ s, onClose, onOpen }: { s: Row; onClose:
       {s.belt && <span className={'belt ' + beltColor(s.belt)}>{s.belt}</span>}
       {s.birth_date && <span className="small muted">Born {fmt(s.birth_date)}</span>}
     </div>
-    <div className="mtabs" role="tablist">{TABS.map(k =>
+    <div className="mtabs" role="tablist">{TABS.filter(k => !(member && k === 'Notes')).map(k =>
       <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{k}</button>)}</div>
-    {tab === 'Notes' ? <StudentNotes studentId={s.id} /> : tab === 'Belts' ? <BeltsTab s={s} /> : tab === 'Orders' ? <OrdersTab s={s} emails={emails} /> :
-      !data ? <Loading error={error} /> : tab === 'Overview' ? <><Overview s={s} d={data} today={today} emails={emails} /><Family s={s} emails={emails} onOpen={onOpen} /></> :
-      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} /> : <InvoicesTab inv={data.inv} emails={emails} onSent={refresh} />}
+    {tab === 'Notes' ? <StudentNotes studentId={s.id} /> : tab === 'Belts' ? <BeltsTab s={s} member={member} /> : tab === 'Orders' ? <OrdersTab s={s} emails={emails} /> :
+      !data ? <Loading error={error} /> : tab === 'Overview' ? <><Overview s={s} d={data} today={today} emails={emails} member={member} /><Family s={s} emails={emails} onOpen={member ? undefined : onOpen} /></> :
+      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} /> : <InvoicesTab inv={data.inv} emails={emails} onSent={refresh} member={member} />}
   </Dialog>;
 }
 
-function Overview({ s, d, today, emails }: { s: Row; d: { att: Att[]; inv: Inv[]; pkgs: Pkg[] }; today: string; emails: string[] }) {
-  const sl = sessionsLeft(d.inv, d.att, d.pkgs, s.gymdesk_package);
+function Overview({ s, d, today, emails, member }: { s: Row; d: { att: Att[]; inv: Inv[]; pkgs: Pkg[] }; today: string; emails: string[]; member?: boolean }) {
+  const sl = sessionsLeft(d.inv, d.att, d.pkgs, s.gymdesk_package, today);
+  const lastVisit = s.last_visit ?? d.att.find(a => a.status === 'Present' || a.status === 'Late')?.date;
   const thisMonth = d.att.filter(a => monthKey(a.date) === today.slice(0, 7)).length;
   const due = d.inv.reduce((n, i) => n + Math.max(Number(i.balance_php), 0), 0);
   const unpaid = d.inv.filter(i => Number(i.balance_php) > 0).length;
@@ -84,7 +85,7 @@ function Overview({ s, d, today, emails }: { s: Row; d: { att: Att[]; inv: Inv[]
     </div>
     <div className="stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 8 }}>
       <Stat k="Classes this month" v={String(thisMonth)} />
-      <Stat k="Last visit" v={s.last_visit ? fmt(s.last_visit) : '—'} />
+      <Stat k="Last visit" v={lastVisit ? fmt(lastVisit) : '—'} />
       <Stat k="Balance due" v={due > 0 ? peso(due) : 'All paid'} warn={due > 0} sub={unpaid ? `${unpaid} unpaid invoice${unpaid > 1 ? 's' : ''}` : undefined} />
       <Stat k="Total paid" v={peso(paidTotal)} sub={first ? `Training since ${fmt(first, { month: 'short', year: 'numeric' })}` : undefined} />
     </div>
@@ -93,6 +94,7 @@ function Overview({ s, d, today, emails }: { s: Row; d: { att: Att[]; inv: Inv[]
       <div className="small">{s.contact_name ? <b>{s.contact_name} </b> : null}{s.contact_mobile ?? ''}</div>
       {emails.map(e => <div key={e} className="small"><a href={'mailto:' + e}>{e}</a></div>)}
       {s.emergency_name && <div className="small muted">Emergency: {s.emergency_name}{s.emergency_relation ? ` (${s.emergency_relation})` : ''} {s.emergency_mobile ?? ''}</div>}
+      {member && s.next_grading && <div className="small">Next grading: <b>{fmt(s.next_grading)}</b></div>}
       <div className="small muted">Waiver: {s.waiver_name ? `signed by ${s.waiver_name}` : (s.docs ?? []).length ? 'on file (Gymdesk)' : 'not on file'}</div>
     </div>
   </>;
@@ -118,7 +120,7 @@ function AttendanceTab({ att, slots }: { att: Att[]; slots: Record<string, strin
   </>;
 }
 
-function InvoicesTab({ inv, emails, onSent }: { inv: Inv[]; emails: string[]; onSent: () => void }) {
+function InvoicesTab({ inv, emails, onSent, member }: { inv: Inv[]; emails: string[]; onSent: () => void; member?: boolean }) {
   const [f, setF] = useState<'All' | 'Unpaid' | 'Paid'>('All');
   const [busy, setBusy] = useState('');
   async function remind(i: Inv) {
@@ -136,7 +138,8 @@ function InvoicesTab({ inv, emails, onSent }: { inv: Inv[]; emails: string[]; on
     <div className="list">{list.map(i => { const paid = Number(i.balance_php) <= 0; return <div className="item" key={i.id}>
       <div className="grow"><div className="title wrap">{i.description}</div><div className="sub">{fmt(i.due_date)}{i.legacy_id?.startsWith('gd-inv-') ? ' · Gymdesk #' + i.legacy_id.slice(7) : ''}{!paid && Number(i.paid_php) > 0 ? ` · ${peso(i.balance_php)} left` : ''}</div></div>
       <div style={{ textAlign: 'right' }}><b>{peso(i.amount_php)}</b><div><span className={'pill ' + (paid ? 'ok' : 'bad')}>{paid ? 'Paid' : 'Unpaid'}</span></div>
-        {!paid && <button className="btn ghost sm" style={{ marginTop: 4 }} disabled={busy === i.id} onClick={() => remind(i)}>{busy === i.id ? 'Sending…' : 'Send reminder'}</button>}</div></div>; })}</div>
+        {!paid && member && <a className="btn sm" style={{ marginTop: 4 }} href="/member/payments">Pay</a>}
+        {!paid && !member && <button className="btn ghost sm" style={{ marginTop: 4 }} disabled={busy === i.id} onClick={() => remind(i)}>{busy === i.id ? 'Sending…' : 'Send reminder'}</button>}</div></div>; })}</div>
   </>;
 }
 
@@ -162,7 +165,7 @@ function Family({ s, emails, onOpen }: { s: Row; emails: string[]; onOpen?: (r: 
 }
 
 type Belt = { id: string; belt: string; awarded_on: string; note: string | null };
-function BeltsTab({ s }: { s: Row }) {
+function BeltsTab({ s, member }: { s: Row; member?: boolean }) {
   const { data, error, refresh } = useLoad('belts:' + s.id, async () => {
     const { data, error } = await supabase.from('belt_history').select('id,belt,awarded_on,note').eq('student_id', s.id).order('awarded_on', { ascending: false });
     if (error) throw error; return (data ?? []) as Belt[];
@@ -186,12 +189,12 @@ function BeltsTab({ s }: { s: Row }) {
     <div className="card" style={{ margin: 0 }}>
       <div className="small muted">Current belt</div>
       <div>{s.belt ? <span className={'belt ' + beltColor(s.belt)}>{s.belt}</span> : <span className="muted small">No ranking</span>}</div>
-      <div className="row" style={{ gap: 8, alignItems: 'end', marginTop: 10, flexWrap: 'wrap' }}>
+      {member ? (s.next_grading ? <div className="small" style={{ marginTop: 8 }}>Next grading: <b>{fmt(s.next_grading)}</b></div> : null) : <div className="row" style={{ gap: 8, alignItems: 'end', marginTop: 10, flexWrap: 'wrap' }}>
         <div className="field" style={{ margin: 0 }}><label htmlFor="ng">Next grading</label><input id="ng" type="date" value={next} onChange={e => setNext(e.target.value)} /></div>
         <button className="btn ghost sm" onClick={saveNext}>Save date</button>
-      </div>
+      </div>}
     </div>
-    <div className="card" style={{ margin: 0 }}>
+    {!member && <div className="card" style={{ margin: 0 }}>
       <div className="small muted">Record a promotion</div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
         <div className="field" style={{ margin: 0 }}><label htmlFor="nb">New belt</label><select id="nb" value={v.belt} onChange={e => setV({ ...v, belt: e.target.value })}><option value="">Choose…</option>{BELTS.map(b => <option key={b} value={b}>{b}</option>)}</select></div>
@@ -199,7 +202,7 @@ function BeltsTab({ s }: { s: Row }) {
         <div className="field" style={{ margin: 0, flex: 1, minWidth: 140 }}><label htmlFor="nn">Note</label><input id="nn" value={v.note} onChange={e => setV({ ...v, note: e.target.value })} placeholder="Optional" /></div>
         <button className="btn sm" disabled={busy} onClick={promote}>{busy ? 'Saving…' : 'Save'}</button>
       </div>
-    </div>
+    </div>}
     {!data ? <Loading error={error} /> : data.length === 0 ? <div className="empty small">No belt history yet.</div> :
       <div className="list">{data.map(b => <div className="item" key={b.id}><div className="grow"><span className={'belt ' + beltColor(b.belt)}>{b.belt}</span>{b.note && <div className="sub">{b.note}</div>}</div><span className="small">{fmt(b.awarded_on)}</span></div>)}</div>}
   </>;

@@ -1,3 +1,4 @@
+import MemberProfile from '../admin/MemberProfile';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -276,6 +277,7 @@ export function MemberShop() {
 // ── Profiles: student details, package change, link another student ──
 export function MemberProfiles() {
   const fam = useFamily();
+  const [view, setView] = useState<Student | null>(null);
   const { data, refresh } = useLoad('member-prof:' + fam.email, async () => {
     const [pl, pk, sl, rq, lk] = await Promise.all([
       supabase.from('billing_plans').select('student_id,description,amount_php,active,package_id').eq('active', true),
@@ -302,7 +304,7 @@ export function MemberProfiles() {
         <div className="small">{s.birth_date ? 'Birthday ' + fmt(s.birth_date) + ' · ' : ''}Emergency: {s.emergency_name ?? 'not recorded'}{s.emergency_mobile ? ' · ' + s.emergency_mobile : ''}</div>
         <div><div className="eyebrow">Classes</div>{cls.length ? cls.map(c => <div key={c!.id} className="small" style={{ color: 'var(--ink-2)' }}>{DAY[c!.day_of_week]} {time12(c!.start_time)} · {titleCase(c!.class_name)}</div>) : <div className="small">Not on a class list yet.</div>}</div>
         <div><div className="eyebrow">Package</div>{plan.length ? plan.map((p, i) => <div key={i} className="small" style={{ color: 'var(--ink-2)' }}>{p.description} · {peso(p.amount_php)}</div>) : <div className="small">No active package.</div>}</div>
-        <div className="btns">{req ? <span className="pill warn">Package change requested</span> : <button className="btn ghost sm" onClick={() => setPkgFor(s)}>Change package</button>}</div>
+        <div className="btns"><button className="btn sm" onClick={() => setView(s)}>View profile</button>{req ? <span className="pill warn">Package change requested</span> : <button className="btn ghost sm" onClick={() => setPkgFor(s)}>Change package</button>}</div>
       </div>;
     })}
     <div className="card"><b>Another student to add?</b><div className="small">Register a new student for classes, or ask SHERO to link a student who already trains with us.</div>
@@ -310,6 +312,7 @@ export function MemberProfiles() {
       {data.links.map(l => <div key={l.id} className="row"><span className="grow small">{l.student_name}</span>{pill(l.status)}</div>)}</div>
     <div className="small">To update details like contacts or emergency info, message SHERO.</div>
     {pkgFor && <PackageDialog s={pkgFor} pkgs={data.pkgs} email={fam.email} onClose={() => setPkgFor(null)} onDone={() => { setPkgFor(null); refresh(); }} />}
+    {view && <MemberProfile member s={view as any} onClose={() => setView(null)} />}
     {link && <LinkDialog email={fam.email} onClose={() => setLink(false)} onDone={() => { setLink(false); refresh(); }} />}
   </>;
 }
