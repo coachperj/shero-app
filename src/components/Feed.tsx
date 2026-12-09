@@ -48,14 +48,15 @@ export function PostCard({ n, social, onChange, showAudience, moderator }: { n: 
   return <article className="post">
     <div className="ph-head">
       <span className="avatar" aria-hidden="true"><img src="/icon-192.png" alt="" /></span>
-      <div className="grow"><b>SHERO Taekwondo</b>{n.card === 'birthday' && n.tagged_name ? <> is celebrating 🎂 with <span className="tag">{n.tagged_name}</span></> : null}<div className="pm">{n.pinned ? '📌 Pinned · ' : ''}{when(n.start_date)}{showAudience ? ' · For ' + n.audience.toLowerCase() : ''}</div></div>
+      <div className="grow"><b>SHERO Taekwondo</b>{n.card === 'birthday' && n.tagged_name ? <> is celebrating with <span className="tag">{n.tagged_name}</span></> : null}<div className="pm">{n.pinned ? '📌 Pinned · ' : ''}{when(n.start_date)}{showAudience ? ' · For ' + n.audience.toLowerCase() : ''}</div></div>
     </div>
     <div className="pb"><b className="pt">{n.title}</b><p>{n.message}</p>
       {n.link_url && /^https?:\/\//.test(n.link_url) && <a className="btn ghost sm" style={{ justifySelf: 'start' }} href={n.link_url} target="_blank" rel="noreferrer">Open link</a>}</div>
     {n.card === 'birthday' && <div className="gcard" aria-label={'Birthday card for ' + (n.tagged_name ?? '')}>
-      <div className="cf" aria-hidden="true"><span style={{ position: 'absolute', left: '8%', top: '12%' }}>🎈</span><span style={{ position: 'absolute', right: '10%', top: '18%' }}>✨</span>
-        <span style={{ position: 'absolute', left: '14%', bottom: '14%' }}>🎉</span><span style={{ position: 'absolute', right: '12%', bottom: '10%' }}>🎈</span></div>
-      <div className="big" aria-hidden="true">🎂</div><div className="hb">Happy birthday</div><div className="nm">{n.tagged_name}</div><div className="hb" style={{ letterSpacing: 1, textTransform: 'none' }}>from your SHERO family 🥋</div></div>}
+      <div className="gk">Taekwondo</div>
+      <div className="gt">Happy <em>birthday</em></div>
+      <div className="nm">{n.tagged_name}</div>
+      <div className="gf">From your SHERO family</div></div>}
     {n.photo_path && <img className="ph" src={photoUrl(n.photo_path)} alt="" loading="lazy" />}
     {igEmbed(n.instagram_url) && <div className="pb"><iframe className="igframe" src={igEmbed(n.instagram_url)} title={'Instagram post: ' + n.title} loading="lazy" /></div>}
     {(total > 0 || s.comments.length > 0) && <div className="psum">
