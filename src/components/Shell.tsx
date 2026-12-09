@@ -100,15 +100,36 @@ export default function Shell({ label, tabs, wide }: { who?: string; label: stri
           <Route path="*" element={<Navigate to={tabs[0].path} replace />} />
         </Routes>
       </main>
-      <nav className="tabs" aria-label="Sections">
-        {tabs.filter(t => !t.hidden).map(t => (
-          <NavLink key={t.path} to={t.path.replace('/*', '')} className={({ isActive }) => isActive ? 'on' : ''}>
-            <Icon name={t.icon} />{t.short ? <><span className="tl-full">{t.label}</span><span className="tl-short">{t.short}</span></> : t.label}</NavLink>
-        ))}
-      </nav>
+      <Tabs tabs={tabs.filter(t => !t.hidden)} />
       <Tour label={label} open={tour} onClose={() => setTour(false)} paths={tabs.filter(t => !t.hidden).map(t => ({ path: t.path.replace('/*', ''), label: t.label }))} />
     </div>
   );
+}
+
+// Phones show at most 5 tab buttons: the first 4 plus "More", which opens a list of the rest.
+// Wide screens (sidebar) always show every tab.
+function Tabs({ tabs }: { tabs: Tab[] }) {
+  const [more, setMore] = useState(false);
+  const loc = useLocation();
+  useEffect(() => setMore(false), [loc.pathname]);
+  const many = tabs.length > 5;
+  const to = (t: Tab) => t.path.replace('/*', '');
+  const extra = many ? tabs.slice(4) : [];
+  const extraOn = extra.some(t => loc.pathname.split('/')[2] === to(t).split('/')[0]);
+  return <>
+    <nav className="tabs" aria-label="Sections">
+      {tabs.map((t, i) => (
+        <NavLink key={t.path} to={to(t)} className={({ isActive }) => (isActive ? 'on' : '') + (many && i >= 4 ? ' extra' : '')}>
+          <Icon name={t.icon} />{t.short ? <><span className="tl-full">{t.label}</span><span className="tl-short">{t.short}</span></> : t.label}</NavLink>
+      ))}
+      {many && <button type="button" className={'moretab' + (extraOn || more ? ' on' : '')} aria-expanded={more} onClick={() => setMore(m => !m)}><Icon name="more" />More</button>}
+    </nav>
+    {more && <div className="moresheet-bg" onClick={() => setMore(false)}>
+      <div className="moresheet" role="menu" onClick={e => e.stopPropagation()}>
+        {extra.map(t => <NavLink key={t.path} to={to(t)} role="menuitem" className={({ isActive }) => isActive ? 'on' : ''}><Icon name={t.icon} />{t.label}</NavLink>)}
+      </div>
+    </div>}
+  </>;
 }
 
 export const Soon = ({ what }: { what: string }) => <div className="empty">{what} is coming soon.</div>;
