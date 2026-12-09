@@ -4,6 +4,7 @@ import { useLoad } from '../lib/useQuery';
 import { manilaToday, time12 } from '../lib/format';
 import type { SlotL } from '../lib/lookups';
 import Loading from './Loading';
+import NotesDialog from './StudentNotes';
 
 type Row = { student_id: string; name: string; belt: string | null; status: string | null; recent: boolean };
 type Hit = { student_id: string; name: string; belt: string | null; member_status: string | null };
@@ -26,6 +27,7 @@ export default function Attendance() {
 }
 
 function ClassSection({ slot, date }: { slot: SlotL; date: string }) {
+  const [notes, setNotes] = useState<{ id: string; name: string } | null>(null);
   const list = useLoad(`att:${date}:${slot.id}`, async () => {
     const { data, error } = await supabase.rpc('att_list', { p_slot: slot.id, p_date: date });
     if (error) throw new Error(error.message);
@@ -63,8 +65,9 @@ function ClassSection({ slot, date }: { slot: SlotL; date: string }) {
     </div>}
     {!list.data ? <Loading error={list.error} /> : rows.length === 0 ? <div className="empty small">No one marked yet. Tap Search to add students.</div> :
       <div className="list">{rows.map(r => <div className="item" key={r.student_id} style={{ flexWrap: 'wrap' }}>
-        <div className="grow"><div className="title">{r.name}</div>{r.belt && <div className="muted small">{r.belt}</div>}</div>
+        <div className="grow"><button className="linkbtn title" style={{ textAlign: 'left' }} onClick={() => setNotes({ id: r.student_id, name: r.name })}>{r.name}</button>{r.belt && <div className="muted small">{r.belt}</div>}</div>
         <div className="chips">{MARKS.map(s => <button key={s} className="chip" aria-pressed={r.status === s} onClick={() => mark(r.student_id, r.status === s ? null : s)}>{s}</button>)}</div>
       </div>)}</div>}
+    {notes && <NotesDialog studentId={notes.id} name={notes.name} onClose={() => setNotes(null)} />}
   </section>;
 }

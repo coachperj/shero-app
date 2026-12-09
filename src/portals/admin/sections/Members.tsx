@@ -382,6 +382,6 @@ function MemberList() {
       ]}
       actions={r => <><button className="btn sm" onClick={() => setOpen(r)}>Profile</button>{(r.docs ?? []).length ? <button className="btn ghost sm" onClick={() => openDocs(r.docs)}>Waiver</button> : null}</>}
       toolbar={<GymdeskDocs />} />
-    {open && <MemberProfile s={open} onClose={() => setOpen(null)} />}
+    {open && <MemberProfile key={open.id} s={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
   </>;
 }

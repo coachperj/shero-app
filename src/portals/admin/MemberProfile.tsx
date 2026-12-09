@@ -5,6 +5,9 @@ import { beltColor, manilaToday, peso } from '../../lib/format';
 import Dialog from '../../components/Dialog';
 import Loading from '../../components/Loading';
 import type { Row } from '../../components/Records';
+import { StudentNotes } from '../../components/StudentNotes';
+import { notify } from '../../lib/notify';
+import { BELTS } from '../../lib/format';
 
 type Att = { date: string; status: string; class_label: string | null; slot_id: string | null };
 type Inv = { id: string; description: string; due_date: string; amount_php: number; paid_php: number; balance_php: number; legacy_id: string | null };
@@ -32,9 +35,10 @@ function sessionsLeft(inv: Inv[], att: Att[], pkgs: Pkg[], gymdesk?: string | nu
   return { name: last.m!.name, start, end, included: last.m!.included, used, paid: Number(last.i.balance_php) <= 0 };
 }
 
-export default function MemberProfile({ s, onClose }: { s: Row; onClose: () => void }) {
-  const [tab, setTab] = useState<'Overview' | 'Attendance' | 'Invoices'>('Overview');
-  const { data, error } = useLoad('profile:' + s.id, async () => {
+const TABS = ['Overview', 'Attendance', 'Invoices', 'Belts', 'Notes', 'Orders'] as const;
+export default function MemberProfile({ s, onClose, onOpen }: { s: Row; onClose: () => void; onOpen?: (r: Row) => void }) {
+  const [tab, setTab] = useState<typeof TABS[number]>('Overview');
+  const { data, error, refresh } = useLoad('profile:' + s.id, async () => {
     const [a, c, p] = await Promise.all([
       supabase.from('student_attendance').select('date,status,class_label,slot_id').eq('student_id', s.id).neq('status', 'Removed').order('date', { ascending: false }).limit(2000),
       supabase.from('charge_balances').select('id,description,due_date,amount_php,paid_php,balance_php,legacy_id').eq('student_id', s.id).order('due_date', { ascending: false }),
@@ -53,10 +57,11 @@ export default function MemberProfile({ s, onClose }: { s: Row; onClose: () => v
       {s.belt && <span className={'belt ' + beltColor(s.belt)}>{s.belt}</span>}
       {s.birth_date && <span className="small muted">Born {fmt(s.birth_date)}</span>}
     </div>
-    <div className="mtabs" role="tablist">{(['Overview', 'Attendance', 'Invoices'] as const).map(k =>
+    <div className="mtabs" role="tablist">{TABS.map(k =>
       <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{k}</button>)}</div>
-    {!data ? <Loading error={error} /> : tab === 'Overview' ? <Overview s={s} d={data} today={today} emails={emails} /> :
-      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} /> : <InvoicesTab inv={data.inv} />}
+    {tab === 'Notes' ? <StudentNotes studentId={s.id} /> : tab === 'Belts' ? <BeltsTab s={s} /> : tab === 'Orders' ? <OrdersTab s={s} emails={emails} /> :
+      !data ? <Loading error={error} /> : tab === 'Overview' ? <><Overview s={s} d={data} today={today} emails={emails} /><Family s={s} emails={emails} onOpen={onOpen} /></> :
+      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} /> : <InvoicesTab inv={data.inv} emails={emails} onSent={refresh} />}
   </Dialog>;
 }
 
@@ -113,14 +118,111 @@ function AttendanceTab({ att, slots }: { att: Att[]; slots: Record<string, strin
   </>;
 }
 
-function InvoicesTab({ inv }: { inv: Inv[] }) {
+function InvoicesTab({ inv, emails, onSent }: { inv: Inv[]; emails: string[]; onSent: () => void }) {
   const [f, setF] = useState<'All' | 'Unpaid' | 'Paid'>('All');
+  const [busy, setBusy] = useState('');
+  async function remind(i: Inv) {
+    const to = emails[0];
+    if (!to) return alert('This member has no email on file. Add one in Edit first.');
+    if (!confirm(`Email the invoice for "${i.description}" (${peso(i.balance_php)} due) to ${to}? SHERO then follows up every 2 days until it is paid.`)) return;
+    setBusy(i.id); const r = await notify({ kind: 'invoice', id: i.id, to }); setBusy('');
+    if (!r.ok) return alert('Could not send: ' + (r.reason ?? 'unknown error'));
+    alert('Reminder sent to ' + to); onSent();
+  }
   if (!inv.length) return <div className="empty">No invoices yet.</div>;
   const list = inv.filter(i => f === 'All' || (f === 'Paid' ? Number(i.balance_php) <= 0 : Number(i.balance_php) > 0));
   return <>
     <div className="mtabs" role="tablist">{(['All', 'Unpaid', 'Paid'] as const).map(k => <button key={k} role="tab" aria-selected={f === k} className={'mtab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{k} <span className="mcount">{inv.filter(i => k === 'All' || (k === 'Paid' ? Number(i.balance_php) <= 0 : Number(i.balance_php) > 0)).length}</span></button>)}</div>
     <div className="list">{list.map(i => { const paid = Number(i.balance_php) <= 0; return <div className="item" key={i.id}>
       <div className="grow"><div className="title wrap">{i.description}</div><div className="sub">{fmt(i.due_date)}{i.legacy_id?.startsWith('gd-inv-') ? ' · Gymdesk #' + i.legacy_id.slice(7) : ''}{!paid && Number(i.paid_php) > 0 ? ` · ${peso(i.balance_php)} left` : ''}</div></div>
-      <div style={{ textAlign: 'right' }}><b>{peso(i.amount_php)}</b><div><span className={'pill ' + (paid ? 'ok' : 'bad')}>{paid ? 'Paid' : 'Unpaid'}</span></div></div></div>; })}</div>
+      <div style={{ textAlign: 'right' }}><b>{peso(i.amount_php)}</b><div><span className={'pill ' + (paid ? 'ok' : 'bad')}>{paid ? 'Paid' : 'Unpaid'}</span></div>
+        {!paid && <button className="btn ghost sm" style={{ marginTop: 4 }} disabled={busy === i.id} onClick={() => remind(i)}>{busy === i.id ? 'Sending…' : 'Send reminder'}</button>}</div></div>; })}</div>
+  </>;
+}
+
+// Brothers, sisters and parents who train too: other members sharing an email with this one.
+function Family({ s, emails, onOpen }: { s: Row; emails: string[]; onOpen?: (r: Row) => void }) {
+  const { data } = useLoad('family:' + s.id, async () => {
+    if (!emails.length) return [] as Row[];
+    const [a, b] = await Promise.all([
+      supabase.from('students').select('*').overlaps('guardian_emails', emails).is('merged_into', null),
+      supabase.from('students').select('*').overlaps('student_emails', emails).is('merged_into', null),
+    ]);
+    const m = new Map<string, Row>(); for (const r of [...(a.data ?? []), ...(b.data ?? [])]) if (r.id !== s.id) m.set(r.id, r);
+    return [...m.values()];
+  });
+  if (!data?.length) return null;
+  return <div className="card" style={{ margin: 0 }}>
+    <div className="small muted">Family</div>
+    {data.map(r => <div key={r.id} className="row" style={{ gap: 8, alignItems: 'center', marginTop: 4 }}>
+      {onOpen ? <button className="linkbtn" style={{ fontWeight: 700 }} onClick={() => onOpen(r)}>{r.name}</button> : <b>{r.name}</b>}
+      <span className={'mbadge ' + String(r.member_status ?? 'Member').toLowerCase()}>{r.member_status ?? 'Member'}</span>
+      {r.belt && <span className="small muted">{r.belt}</span>}</div>)}
+  </div>;
+}
+
+type Belt = { id: string; belt: string; awarded_on: string; note: string | null };
+function BeltsTab({ s }: { s: Row }) {
+  const { data, error, refresh } = useLoad('belts:' + s.id, async () => {
+    const { data, error } = await supabase.from('belt_history').select('id,belt,awarded_on,note').eq('student_id', s.id).order('awarded_on', { ascending: false });
+    if (error) throw error; return (data ?? []) as Belt[];
+  });
+  const [v, setV] = useState({ belt: '', date: manilaToday(), note: '' });
+  const [next, setNext] = useState<string>(s.next_grading ?? '');
+  const [busy, setBusy] = useState(false);
+  async function promote() {
+    if (!v.belt) return alert('Pick the new belt.');
+    setBusy(true);
+    const { error } = await supabase.from('belt_history').insert({ student_id: s.id, belt: v.belt, awarded_on: v.date, note: v.note || null });
+    if (!error) await supabase.from('students').update({ belt: v.belt }).eq('id', s.id);
+    setBusy(false); if (error) return alert(error.message);
+    s.belt = v.belt; setV({ belt: '', date: manilaToday(), note: '' }); refresh();
+  }
+  async function saveNext() {
+    const { error } = await supabase.from('students').update({ next_grading: next || null }).eq('id', s.id);
+    if (error) return alert(error.message); s.next_grading = next || null; alert('Next grading date saved.');
+  }
+  return <>
+    <div className="card" style={{ margin: 0 }}>
+      <div className="small muted">Current belt</div>
+      <div>{s.belt ? <span className={'belt ' + beltColor(s.belt)}>{s.belt}</span> : <span className="muted small">No ranking</span>}</div>
+      <div className="row" style={{ gap: 8, alignItems: 'end', marginTop: 10, flexWrap: 'wrap' }}>
+        <div className="field" style={{ margin: 0 }}><label htmlFor="ng">Next grading</label><input id="ng" type="date" value={next} onChange={e => setNext(e.target.value)} /></div>
+        <button className="btn ghost sm" onClick={saveNext}>Save date</button>
+      </div>
+    </div>
+    <div className="card" style={{ margin: 0 }}>
+      <div className="small muted">Record a promotion</div>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'end' }}>
+        <div className="field" style={{ margin: 0 }}><label htmlFor="nb">New belt</label><select id="nb" value={v.belt} onChange={e => setV({ ...v, belt: e.target.value })}><option value="">Choose…</option>{BELTS.map(b => <option key={b} value={b}>{b}</option>)}</select></div>
+        <div className="field" style={{ margin: 0 }}><label htmlFor="nd">Date</label><input id="nd" type="date" value={v.date} onChange={e => setV({ ...v, date: e.target.value })} /></div>
+        <div className="field" style={{ margin: 0, flex: 1, minWidth: 140 }}><label htmlFor="nn">Note</label><input id="nn" value={v.note} onChange={e => setV({ ...v, note: e.target.value })} placeholder="Optional" /></div>
+        <button className="btn sm" disabled={busy} onClick={promote}>{busy ? 'Saving…' : 'Save'}</button>
+      </div>
+    </div>
+    {!data ? <Loading error={error} /> : data.length === 0 ? <div className="empty small">No belt history yet.</div> :
+      <div className="list">{data.map(b => <div className="item" key={b.id}><div className="grow"><span className={'belt ' + beltColor(b.belt)}>{b.belt}</span>{b.note && <div className="sub">{b.note}</div>}</div><span className="small">{fmt(b.awarded_on)}</span></div>)}</div>}
+  </>;
+}
+
+function OrdersTab({ s, emails }: { s: Row; emails: string[] }) {
+  const { data, error } = useLoad('orders:' + s.id, async () => {
+    const [o, p] = await Promise.all([
+      emails.length ? supabase.from('merch_orders').select('id,created_at,items,total_php,status').in('email', emails).order('created_at', { ascending: false }) : Promise.resolve({ data: [] as any[], error: null }),
+      supabase.from('private_classes').select('id,date,start_time,end_time,status,rate_php,class_name').eq('student_id', s.id).order('date', { ascending: false }),
+    ]);
+    return { orders: (o.data ?? []) as { id: string; created_at: string; items: { qty: number; name: string; sku: string }[]; total_php: number; status: string }[],
+      privates: (p.data ?? []) as { id: string; date: string; start_time: string; end_time: string; status: string; rate_php: number | null; class_name: string | null }[] };
+  });
+  if (!data) return <Loading error={error} />;
+  return <>
+    <div className="small muted">Private classes</div>
+    {data.privates.length === 0 ? <div className="empty small">No private classes.</div> :
+      <div className="list">{data.privates.map(p => <div className="item" key={p.id}><div className="grow"><div className="title">{p.class_name || 'Private class'}</div>
+        <div className="sub">{fmt(p.date)} · {p.start_time?.slice(0, 5)} to {p.end_time?.slice(0, 5)}{p.rate_php ? ' · ' + peso(p.rate_php) : ''}</div></div><span className="pill n">{p.status}</span></div>)}</div>}
+    <div className="small muted" style={{ marginTop: 6 }}>Shop orders</div>
+    {data.orders.length === 0 ? <div className="empty small">No shop orders.</div> :
+      <div className="list">{data.orders.map(o => <div className="item" key={o.id}><div className="grow"><div className="title wrap">{(o.items ?? []).filter(i => i.sku !== 'DELIVERY').map(i => `${i.qty}× ${i.name}`).join(', ')}</div>
+        <div className="sub">{new Date(o.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })} · {peso(o.total_php)}</div></div><span className="pill n">{o.status}</span></div>)}</div>}
   </>;
 }
