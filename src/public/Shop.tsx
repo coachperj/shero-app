@@ -1,3 +1,4 @@
+import AccountOffer from './AccountOffer';
 import { useAuth } from '../lib/auth';
 import { useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
@@ -177,6 +178,7 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
 
 // After ordering: payment instructions and screenshot upload. The order link works without signing in.
 export function OrderPage({ framed = true }: { framed?: boolean }) {
+  const { session } = useAuth();
   const { id = '' } = useParams();
   const { data, error, refresh } = useLoad('order:' + id, async () => {
     const o = await supabase.rpc('order_status', { p_order: id });
@@ -217,12 +219,12 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
     </div> : data.o.status === 'For verification' ? <div className="notice"><b>Thank you!</b><p>We're checking your payment. We'll let you know when your order is ready.</p></div> : null}
     <div className="small">Keep this page's link to check your order later.</div>
   </>;
-  return framed ? <PublicFrame title="Order"><Link to="/shop" className="small">← Back to the shop</Link>{body}</PublicFrame> : body;
+  return framed ? <PublicFrame title="Order"><Link to="/shop" className="small">← Back to the shop</Link>{body}{!session && <AccountOffer />}</PublicFrame> : body;
 }
 
 export default function PublicShop() {
   const { session, roles, loading } = useAuth();
   // Signed-in families shop inside the app, where their details are filled in and My orders shows.
   if (!loading && session && roles.includes('member')) return <Navigate to="/member/shop" replace />;
-  return <PublicFrame title="SHERO Shop"><ShopCatalog /></PublicFrame>;
+  return <PublicFrame title="SHERO Shop">{!loading && !session && <AccountOffer compact />}<ShopCatalog /></PublicFrame>;
 }
