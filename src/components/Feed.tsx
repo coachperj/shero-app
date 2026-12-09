@@ -20,7 +20,7 @@ const ago = (t: string) => { const m = Math.round((Date.now() - Date.parse(t)) /
   return m < 1 ? 'now' : m < 60 ? m + 'm' : m < 1440 ? Math.round(m / 60) + 'h' : new Date(t).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' }); };
 
 // One post, Facebook style: who posted, the message and photo, reactions, then comments.
-export function PostCard({ n, social, onChange, showAudience, moderator }: { n: Post; social?: Social; onChange?: () => void; showAudience?: boolean; moderator?: boolean }) {
+export function PostCard({ n, social, onChange, showAudience, moderator, onRemoved }: { n: Post; social?: Social; onChange?: () => void; showAudience?: boolean; moderator?: boolean; onRemoved?: () => void }) {
   const [picking, setPicking] = useState(false);
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -44,11 +44,17 @@ export function PostCard({ n, social, onChange, showAudience, moderator }: { n: 
     if (!confirm('Remove this comment?')) return;
     const { error } = await supabase.rpc('hide_comment', { p_id: id }); if (error) alert(error.message); onChange?.();
   }
+  async function remove() {
+    if (!confirm('Delete this post? It disappears from the feed for everyone.')) return;
+    const { error } = await supabase.from('family_announcements').update({ active: false }).eq('id', n.id);
+    if (error) return alert(error.message); onRemoved?.();
+  }
   const comments = open ? s.comments : s.comments.slice(-2);
   return <article className="post">
     <div className="ph-head">
       <span className="avatar" aria-hidden="true"><img src="/icon-192.png" alt="" /></span>
       <div className="grow"><b>SHERO Taekwondo</b>{n.card === 'birthday' && n.tagged_name ? <> is celebrating with <span className="tag">{n.tagged_name}</span></> : null}<div className="pm">{n.pinned ? '📌 Pinned · ' : ''}{when(n.start_date)}{showAudience ? ' · For ' + n.audience.toLowerCase() : ''}</div></div>
+      {moderator && <button className="btn ghost sm" onClick={remove}>Delete</button>}
     </div>
     <div className="pb"><b className="pt">{n.title}</b><p>{n.message}</p>
       {n.link_url && /^https?:\/\//.test(n.link_url) && <a className="btn ghost sm" style={{ justifySelf: 'start' }} href={n.link_url} target="_blank" rel="noreferrer">Open link</a>}</div>
@@ -84,7 +90,7 @@ export function PostCard({ n, social, onChange, showAudience, moderator }: { n: 
 
 // The SHERO feed: posts for this portal, pinned first, newest next, with reactions and comments.
 export default function Feed({ audience, moderator }: { audience: 'Members' | 'Coaches' | 'All'; moderator?: boolean }) {
-  const { data, error } = useLoad('feed:' + audience, async () => {
+  const { data, error, refresh } = useLoad('feed:' + audience, async () => {
     const today = manilaToday();
     let q = supabase.from('family_announcements').select('*').eq('active', true).lte('start_date', today);
     if (audience !== 'All') q = q.in('audience', [audience, 'Everyone']);
@@ -102,6 +108,6 @@ export default function Feed({ audience, moderator }: { audience: 'Members' | 'C
   return <>
     {audience !== 'All' && <h2 className="h">Feed</h2>}
     {!data ? <Loading error={error} /> : data.length === 0 ? <div className="empty">No posts yet. SHERO news and announcements will show here.</div> :
-      <div className="feed">{data.map(n => <PostCard key={n.id} n={n} social={social.data?.[n.id]} onChange={social.refresh} moderator={moderator} showAudience={audience === 'All'} />)}</div>}
+      <div className="feed">{data.map(n => <PostCard key={n.id} n={n} social={social.data?.[n.id]} onChange={social.refresh} moderator={moderator} onRemoved={refresh} showAudience={audience === 'All'} />)}</div>}
   </>;
 }
