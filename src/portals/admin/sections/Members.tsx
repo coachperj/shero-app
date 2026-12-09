@@ -10,6 +10,7 @@ import Loading from '../../../components/Loading';
 import { F } from '../fields';
 import { readZip } from '../../../lib/unzip';
 import Attendance from '../../../components/Attendance';
+import MemberProfile from '../MemberProfile';
 
 const TABS = ['Students', 'Requests', 'Attendance', 'Packages'];
 const SVIEWS = ['Profiles', 'Class roster', 'Notes'], RVIEWS = ['Registrations', 'Trials', 'Family requests', 'Messages'];
@@ -356,6 +357,7 @@ const HUES = ['#e8a33d', '#c76b8f', '#6b8fd6', '#5aa27c', '#9a6bd6', '#d6705a', 
 const hue = (id: string) => HUES[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
 function MemberList() {
   const [tab, setTab] = useState<string>('Member');
+  const [open, setOpen] = useState<Row | null>(null);
   const counts = useLoad('member-counts', async () => Object.fromEntries(((await supabase.rpc('member_status_counts')).data ?? []).map((r: { status: string; n: number }) => [r.status, Number(r.n)])) as Record<string, number>);
   const plans = useLoad('member-plans', async () => {
     const { data } = await supabase.from('billing_plans').select('student_id,description').eq('active', true);
@@ -372,13 +374,14 @@ function MemberList() {
       afterSave={() => counts.refresh()}
       columns={[
         { label: 'Member', render: r => <div className="mrow"><span className="mavatar" style={{ background: hue(r.id) }}>{initials(r.name)}</span>
-          <div className="mname"><b>{r.name}</b><div><span className={'mbadge ' + String(r.member_status ?? 'Member').toLowerCase()}>{r.member_status ?? 'Member'}</span>{r.last_visit && <span className="muted small"> Last visit {r.last_visit}</span>}</div></div></div> },
+          <div className="mname"><button className="linkbtn" style={{ fontWeight: 700, textAlign: 'left' }} onClick={() => setOpen(r)}>{r.name}</button><div><span className={'mbadge ' + String(r.member_status ?? 'Member').toLowerCase()}>{r.member_status ?? 'Member'}</span>{r.last_visit && <span className="muted small"> Last visit {r.last_visit}</span>}</div></div></div> },
         { label: 'Contact', render: r => <div className="small">{[...(r.guardian_emails ?? []), ...(r.student_emails ?? [])][0] ?? <span className="muted">No email</span>}<div className="muted">{r.contact_mobile ?? ''}</div></div> },
         { label: 'Age', render: r => { const a = ageOf(r.birth_date); return a == null ? <span className="muted">—</span> : <><b>{a}</b><div className="muted small">{r.birth_date}</div></>; }, className: 'nowrap' },
         { label: 'Belt', render: r => r.belt ? <span className={'belt ' + beltColor(r.belt)}>{r.belt}</span> : <span className="muted small">No ranking</span> },
         { label: 'Membership', render: r => plans.data?.[r.id] ? <span className="small">{plans.data[r.id]}</span> : <span className="muted small">{r.gymdesk_package || 'No active membership'}</span> },
       ]}
-      actions={r => (r.docs ?? []).length ? <button className="btn ghost sm" onClick={() => openDocs(r.docs)}>Waiver</button> : null}
+      actions={r => <><button className="btn sm" onClick={() => setOpen(r)}>Profile</button>{(r.docs ?? []).length ? <button className="btn ghost sm" onClick={() => openDocs(r.docs)}>Waiver</button> : null}</>}
       toolbar={<GymdeskDocs />} />
+    {open && <MemberProfile s={open} onClose={() => setOpen(null)} />}
   </>;
 }
