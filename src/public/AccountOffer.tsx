@@ -2,10 +2,11 @@
 export default function AccountOffer({ email = '', compact }: { email?: string; compact?: boolean }) {
   const e = email.trim();
   const q = `/?new=1${e ? '&email=' + encodeURIComponent(e.toLowerCase()) : ''}`;
-  if (compact) return <div className="card" style={{ margin: '0 0 12px', display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-    <div className="grow" style={{ minWidth: 200 }}><b>Get the SHERO app (free, optional)</b>
-      <div className="small">See the schedule, book classes, shop and pay in one place. You don't need an account for this page.</div></div>
-    <a className="btn sm" href={q}>Sign up</a><a className="btn ghost sm" href="/">Sign in</a>
+  if (compact) return <div className="offer">
+    <img className="offer-logo" src="/icon-192.png" alt="" />
+    <div className="offer-txt"><div className="offer-k">Free · optional</div><b>Get the SHERO app</b>
+      <span>Schedule, bookings, shop and payments in one place. No account needed for this page.</span></div>
+    <div className="offer-btns"><a className="offer-b fill" href={q}>Sign up</a><a className="offer-b line" href="/">Sign in</a></div>
   </div>;
   return <div className="card" style={{ marginTop: 12 }}>
     <b>Want a SHERO app account? (optional)</b>
