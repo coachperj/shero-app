@@ -10,6 +10,8 @@ import Records, { studentName, Status, type Row } from '../../components/Records
 import SubTabs, { useSubTab } from '../../components/SubTabs';
 import Dialog from '../../components/Dialog';
 import MarkPaid from '../../components/MarkPaid';
+import SendInvoice from '../../components/SendInvoice';
+import ChangeHistory from '../../components/ChangeHistory';
 import MemberProfile from '../admin/MemberProfile';
 
 // A student's name that opens their full profile (attendance, invoices, belts, notes, orders).
@@ -88,14 +90,8 @@ function Attention({ today }: { today: string }) {
   const [all, setAll] = useState(false);
   if (!data) return <Loading error={error} />;
   const total = data.rows.reduce((n, r) => n + Number(r.balance_php), 0);
-  async function remind(r: Row) {
-    const to = [...(r.s?.guardian_emails ?? []), ...(r.s?.student_emails ?? [])][0];
-    if (!to) return alert('No email on file for ' + (r.s?.name ?? 'this member') + '.');
-    if (!confirm(`Email the invoice "${r.description}" (${peso(r.balance_php)}) to ${to}? The app then follows up every 2 days until it is paid.`)) return;
-    setBusy(r.id); const res = await notify({ kind: 'invoice', id: r.id, to }); setBusy('');
-    if (!res.ok) return alert('Could not send: ' + (res.reason ?? 'unknown error'));
-    refresh();
-  }
+  const [send, setSend] = useState<Row | null>(null);
+  const remind = (r: Row) => setSend(r);
   const shown = all ? data.rows : data.rows.slice(0, 8);
   return <div className="card">
     <b>Needs attention</b>
@@ -111,6 +107,7 @@ function Attention({ today }: { today: string }) {
       {!r.invoice_sent_at && <button className="btn ghost sm" disabled={busy === r.id} onClick={() => remind(r)}>{busy === r.id ? 'Sending…' : 'Send reminder'}</button>}
     </div>)}</div>}
     {data.rows.length > 8 && <button className="linkbtn" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${data.rows.length}`}</button>}
+    {send && <SendInvoice c={send as any} onClose={() => setSend(null)} onSent={refresh} />}
   </div>;
 }
 
@@ -122,7 +119,7 @@ function Summary() {
   const sum = (a: Row[], k: string) => a.reduce((n, x) => n + Number(x[k] ?? 0), 0);
   const received = sum(data.ledger.filter(x => /student payment|^payment$/i.test(x.type)), 'amount_php');
   const other = sum(data.ledger.filter(x => /other income/i.test(x.type)), 'amount_php');
-  const billed = sum(data.billed, 'amount_php'), pending = sum(data.billed.filter(c => c.balance_php > 0), 'balance_php');
+  const billed = sum(data.billed.map(c => ({ v: c.net_php ?? c.amount_php })), 'v'), pending = sum(data.billed.filter(c => c.balance_php > 0), 'balance_php');
   const collected = billed - pending, notBilled = sum(data.unbilled, 'amount_php');
   const overdue = sum(data.billed.filter(c => c.balance_php > 0 && c.due_date < today), 'balance_php');
   const allOpen = sum(data.all.filter(c => c.balance_php > 0), 'balance_php');
@@ -166,11 +163,15 @@ function UnbilledList({ rows }: { rows: Row[] }) {
   const L = useLookups();
   return <div className="list">{rows.map(r => <div className="item" key={r.key}><div className="grow"><div className="title">{L.data ? studentName(L.data, r.student_id) : ''}</div><div className="sub">{r.description} · due {r.due}</div></div><div className="amt">{peso(r.amount_php)}</div></div>)}</div>;
 }
+// Billed amount, with the full price crossed out when there is a discount.
+export function Billed({ r }: { r: Row }) {
+  return Number(r.discount_pct) > 0 ? <><s className="muted">{peso(r.amount_php)}</s> {peso(r.net_php)}<div className="muted">{Number(r.discount_pct)}% off</div></> : <>{peso(r.amount_php)}</>;
+}
 function OpenRow({ c, today }: { c: Row; today: string }) {
   const L = useLookups();
   return <tr><td><b>{L.data ? studentName(L.data, c.student_id) : ''}</b><div className="muted">{c.description}</div></td>
     <td className="nowrap" style={c.due_date < today ? { color: 'var(--bad)' } : undefined}>{c.due_date}</td>
-    <td className="num">{peso(c.amount_php)}</td><td className="num">{peso(c.paid_php)}</td><td className="num"><b>{peso(c.balance_php)}</b></td></tr>;
+    <td className="num"><Billed r={c} /></td><td className="num">{peso(c.paid_php)}</td><td className="num"><b>{peso(c.balance_php)}</b></td></tr>;
 }
 
 const chargeStatus = (c: Row, today: string) => c.balance_php <= 0 ? 'Paid' : Number(c.paid_php) > 0 ? 'Partly paid' : c.due_date < today ? 'Overdue' : 'Unpaid';
@@ -178,60 +179,37 @@ const chargeStatus = (c: Row, today: string) => c.balance_php <= 0 ? 'Paid' : Nu
 function Charges() {
   const [m, setM] = useState(thisMonth());
   const today = manilaToday();
-  const [send, setSend] = useState<Row | null>(null);
+  const [send, setSend] = useState<{ r: Row; reminder: boolean; reload: () => void } | null>(null);
   const [pay, setPay] = useState<{ r: Row; reload: () => void } | null>(null);
   const L = useLookups();
   return <>
     <Head eyebrow="Finance" title="Student charges"><MonthPick m={m} set={setM} /></Head>
     <Records table="student_charges" readTable="charge_balances" title={'Invoices · ' + monthLabel(m)} cacheKey={'fin-charges:' + m} addLabel="Charge"
       filter={q => q.gte('due_date', m + '-01').lte('due_date', monthEnd(m))} order={[{ col: 'due_date' }]}
-      defaults={{ due_date: today }} search={(r, L) => studentName(L, r.student_id) + r.description}
+      defaults={{ due_date: today, discount_pct: 0 }} search={(r, L) => studentName(L, r.student_id) + r.description}
+      beforeSave={o => ({ ...o, discount_pct: Math.min(100, Math.max(0, Number(o.discount_pct) || 0)) })}
       fields={[
         { key: 'student_id', label: 'Student', type: 'student', required: true, full: true },
         { key: 'description', label: 'Description', required: true, full: true },
+        { key: 'issued_on', label: 'Invoice date', type: 'date', hint: 'Shown as "Issued" on the invoice. Leave empty to use the day it is sent.' },
         { key: 'due_date', label: 'Due date', type: 'date', required: true },
-        { key: 'amount_php', label: 'Amount (₱)', type: 'number', required: true },
+        { key: 'amount_php', label: 'Full price (₱)', type: 'number', required: true },
+        { key: 'discount_pct', label: 'Discount (%)', type: 'number', hint: 'Example: 50 for 50% off. The invoice shows the full price crossed out.' },
+        { key: 'notes', label: 'Note on the invoice (optional, the family sees it)', type: 'textarea' },
       ]}
-      actions={(r, reload) => r.balance_php > 0 ? <><button className="btn sm" onClick={() => setPay({ r, reload })}>Mark as paid</button><button className="btn ghost sm" onClick={() => setSend(r)}>{r.invoice_sent_at ? 'Resend' : 'Send'} invoice</button></> : null}
+      actions={(r, reload) => r.balance_php > 0 ? <><button className="btn sm" onClick={() => setPay({ r, reload })}>Mark as paid</button>{r.invoice_sent_at ? <button className="btn ghost sm" onClick={() => setSend({ r, reminder: true, reload })}>Send reminder</button> : <button className="btn ghost sm" onClick={() => setSend({ r, reminder: false, reload })}>Send invoice</button>}</> : <button className="btn ghost sm" onClick={() => setSend({ r, reminder: false, reload })}>View</button>}
       columns={[
         { label: 'Student', render: (r, L) => <><StudentLink id={r.student_id} name={studentName(L, r.student_id)} /><div className="muted">{r.description}</div></> },
         { label: 'Due', render: r => r.due_date, className: 'nowrap' },
-        { label: 'Billed', render: r => peso(r.amount_php), className: 'num' },
+        { label: 'Billed', render: r => <Billed r={r} />, className: 'num' },
         { label: 'Paid', render: r => peso(r.paid_php), className: 'num' },
         { label: 'Balance', render: r => <b>{peso(r.balance_php)}</b>, className: 'num' },
         { label: 'Status', render: r => <Status s={chargeStatus(r, today)} /> },
         { label: 'Invoice sent', render: r => r.invoice_sent_at ? <span className="muted">{String(r.invoice_sent_at).slice(0, 10)} · {r.invoice_sent_to}</span> : <span className="muted">Not sent</span> },
       ]} />
-    {send && <SendInvoice c={send} onClose={() => setSend(null)} />}
+    {send && <SendInvoice c={send.r as any} reminder={send.reminder} onClose={() => setSend(null)} onSent={send.reload} />}
     {pay && <MarkPaid c={pay.r as any} label={L.data ? studentName(L.data, pay.r.student_id) : ''} onClose={() => setPay(null)} onDone={pay.reload} />}
   </>;
-}
-
-// Opens the invoice email in your own mail app (to an approved guardian email) and records when and to whom it went.
-function SendInvoice({ c, onClose }: { c: Row; onClose: () => void }) {
-  const L = useLookups();
-  const s = L.data?.students.find(x => x.id === c.student_id);
-  const emails = [...(s?.guardian_emails ?? []), ...(s?.student_emails ?? [])];
-  const [to, setTo] = useState(emails[0] ?? '');
-  const [msg, setMsg] = useState('');
-  async function go() {
-    setMsg('Sending…');
-    const r = await notify({ kind: 'invoice', id: c.id, to });
-    if (r.ok) { setMsg(''); return onClose(); }
-    if (r.reason !== 'no-email-sender') return setMsg(r.reason ?? 'Could not send.');
-    // No email sender yet: open the invoice in your own email app and record it.
-    const body = `Student: ${s?.name}\nCharge: ${c.description}\nDue date: ${c.due_date}\nAmount: ${peso(c.amount_php)}\nBalance: ${peso(c.balance_php)}\n\nSign in to the SHERO app, open Payments, and upload your payment screenshot for this invoice:\n${location.origin}/member/payments`;
-    await supabase.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: to }).eq('id', c.id);
-    location.href = `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(`Your SHERO invoice for ${new Date(String(c.due_date).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' })}: ₱${Number(c.balance_php).toLocaleString('en-PH', { maximumFractionDigits: 2 })}`)}&body=${encodeURIComponent(body)}`;
-    onClose();
-  }
-  return <Dialog title="Send invoice" onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={!to} onClick={go}>Send invoice</button></>}>
-    <div className="small">{s?.name} · {c.description} · balance {peso(c.balance_php)}</div>
-    {emails.length === 0 ? <div className="notice change"><p>This student has no guardian email. Add one under Admin → Members → Students.</p></div> :
-      <div className="field"><label htmlFor="inv-to">Send to</label><select id="inv-to" value={to} onChange={e => setTo(e.target.value)}>{emails.map(e => <option key={e}>{e}</option>)}</select></div>}
-    <div className="small">Emails the invoice from SHERO and notifies the family in the app. If the email sender isn't set up yet, it opens in your own email app instead.</div>
-    {msg && <div className="small" role="status">{msg}</div>}
-  </Dialog>;
 }
 
 function Plans() {
@@ -342,6 +320,7 @@ function Ledger() {
   const [to, setTo] = useState(today);
   const [add, setAdd] = useState(false);
   const [k, setK] = useState(0);
+  const { data: who } = useLoad('fin-charge-student', async () => Object.fromEntries(((await supabase.from('student_charges').select('id,student_id').order('due_date', { ascending: false }).range(0, 4999)).data ?? []).map(c => [c.id, c.student_id])) as Record<string, string>);
   return <>
     <Head eyebrow="Finance" title="Transactions">
       <input type="date" className="search" value={from} onChange={e => setFrom(e.target.value)} aria-label="From" />
@@ -350,10 +329,12 @@ function Ledger() {
     </Head>
     <Records key={k} table="finance_ledger" title="Ledger" noAdd cacheKey={`fin-ledger:${from}:${to}`}
       filter={q => q.gte('date', from).lte('date', to)} order={[{ col: 'date', asc: false }]}
+      search={(r, L) => [who?.[r.charge_id] ? studentName(L, who[r.charge_id]) : '', r.description, r.reference, r.category, r.type].join(' ')}
       fields={[{ key: 'date', label: 'Date', type: 'date', required: true }, { key: 'category', label: 'Category' },
         { key: 'description', label: 'Description', full: true }, { key: 'amount_php', label: 'Amount (₱)', type: 'number', required: true }, { key: 'reference', label: 'Reference' }]}
       columns={[
         { label: 'Date', render: r => r.date, className: 'nowrap' },
+        { label: 'Member', render: (r, L) => { const sid = who?.[r.charge_id]; return sid ? <StudentLink id={sid} name={studentName(L, sid)} /> : <span className="muted">—</span>; } },
         { label: 'Type', render: r => <Status s={r.type === 'Expense' ? 'Expense' : r.type} /> },
         { label: 'Category', render: r => r.category },
         { label: 'Description', render: r => r.description },
@@ -400,12 +381,13 @@ function RecordEntry({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   </Dialog>;
 }
 
-const MORE = ['Merchandise', 'Studio rentals', 'Private classes', 'Payroll'];
+const MORE = ['Change history', 'Merchandise', 'Studio rentals', 'Private classes', 'Payroll'];
 function More() {
   const [t, setT] = useSubTab(MORE);
   return <>
     <Head eyebrow="Finance" title={t} />
     <SubTabs tabs={MORE} cur={t} set={setT} />
+    {t === 'Change history' && <ChangeHistory />}
     {t === 'Merchandise' && <MerchFinance />}
     {t === 'Studio rentals' && <Rentals />}
     {t === 'Private classes' && <Privates />}

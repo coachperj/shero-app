@@ -91,12 +91,15 @@ const invMonth = (c: { due_date: string }) => new Date(String(c.due_date).slice(
 const invSubject = (c: { due_date: string; balance_php: number }) => `Your SHERO invoice for ${invMonth(c)}: ${peso(c.balance_php)}`;
 
 // A formal invoice: number, dates, bill-to, line item, totals, how to pay.
-type Inv = { id: string; legacy_id?: string | null; description: string; due_date: string; amount_php: number; paid_php: number; balance_php: number; created_at?: string };
+type Inv = { id: string; legacy_id?: string | null; description: string; due_date: string; amount_php: number; paid_php: number; balance_php: number; created_at?: string; notes?: string | null; discount_pct?: number | null; net_php?: number | null; issued_on?: string | null };
+const REMIND = 'Friendly reminder: this invoice is still unpaid. If you already paid, please upload your payment screenshot in the SHERO app so we can match it.';
+const reminderHtml = (html: string) => html.replace('<tr><td style="padding:24px 28px 8px">', '<tr><td style="padding:20px 28px 0"><div style="background:#fff6e0;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.5;color:#5a4200"><b>Friendly reminder:</b> this invoice is still unpaid. If you already paid, please upload your payment screenshot in the SHERO app so we can match it.</div></td></tr>\n<tr><td style="padding:24px 28px 8px">');
 function invoiceHtml(c: Inv, student: string, billTo: string, payText: string) {
   const no = 'SHR-' + String(c.due_date).slice(0, 7).replace('-', '') + '-' + String(c.id).replace(/-/g, '').slice(0, 6).toUpperCase();
-  const issued = manila();
+  const issued = c.issued_on ? String(c.issued_on).slice(0, 10) : manila();
   const fmt = (d: string) => new Date(d + 'T00:00:00Z').toLocaleDateString('en-PH', { year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC' });
   const paid = Number(c.paid_php) > 0, due = Number(c.balance_php) > 0;
+  const pct = Number(c.discount_pct ?? 0), disc = pct > 0, net = Number(c.net_php ?? c.amount_php);
   const row = (l: string, v: string, b = false) => `<tr><td style="padding:6px 0;color:#6b6170;font-size:14px">${l}</td><td align="right" style="padding:6px 0;font-size:${b ? 17 : 14}px;${b ? 'font-weight:700;color:#3f2141' : 'color:#231c25'}">${v}</td></tr>`;
   const cell = 'padding:12px 0;border-bottom:1px solid #eee7ef;font-size:14px';
   const html = `<!doctype html><html><body style="margin:0;background:#f4f1f5;font-family:Inter,Segoe UI,Arial,sans-serif;color:#231c25">
@@ -112,16 +115,17 @@ function invoiceHtml(c: Inv, student: string, billTo: string, payText: string) {
 <div style="font-size:15px;font-weight:600;margin-top:4px">${esc(student)}</div><div style="font-size:13px;color:#6b6170">${esc(billTo)}</div></td></tr>
 <tr><td style="padding:20px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
 <tr><td style="padding:8px 0;border-bottom:2px solid #3f2141;font-size:11px;letter-spacing:1.5px;color:#8a7f8d;font-weight:700">DESCRIPTION</td><td align="right" style="padding:8px 0;border-bottom:2px solid #3f2141;font-size:11px;letter-spacing:1.5px;color:#8a7f8d;font-weight:700">AMOUNT</td></tr>
-<tr><td style="${cell}">${esc(c.description)}</td><td align="right" style="${cell}">${peso(c.amount_php)}</td></tr></table></td></tr>
+<tr><td style="${cell}">${esc(c.description)}${disc ? `<div style="font-size:12px;color:#d0727e;font-weight:700;margin-top:2px">${pct}% discount</div>` : ''}</td><td align="right" style="${cell}">${disc ? `<s style="color:#8a7f8d">${peso(c.amount_php)}</s><br><b>${peso(net)}</b>` : peso(c.amount_php)}</td></tr></table></td></tr>
+${c.notes ? `<tr><td style="padding:12px 28px 0"><div style="border-left:3px solid #d0727e;padding:4px 0 4px 12px;font-size:13px;line-height:1.6;color:#3a3140"><b style="color:#3f2141">Note:</b> ${esc(c.notes).replace(/\n/g, '<br>')}</div></td></tr>` : ''}
 <tr><td style="padding:10px 28px 0"><table role="presentation" width="55%" align="right" cellpadding="0" cellspacing="0">
-${row('Subtotal', peso(c.amount_php))}${paid ? row('Paid', '− ' + peso(c.paid_php)) : ''}
+${row('Subtotal', peso(c.amount_php))}${disc ? row(`Discount (${pct}%)`, '− ' + peso(Number(c.amount_php) - net)) : ''}${paid ? row('Paid', '− ' + peso(c.paid_php)) : ''}
 <tr><td colspan="2" style="border-top:1px solid #eee7ef;height:4px"></td></tr>${row(due ? 'Balance due' : 'Balance', peso(c.balance_php), true)}</table></td></tr>
 <tr><td style="padding:20px 28px 0"><div style="background:#f7f2f8;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.6;color:#3a3140">
 <b style="color:#3f2141">${due ? 'How to pay' : 'Paid in full. Thank you!'}</b><br>${due ? esc(payText || 'Open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.').replace(/\n/g, '<br>') + `<br>Please include <b>${no}</b> in your payment reference.` + qrBlock() : ''}</div></td></tr>
 ${due ? `<tr><td style="padding:20px 28px 0"><table role="presentation" cellpadding="0" cellspacing="0"><tr><td style="background:#3f2141;border-radius:10px"><a href="${APP}/member/payments" style="display:inline-block;padding:12px 22px;color:#fff;text-decoration:none;font-weight:600;font-size:15px">Pay in the app</a></td></tr></table></td></tr>` : ''}
 <tr><td style="padding:24px 28px 26px;font-size:12px;color:#8a7f8d;line-height:1.5"><div style="border-top:1px solid #eee7ef;padding-top:16px">Thank you for training with SHERO. Questions about this invoice? Just reply to this email.</div></td></tr>
 </table></td></tr></table></body></html>`;
-  const text = `SHERO Taekwondo · INVOICE ${no}\nIssued: ${fmt(issued)}\nDue: ${fmt(c.due_date)}\n\nBill to: ${student} (${billTo})\n\n${c.description}: ${peso(c.amount_php)}\n${paid ? `Paid: ${peso(c.paid_php)}\n` : ''}Balance due: ${peso(c.balance_php)}\n\nHow to pay: ${payText || 'Open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.'}\nPlease include ${no} in your payment reference.\n\nPay in the app: ${APP}/member/payments\n\nThank you,\nSHERO`;
+  const text = `SHERO Taekwondo · INVOICE ${no}\nIssued: ${fmt(issued)}\nDue: ${fmt(c.due_date)}\n\nBill to: ${student} (${billTo})\n\n${c.description}: ${disc ? `${peso(net)} (was ${peso(c.amount_php)}, ${pct}% off)` : peso(c.amount_php)}\n${c.notes ? `Note: ${c.notes}\n` : ''}${paid ? `Paid: ${peso(c.paid_php)}\n` : ''}Balance due: ${peso(c.balance_php)}\n\nHow to pay: ${payText || 'Open Payments in the SHERO app, scan the QR code, and upload your payment screenshot.'}\nPlease include ${no} in your payment reference.\n\nPay in the app: ${APP}/member/payments\n\nThank you,\nSHERO`;
   return { no, html, text };
 }
 
@@ -244,7 +248,7 @@ async function chaseInvoices(today: string) {
     if (n === 32 && await once(`chase-end:${c.id}`)) await push(await roleEmails(['finance']), 'Invoice still unpaid after 30 days', `${s?.name ?? ''} · ${c.description} · ${peso(c.balance_php)}`, '/finance/charges');
     if (n < 2 || n > 30 || n % 2 || !await once(`chase:${c.id}:${today}`)) continue;
     const r = await sendEmail(to, `Reminder: ${invSubject(c)} is still unpaid`, 'Friendly reminder: this invoice is still unpaid. If you already paid, please upload your payment screenshot in the SHERO app so we can match it.\n\n' + inv.text, false,
-      { html: inv.html.replace('<tr><td style="padding:24px 28px 8px">', '<tr><td style="padding:20px 28px 0"><div style="background:#fff6e0;border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.5;color:#5a4200"><b>Friendly reminder:</b> this invoice is still unpaid. If you already paid, please upload your payment screenshot in the SHERO app so we can match it.</div></td></tr>\n<tr><td style="padding:24px 28px 8px">') });
+      { html: reminderHtml(inv.html) });
     if (r.ok) { await push(to, 'Invoice reminder', `${c.description} · ${peso(c.balance_php)} unpaid`, '/member/payments'); out.reminded++; }
   }
   return out;
@@ -389,7 +393,7 @@ Deno.serve(async req => {
         if (!c || !(staff || (email && fam.includes(email)))) return json({ ok: false, reason: 'not-allowed' }, 403);
         const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
         const inv = invoiceHtml(c, s?.name ?? 'Student', staff && !fam.includes(email) ? (fam[0] ?? '') : email, pi?.value ?? '');
-        return json({ ok: true, html: inv.html, no: inv.no });
+        return json({ ok: true, html: b.reminder ? reminderHtml(inv.html) : inv.html, no: inv.no, subject: b.reminder ? `Reminder: ${invSubject(c)} is still unpaid` : invSubject(c) });
       }
       case 'booking-invoice': // family: the invoice for a class they just booked
       case 'private-invoice': // coach (or staff): the invoice after the coach accepts a private class
@@ -425,8 +429,10 @@ Deno.serve(async req => {
         } else if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
         const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
         const inv = invoiceHtml(c, s?.name ?? 'Student', b.to, pi?.value ?? '');
-        const r = await sendEmail([b.to], invSubject(c), inv.text, false, { html: inv.html });
-        if (r.ok) await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: b.to }).eq('id', b.id);
+        const r = b.reminder ? await sendEmail([b.to], `Reminder: ${invSubject(c)} is still unpaid`, REMIND + '\n\n' + inv.text, false, { html: reminderHtml(inv.html) })
+          : await sendEmail([b.to], invSubject(c), inv.text, false, { html: inv.html });
+        if (r.ok && (!b.reminder || !c.invoice_sent_at)) await db.from('student_charges').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: b.to }).eq('id', b.id);
+        if (r.ok && b.reminder) { await push([b.to], 'Invoice reminder', `${c.description} · ${peso(c.balance_php)} unpaid`, '/member/payments'); return json(r); }
         await push([b.to], 'New SHERO invoice', `${c.description} · ${peso(c.balance_php)} due ${c.due_date}`, '/member/payments');
         return json(r);
       }
@@ -604,6 +610,22 @@ Deno.serve(async req => {
             look: { eyebrow: 'Payslip', rows, total: ['Total paid', peso(run.total_php)], preheader: `${peso(run.total_php)} for ${period}` } });
         if (r.ok && !sample) await db.from('payroll_runs').update({ payslip_sent_at: new Date().toISOString() }).eq('id', run.id);
         await push([to], 'You have been paid', `${peso(run.total_php)} for ${period}. See your payslip in your email.`, '/coach/today');
+        return json(r);
+      }
+      case 'paid-receipt': { // staff: a payment was recorded by hand (Mark as paid); email the family a receipt
+        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        const { data: c } = await db.from('charge_balances').select('*').eq('id', b.id).single();
+        if (!c) return json({ ok: false, reason: 'not-found' }, 404);
+        const { data: s } = await db.from('students').select('name,guardian_emails,student_emails').eq('id', c.student_id).single();
+        const sent = String(c.invoice_sent_to ?? '').split(/[,\s]+/).filter(e => /@/.test(e));
+        const to = [...new Set((sent.length ? sent : [...(s?.guardian_emails ?? []), ...(s?.student_emails ?? [])]).map((e: string) => e.toLowerCase()))].filter(e => /@/.test(e) && !e.endsWith('.local'));
+        if (!to.length) return json({ ok: false, reason: 'no-email' });
+        if (Number(c.balance_php) <= 0) await once(`paid:${c.id}`); // this email is the thank-you
+        const amt = Number(b.amount) > 0 ? Number(b.amount) : Number(c.paid_php);
+        const r = await sendEmail(to, 'Payment received \u00b7 SHERO', `Thank you! We've received your payment of **${peso(amt)}** for ${c.description}.${Number(c.balance_php) > 0 ? `\n\nRemaining balance: ${peso(c.balance_php)}.` : '\n\nThis invoice is now **paid in full**.'}\n\nThank you for training with SHERO!`, false,
+          { heading: 'Payment received', cta: { label: 'See your payments', url: `${APP}/member/payments` },
+            look: { eyebrow: 'Payment', rows: [['Student', s?.name ?? '\u2014'], ['For', c.description], ['Paid by', String(b.method ?? '\u2014').slice(0, 60)], ['Date paid', String(b.date ?? manila()).slice(0, 10)], ['Balance left', peso(Math.max(0, Number(c.balance_php)))]], total: ['Paid', peso(amt)] } });
+        await push(to, 'Payment received', `${peso(amt)} \u00b7 ${c.description}`, '/member/payments');
         return json(r);
       }
       case 'proof-approved': { // finance: tell the family their payment was received

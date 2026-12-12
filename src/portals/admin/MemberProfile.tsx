@@ -1,5 +1,6 @@
 import { useAuth } from '../../lib/auth';
 import MarkPaid from '../../components/MarkPaid';
+import SendInvoice from '../../components/SendInvoice';
 import { useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLoad } from '../../lib/useQuery';
@@ -12,7 +13,7 @@ import { notify } from '../../lib/notify';
 import { BELTS } from '../../lib/format';
 
 type Att = { id: string; date: string; status: string; class_label: string | null; slot_id: string | null };
-type Inv = { id: string; description: string; due_date: string; amount_php: number; paid_php: number; balance_php: number; legacy_id: string | null };
+type Inv = { id: string; description: string; due_date: string; amount_php: number; paid_php: number; balance_php: number; legacy_id: string | null; invoice_sent_at?: string | null; discount_pct?: number; net_php?: number };
 type Pkg = { id: string; name: string; sessions_included: number | null };
 
 const fmt = (d: string, o: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric', year: 'numeric' }) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', o);
@@ -46,7 +47,7 @@ export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; 
   const { data, error, refresh } = useLoad('profile:' + s.id, async () => {
     const [a, c, p] = await Promise.all([
       supabase.from('student_attendance').select('id,date,status,class_label,slot_id').eq('student_id', s.id).neq('status', 'Removed').order('date', { ascending: false }).limit(2000),
-      supabase.from('charge_balances').select('id,description,due_date,amount_php,paid_php,balance_php,legacy_id').eq('student_id', s.id).order('due_date', { ascending: false }),
+      supabase.from('charge_balances').select('id,description,due_date,amount_php,paid_php,balance_php,legacy_id,invoice_sent_at,discount_pct,net_php').eq('student_id', s.id).order('due_date', { ascending: false }),
       supabase.from('packages').select('id,name,sessions_included'),
     ]);
     if (a.error) throw a.error; if (c.error) throw c.error;
@@ -66,7 +67,7 @@ export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; 
       <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => go(k, k === 'Invoices' ? 'All' : undefined)}>{k}</button>)}</div>
     {tab === 'Notes' ? <StudentNotes studentId={s.id} /> : tab === 'Belts' ? <BeltsTab s={s} member={member || !roles.includes('admin')} /> : tab === 'Orders' ? <OrdersTab s={s} emails={emails} /> :
       !data ? <Loading error={error} /> : tab === 'Overview' ? <><Overview s={s} d={data} today={today} emails={emails} member={member} go={go} /><Family s={s} emails={emails} onOpen={member ? undefined : onOpen} /></> :
-      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} edit={!member && roles.includes('admin')} onChange={refresh} /> : <InvoicesTab key={invF} initial={invF} inv={data.inv} emails={emails} onSent={refresh} member={member} />}
+      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} edit={!member && roles.includes('admin')} onChange={refresh} /> : <InvoicesTab key={invF} initial={invF} studentId={s.id} inv={data.inv} emails={emails} onSent={refresh} member={member} />}
   </Dialog>;
 }
 
@@ -135,28 +136,23 @@ function AttendanceTab({ att, slots, edit, onChange }: { att: Att[]; slots: Reco
   </>;
 }
 
-function InvoicesTab({ inv, emails, onSent, member, initial = 'All' }: { inv: Inv[]; emails: string[]; onSent: () => void; member?: boolean; initial?: 'All' | 'Unpaid' | 'Paid' }) {
+function InvoicesTab({ inv, emails, onSent, member, initial = 'All', studentId }: { studentId: string; inv: Inv[]; emails: string[]; onSent: () => void; member?: boolean; initial?: 'All' | 'Unpaid' | 'Paid' }) {
   const [f, setF] = useState<'All' | 'Unpaid' | 'Paid'>(initial);
   const [busy, setBusy] = useState('');
   const [pay, setPay] = useState<Inv | null>(null);
-  async function remind(i: Inv) {
-    const to = emails[0];
-    if (!to) return alert('This member has no email on file. Add one in Edit first.');
-    if (!confirm(`Email the invoice for "${i.description}" (${peso(i.balance_php)} due) to ${to}? SHERO then follows up every 2 days until it is paid.`)) return;
-    setBusy(i.id); const r = await notify({ kind: 'invoice', id: i.id, to }); setBusy('');
-    if (!r.ok) return alert('Could not send: ' + (r.reason ?? 'unknown error'));
-    alert('Reminder sent to ' + to); onSent();
-  }
+  const [send, setSend] = useState<Inv | null>(null);
+  const remind = (i: Inv) => setSend(i);
   if (!inv.length) return <div className="empty">No invoices yet.</div>;
   const list = inv.filter(i => f === 'All' || (f === 'Paid' ? Number(i.balance_php) <= 0 : Number(i.balance_php) > 0));
   return <>
     <div className="mtabs" role="tablist">{(['All', 'Unpaid', 'Paid'] as const).map(k => <button key={k} role="tab" aria-selected={f === k} className={'mtab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{k} <span className="mcount">{inv.filter(i => k === 'All' || (k === 'Paid' ? Number(i.balance_php) <= 0 : Number(i.balance_php) > 0)).length}</span></button>)}</div>
     <div className="list">{list.map(i => { const paid = Number(i.balance_php) <= 0; return <div className="item" key={i.id}>
       <div className="grow"><div className="title wrap">{i.description}</div><div className="sub">{fmt(i.due_date)}{i.legacy_id?.startsWith('gd-inv-') ? ' · Gymdesk #' + i.legacy_id.slice(7) : ''}{!paid && Number(i.paid_php) > 0 ? ` · ${peso(i.balance_php)} left` : ''}</div></div>
-      <div style={{ textAlign: 'right' }}><b>{peso(i.amount_php)}</b><div><span className={'pill ' + (paid ? 'ok' : 'bad')}>{paid ? 'Paid' : 'Unpaid'}</span></div>
+      <div style={{ textAlign: 'right' }}><b>{Number(i.discount_pct) > 0 ? <><s className="muted" style={{ fontWeight: 400 }}>{peso(i.amount_php)}</s> {peso(i.net_php ?? 0)}</> : peso(i.amount_php)}</b><div><span className={'pill ' + (paid ? 'ok' : 'bad')}>{paid ? 'Paid' : 'Unpaid'}</span></div>
         {!paid && member && <a className="btn sm" style={{ marginTop: 4 }} href="/member/payments">Pay</a>}
-        {!paid && !member && <div className="btns" style={{ marginTop: 4, justifyContent: 'flex-end' }}><button className="btn sm" onClick={() => setPay(i)}>Mark as paid</button><button className="btn ghost sm" disabled={busy === i.id} onClick={() => remind(i)}>{busy === i.id ? 'Sending…' : 'Send reminder'}</button></div>}</div></div>; })}</div>
+        {!paid && !member && <div className="btns" style={{ marginTop: 4, justifyContent: 'flex-end' }}><button className="btn sm" onClick={() => setPay(i)}>Mark as paid</button><button className="btn ghost sm" disabled={busy === i.id} onClick={() => remind(i)}>{busy === i.id ? 'Sending…' : i.invoice_sent_at ? 'Send reminder' : 'Send invoice'}</button></div>}</div></div>; })}</div>
     {pay && <MarkPaid c={pay} onClose={() => setPay(null)} onDone={onSent} />}
+    {send && <SendInvoice c={{ ...send, student_id: studentId }} reminder={!!send.invoice_sent_at} onClose={() => setSend(null)} onSent={onSent} />}
   </>;
 }
 

@@ -170,7 +170,7 @@ export function MemberPayments() {
     {data.proofs.length > 0 && <><h3 className="sec">Screenshots sent</h3><div className="card flush"><div className="list">{data.proofs.slice(0, 10).map(p => <div className="item" key={p.id}>
       <div className="grow"><div className="title">{peso(p.amount_php)}{p.reference ? ' · ' + p.reference : ''}</div><div className="sub">{data.charges.find(c => c.id === p.charge_id)?.description} · sent {String(p.submitted_at).slice(0, 10)}</div></div>{pill(p.status)}</div>)}</div></div></>}
     {paid.length > 0 && <><h3 className="sec">Paid</h3><div className="card flush"><div className="list">{paid.map(c => <div className="item" key={c.id}>
-      <div className="grow"><div className="title wrap">{c.description}</div><div className="sub wrap">{who(c.student_id)} · {fmt(c.due_date)}</div></div><div className="amt">{peso(c.amount_php)}<small>Paid</small></div><button className="btn ghost sm" onClick={() => setInv(c)}>Invoice</button></div>)}</div></div></>}
+      <div className="grow"><div className="title wrap">{c.description}</div><div className="sub wrap">{who(c.student_id)} · {fmt(c.due_date)}</div></div><div className="amt">{peso(c.net_php ?? c.amount_php)}<small>Paid</small></div><button className="btn ghost sm" onClick={() => setInv(c)}>Invoice</button></div>)}</div></div></>}
     {inv && <InvoiceDialog c={inv} onClose={() => setInv(null)} onPay={!pending(inv.id) && inv.balance_php > 0 ? () => { setPay(inv); setInv(null); } : undefined} />}
     {pay && <PayDialog c={pay} uid={session!.user.id} email={fam.email} onClose={() => setPay(null)} onDone={() => { setPay(null); refresh(); }} />}
   </>;
