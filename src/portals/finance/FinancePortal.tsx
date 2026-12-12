@@ -9,6 +9,7 @@ import Shell from '../../components/Shell';
 import Records, { studentName, Status, type Row } from '../../components/Records';
 import SubTabs, { useSubTab } from '../../components/SubTabs';
 import Dialog from '../../components/Dialog';
+import MarkPaid from '../../components/MarkPaid';
 import Loading from '../../components/Loading';
 import Icon from '../../components/Icon';
 import { Payroll } from '../admin/sections/Coaches';
@@ -165,6 +166,8 @@ function Charges() {
   const [m, setM] = useState(thisMonth());
   const today = manilaToday();
   const [send, setSend] = useState<Row | null>(null);
+  const [pay, setPay] = useState<{ r: Row; reload: () => void } | null>(null);
+  const L = useLookups();
   return <>
     <Head eyebrow="Finance" title="Student charges"><MonthPick m={m} set={setM} /></Head>
     <Records table="student_charges" readTable="charge_balances" title={'Invoices · ' + monthLabel(m)} cacheKey={'fin-charges:' + m} addLabel="Charge"
@@ -176,7 +179,7 @@ function Charges() {
         { key: 'due_date', label: 'Due date', type: 'date', required: true },
         { key: 'amount_php', label: 'Amount (₱)', type: 'number', required: true },
       ]}
-      actions={r => r.balance_php > 0 ? <button className="btn ghost sm" onClick={() => setSend(r)}>{r.invoice_sent_at ? 'Resend' : 'Send'} invoice</button> : null}
+      actions={(r, reload) => r.balance_php > 0 ? <><button className="btn sm" onClick={() => setPay({ r, reload })}>Mark as paid</button><button className="btn ghost sm" onClick={() => setSend(r)}>{r.invoice_sent_at ? 'Resend' : 'Send'} invoice</button></> : null}
       columns={[
         { label: 'Student', render: (r, L) => <><b>{studentName(L, r.student_id)}</b><div className="muted">{r.description}</div></> },
         { label: 'Due', render: r => r.due_date, className: 'nowrap' },
@@ -187,6 +190,7 @@ function Charges() {
         { label: 'Invoice sent', render: r => r.invoice_sent_at ? <span className="muted">{String(r.invoice_sent_at).slice(0, 10)} · {r.invoice_sent_to}</span> : <span className="muted">Not sent</span> },
       ]} />
     {send && <SendInvoice c={send} onClose={() => setSend(null)} />}
+    {pay && <MarkPaid c={pay.r as any} label={L.data ? studentName(L.data, pay.r.student_id) : ''} onClose={() => setPay(null)} onDone={pay.reload} />}
   </>;
 }
 

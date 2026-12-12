@@ -1,3 +1,4 @@
+import MarkPaid from '../../components/MarkPaid';
 import { useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLoad } from '../../lib/useQuery';
@@ -123,6 +124,7 @@ function AttendanceTab({ att, slots }: { att: Att[]; slots: Record<string, strin
 function InvoicesTab({ inv, emails, onSent, member }: { inv: Inv[]; emails: string[]; onSent: () => void; member?: boolean }) {
   const [f, setF] = useState<'All' | 'Unpaid' | 'Paid'>('All');
   const [busy, setBusy] = useState('');
+  const [pay, setPay] = useState<Inv | null>(null);
   async function remind(i: Inv) {
     const to = emails[0];
     if (!to) return alert('This member has no email on file. Add one in Edit first.');
@@ -139,7 +141,8 @@ function InvoicesTab({ inv, emails, onSent, member }: { inv: Inv[]; emails: stri
       <div className="grow"><div className="title wrap">{i.description}</div><div className="sub">{fmt(i.due_date)}{i.legacy_id?.startsWith('gd-inv-') ? ' · Gymdesk #' + i.legacy_id.slice(7) : ''}{!paid && Number(i.paid_php) > 0 ? ` · ${peso(i.balance_php)} left` : ''}</div></div>
       <div style={{ textAlign: 'right' }}><b>{peso(i.amount_php)}</b><div><span className={'pill ' + (paid ? 'ok' : 'bad')}>{paid ? 'Paid' : 'Unpaid'}</span></div>
         {!paid && member && <a className="btn sm" style={{ marginTop: 4 }} href="/member/payments">Pay</a>}
-        {!paid && !member && <button className="btn ghost sm" style={{ marginTop: 4 }} disabled={busy === i.id} onClick={() => remind(i)}>{busy === i.id ? 'Sending…' : 'Send reminder'}</button>}</div></div>; })}</div>
+        {!paid && !member && <div className="btns" style={{ marginTop: 4, justifyContent: 'flex-end' }}><button className="btn sm" onClick={() => setPay(i)}>Mark as paid</button><button className="btn ghost sm" disabled={busy === i.id} onClick={() => remind(i)}>{busy === i.id ? 'Sending…' : 'Send reminder'}</button></div>}</div></div>; })}</div>
+    {pay && <MarkPaid c={pay} onClose={() => setPay(null)} onDone={onSent} />}
   </>;
 }
 
