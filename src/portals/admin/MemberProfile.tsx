@@ -1,3 +1,4 @@
+import { useAuth } from '../../lib/auth';
 import MarkPaid from '../../components/MarkPaid';
 import { useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
@@ -39,6 +40,7 @@ function sessionsLeft(inv: Inv[], att: Att[], pkgs: Pkg[], gymdesk?: string | nu
 const TABS = ['Overview', 'Attendance', 'Invoices', 'Belts', 'Notes', 'Orders'] as const;
 export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; onClose: () => void; onOpen?: (r: Row) => void; member?: boolean }) {
   const [tab, setTab] = useState<typeof TABS[number]>('Overview');
+  const { roles } = useAuth();
   const { data, error, refresh } = useLoad('profile:' + s.id, async () => {
     const [a, c, p] = await Promise.all([
       supabase.from('student_attendance').select('date,status,class_label,slot_id').eq('student_id', s.id).neq('status', 'Removed').order('date', { ascending: false }).limit(2000),
@@ -60,7 +62,7 @@ export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; 
     </div>
     <div className="mtabs" role="tablist">{TABS.filter(k => !(member && k === 'Notes')).map(k =>
       <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{k}</button>)}</div>
-    {tab === 'Notes' ? <StudentNotes studentId={s.id} /> : tab === 'Belts' ? <BeltsTab s={s} member={member} /> : tab === 'Orders' ? <OrdersTab s={s} emails={emails} /> :
+    {tab === 'Notes' ? <StudentNotes studentId={s.id} /> : tab === 'Belts' ? <BeltsTab s={s} member={member || !roles.includes('admin')} /> : tab === 'Orders' ? <OrdersTab s={s} emails={emails} /> :
       !data ? <Loading error={error} /> : tab === 'Overview' ? <><Overview s={s} d={data} today={today} emails={emails} member={member} /><Family s={s} emails={emails} onOpen={member ? undefined : onOpen} /></> :
       tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} /> : <InvoicesTab inv={data.inv} emails={emails} onSent={refresh} member={member} />}
   </Dialog>;

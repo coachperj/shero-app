@@ -10,6 +10,19 @@ import Records, { studentName, Status, type Row } from '../../components/Records
 import SubTabs, { useSubTab } from '../../components/SubTabs';
 import Dialog from '../../components/Dialog';
 import MarkPaid from '../../components/MarkPaid';
+import MemberProfile from '../admin/MemberProfile';
+
+// A student's name that opens their full profile (attendance, invoices, belts, notes, orders).
+function StudentLink({ id, name }: { id: string; name: string }) {
+  const [s, setS] = useState<Row | null>(null);
+  async function open() {
+    const { data, error } = await supabase.from('students').select('*').eq('id', id).maybeSingle();
+    if (error || !data) return alert(error?.message ?? 'Student not found.');
+    setS(data as Row);
+  }
+  return <><button className="linkbtn" style={{ fontWeight: 700, textAlign: 'left' }} onClick={open}>{name || id}</button>
+    {s && <MemberProfile key={s.id} s={s} onClose={() => setS(null)} onOpen={r => setS(r)} />}</>;
+}
 import Loading from '../../components/Loading';
 import Icon from '../../components/Icon';
 import { Payroll } from '../admin/sections/Coaches';
@@ -92,7 +105,7 @@ function Attention({ today }: { today: string }) {
       <div className="item"><span className="badge num" style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, color: data.rows.length ? 'var(--bad)' : 'var(--faint)' }}>{data.rows.length}</span><span className="grow">overdue invoices · <b style={{ color: data.rows.length ? 'var(--bad)' : undefined }}>{peso(total)}</b></span></div>
     </div>
     {data.rows.length > 0 && <div className="list">{shown.map(r => <div className="item" key={r.id} style={{ flexWrap: 'wrap' }}>
-      <div className="grow" style={{ minWidth: 180 }}><div className="title wrap">{r.s?.name ?? r.student_id}</div>
+      <div className="grow" style={{ minWidth: 180 }}><div className="title wrap"><StudentLink id={r.student_id} name={r.s?.name ?? r.student_id} /></div>
         <div className="sub">{r.description} · due {r.due_date}{String(r.legacy_id ?? '').startsWith('gd-inv-') ? ' · ' : ''}{String(r.legacy_id ?? '').startsWith('gd-inv-') && <span className="pill n">Gymdesk</span>}{r.invoice_sent_at ? ' · reminders on' : ''}</div></div>
       <b style={{ color: 'var(--bad)' }}>{peso(r.balance_php)}</b>
       {!r.invoice_sent_at && <button className="btn ghost sm" disabled={busy === r.id} onClick={() => remind(r)}>{busy === r.id ? 'Sending…' : 'Send reminder'}</button>}
@@ -181,7 +194,7 @@ function Charges() {
       ]}
       actions={(r, reload) => r.balance_php > 0 ? <><button className="btn sm" onClick={() => setPay({ r, reload })}>Mark as paid</button><button className="btn ghost sm" onClick={() => setSend(r)}>{r.invoice_sent_at ? 'Resend' : 'Send'} invoice</button></> : null}
       columns={[
-        { label: 'Student', render: (r, L) => <><b>{studentName(L, r.student_id)}</b><div className="muted">{r.description}</div></> },
+        { label: 'Student', render: (r, L) => <><StudentLink id={r.student_id} name={studentName(L, r.student_id)} /><div className="muted">{r.description}</div></> },
         { label: 'Due', render: r => r.due_date, className: 'nowrap' },
         { label: 'Billed', render: r => peso(r.amount_php), className: 'num' },
         { label: 'Paid', render: r => peso(r.paid_php), className: 'num' },
@@ -260,7 +273,7 @@ function Plans() {
         { key: 'active', label: 'Active', type: 'bool' },
       ]}
       columns={[
-        { label: 'Student', render: (r, L) => <b>{studentName(L, r.student_id)}</b> },
+        { label: 'Student', render: (r, L) => <StudentLink id={r.student_id} name={studentName(L, r.student_id)} /> },
         { label: 'Plan', render: r => r.description },
         { label: 'Amount', render: r => peso(r.amount_php), className: 'num' },
         { label: 'From', render: r => r.first_due, className: 'nowrap' },
