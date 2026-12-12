@@ -222,6 +222,9 @@ a.card{text-decoration:none}
 .dialog-h{display:flex;align-items:center;gap:10px;padding:16px 18px;border-bottom:1px solid var(--line)}
 .dialog-h b{flex:1;font-size:1.02rem}
 .dialog-b{padding:16px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.dialog-b > *{flex-shrink:0}
+.statbtn{cursor:pointer;transition:border-color .15s,background .15s}
+.statbtn:hover{border-color:var(--plum-2);background:var(--plum-tint)}
 .dialog-f{display:flex;gap:8px;align-items:center;padding:12px 18px calc(env(safe-area-inset-bottom,0px) + 12px);border-top:1px solid var(--line)}
 .form{display:grid;grid-template-columns:1fr;gap:12px}
 @media (min-width:560px){.form{grid-template-columns:1fr 1fr}.form .full{grid-column:1 / -1}}

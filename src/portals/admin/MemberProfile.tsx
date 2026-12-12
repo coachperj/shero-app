@@ -41,6 +41,8 @@ const TABS = ['Overview', 'Attendance', 'Invoices', 'Belts', 'Notes', 'Orders'] 
 export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; onClose: () => void; onOpen?: (r: Row) => void; member?: boolean }) {
   const [tab, setTab] = useState<typeof TABS[number]>('Overview');
   const { roles } = useAuth();
+  const [invF, setInvF] = useState<'All' | 'Unpaid' | 'Paid'>('All');
+  const go = (t: typeof TABS[number], f?: 'All' | 'Unpaid' | 'Paid') => { if (f) setInvF(f); setTab(t); };
   const { data, error, refresh } = useLoad('profile:' + s.id, async () => {
     const [a, c, p] = await Promise.all([
       supabase.from('student_attendance').select('date,status,class_label,slot_id').eq('student_id', s.id).neq('status', 'Removed').order('date', { ascending: false }).limit(2000),
@@ -61,14 +63,14 @@ export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; 
       {s.birth_date && <span className="small muted">Born {fmt(s.birth_date)}</span>}
     </div>
     <div className="mtabs" role="tablist">{TABS.filter(k => !(member && k === 'Notes')).map(k =>
-      <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>{k}</button>)}</div>
+      <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => go(k, k === 'Invoices' ? 'All' : undefined)}>{k}</button>)}</div>
     {tab === 'Notes' ? <StudentNotes studentId={s.id} /> : tab === 'Belts' ? <BeltsTab s={s} member={member || !roles.includes('admin')} /> : tab === 'Orders' ? <OrdersTab s={s} emails={emails} /> :
-      !data ? <Loading error={error} /> : tab === 'Overview' ? <><Overview s={s} d={data} today={today} emails={emails} member={member} /><Family s={s} emails={emails} onOpen={member ? undefined : onOpen} /></> :
-      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} /> : <InvoicesTab inv={data.inv} emails={emails} onSent={refresh} member={member} />}
+      !data ? <Loading error={error} /> : tab === 'Overview' ? <><Overview s={s} d={data} today={today} emails={emails} member={member} go={go} /><Family s={s} emails={emails} onOpen={member ? undefined : onOpen} /></> :
+      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} /> : <InvoicesTab key={invF} initial={invF} inv={data.inv} emails={emails} onSent={refresh} member={member} />}
   </Dialog>;
 }
 
-function Overview({ s, d, today, emails, member }: { s: Row; d: { att: Att[]; inv: Inv[]; pkgs: Pkg[] }; today: string; emails: string[]; member?: boolean }) {
+function Overview({ s, d, today, emails, member, go }: { s: Row; d: { att: Att[]; inv: Inv[]; pkgs: Pkg[] }; today: string; emails: string[]; member?: boolean; go: (t: typeof TABS[number], f?: 'All' | 'Unpaid' | 'Paid') => void }) {
   const sl = sessionsLeft(d.inv, d.att, d.pkgs, s.gymdesk_package, today);
   const lastVisit = s.last_visit ?? d.att.find(a => a.status === 'Present' || a.status === 'Late')?.date;
   const thisMonth = d.att.filter(a => monthKey(a.date) === today.slice(0, 7)).length;
@@ -78,7 +80,7 @@ function Overview({ s, d, today, emails, member }: { s: Row; d: { att: Att[]; in
   const first = d.att.length ? d.att[d.att.length - 1].date : null;
   const left = sl.included != null ? Math.max(sl.included - sl.used, 0) : null;
   return <>
-    <div className="card" style={{ margin: 0 }}>
+    <div className="card statbtn" role="button" tabIndex={0} onClick={() => go('Attendance')} onKeyDown={e => { if (e.key === 'Enter') go('Attendance'); }} style={{ margin: 0 }}>
       <div className="small muted">Sessions left</div>
       {sl.start ? <>
         <div style={{ fontSize: '1.9rem', fontWeight: 800, lineHeight: 1.1 }}>{left == null ? 'Unlimited' : left}{sl.included != null && <span className="small muted" style={{ fontWeight: 500 }}> of {sl.included}</span>}</div>
@@ -87,10 +89,10 @@ function Overview({ s, d, today, emails, member }: { s: Row; d: { att: Att[]; in
       </> : <div className="small">{sl.name ? `${sl.name} (no package invoice on record)` : 'No package on record'}</div>}
     </div>
     <div className="stats" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(120px,1fr))', gap: 8 }}>
-      <Stat k="Classes this month" v={String(thisMonth)} />
-      <Stat k="Last visit" v={lastVisit ? fmt(lastVisit) : '—'} />
-      <Stat k="Balance due" v={due > 0 ? peso(due) : 'All paid'} warn={due > 0} sub={unpaid ? `${unpaid} unpaid invoice${unpaid > 1 ? 's' : ''}` : undefined} />
-      <Stat k="Total paid" v={peso(paidTotal)} sub={first ? `Training since ${fmt(first, { month: 'short', year: 'numeric' })}` : undefined} />
+      <Stat k="Classes this month" v={String(thisMonth)} onClick={() => go('Attendance')} />
+      <Stat k="Last visit" v={lastVisit ? fmt(lastVisit) : '—'} onClick={() => go('Attendance')} />
+      <Stat k="Balance due" v={due > 0 ? peso(due) : 'All paid'} warn={due > 0} sub={unpaid ? `${unpaid} unpaid invoice${unpaid > 1 ? 's' : ''} · ${member ? 'pay' : 'view / mark paid'} ›` : undefined} onClick={() => go('Invoices', due > 0 ? 'Unpaid' : 'All')} />
+      <Stat k="Total paid" v={peso(paidTotal)} sub={first ? `Training since ${fmt(first, { month: 'short', year: 'numeric' })}` : undefined} onClick={() => go('Invoices', 'Paid')} />
     </div>
     <div className="card" style={{ margin: 0 }}>
       <div className="small muted">Contact</div>
@@ -103,8 +105,9 @@ function Overview({ s, d, today, emails, member }: { s: Row; d: { att: Att[]; in
   </>;
 }
 
-const Stat = ({ k, v, sub, warn }: { k: string; v: string; sub?: string; warn?: boolean }) =>
-  <div className="card" style={{ margin: 0, padding: '10px 12px' }}><div className="small muted">{k}</div><b style={{ fontSize: '1.05rem', color: warn ? 'var(--danger, #b3261e)' : undefined }}>{v}</b>{sub && <div className="small muted">{sub}</div>}</div>;
+const Stat = ({ k, v, sub, warn, onClick }: { k: string; v: string; sub?: string; warn?: boolean; onClick?: () => void }) =>
+  <div className={'card' + (onClick ? ' statbtn' : '')} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined} onClick={onClick}
+    onKeyDown={e => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }} style={{ margin: 0, padding: '10px 12px' }}><div className="small muted">{k}</div><b style={{ fontSize: '1.05rem', color: warn ? 'var(--danger, #b3261e)' : undefined }}>{v}</b>{sub && <div className="small muted">{sub}</div>}</div>;
 
 function AttendanceTab({ att, slots }: { att: Att[]; slots: Record<string, string> }) {
   const months = useMemo(() => [...new Set(att.map(a => monthKey(a.date)))], [att]);
@@ -123,8 +126,8 @@ function AttendanceTab({ att, slots }: { att: Att[]; slots: Record<string, strin
   </>;
 }
 
-function InvoicesTab({ inv, emails, onSent, member }: { inv: Inv[]; emails: string[]; onSent: () => void; member?: boolean }) {
-  const [f, setF] = useState<'All' | 'Unpaid' | 'Paid'>('All');
+function InvoicesTab({ inv, emails, onSent, member, initial = 'All' }: { inv: Inv[]; emails: string[]; onSent: () => void; member?: boolean; initial?: 'All' | 'Unpaid' | 'Paid' }) {
+  const [f, setF] = useState<'All' | 'Unpaid' | 'Paid'>(initial);
   const [busy, setBusy] = useState('');
   const [pay, setPay] = useState<Inv | null>(null);
   async function remind(i: Inv) {
