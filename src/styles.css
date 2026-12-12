@@ -750,3 +750,4 @@ input.signature{font-family:"Brush Script MT","Segoe Script","Snell Roundhand",c
   .att2-classes{flex-direction:column;overflow:visible;position:sticky;top:12px}
   .att2-class{min-width:0;width:100%}
 }
+.att2-panel .attclass-s .search{flex:none;width:100%;max-width:420px;min-height:42px;height:42px}
