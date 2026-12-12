@@ -13,7 +13,7 @@ import Feed, { PostCard, photoUrl, type Post } from '../../../components/Feed';
 import { F } from '../fields';
 import FormatText, { stripMarks } from '../../../components/FormatBar';
 
-const TABS = ['Feed', 'Manage posts', 'Email blast'];
+const TABS = ['Feed', 'Manage posts', 'Email blast', 'Sent emails'];
 // New posts go to the bell (and phones) of whoever the post is for.
 const notifyPost = (r: Row) => notify({ kind: 'push', roles: r.audience === 'Coaches' ? ['coach'] : r.audience === 'Members' ? ['member'] : ['member', 'coach'],
   title: r.title, body: String(r.message).slice(0, 140), url: r.audience === 'Coaches' ? '/coach/feed' : '/member/feed' });
@@ -54,6 +54,7 @@ export default function FeedAdmin() {
       {preview && <Dialog title="How it looks in the Feed" onClose={() => setPreview(null)}><PostCard n={preview} showAudience /></Dialog>}
     </>}
     {t === 'Email blast' && <EmailBlasts />}
+    {t === 'Sent emails' && <SentBlasts />}
   </>;
 }
 
@@ -84,7 +85,13 @@ function EmailBlasts() {
   }, [L.data, data, cls, pkg, today, find]);
   if (!L.data || !data) return <Loading />;
   const emails = [...new Set(L.data.students.filter(s => sel.includes(s.id)).flatMap(s => [...s.guardian_emails, ...s.student_emails]).map(e => e.toLowerCase()))];
-  const send = async () => { setNote('Sending…'); const r = await sendEmail(emails, subject, body, { heading: heading || subject, ...(photo ? { photo } : {}), ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }); setNote(r === 'sent' ? `Sent to ${emails.length} contacts.` : r === 'opened' ? 'Opened in your email app.' : r); };
+  const send = async () => {
+    setNote('Sending…');
+    const cta = ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {};
+    const r = await sendEmail(emails, subject, body, { heading: heading || subject, ...(photo ? { photo } : {}), ...cta });
+    if (r === 'sent') await supabase.from('email_blasts').insert({ subject, heading: heading || null, body, photo: photo || null, cta_label: 'ctaLabel' in cta ? ctaLabel : null, cta_url: 'ctaUrl' in cta ? ctaUrl : null, recipients: emails, student_ids: sel });
+    setNote(r === 'sent' ? `Sent to ${emails.length} contacts. You'll find it under Sent emails.` : r === 'opened' ? 'Opened in your email app.' : r);
+  };
   const preview = async () => {
     setPv('loading');
     const r = await notify({ kind: 'preview', subject, text: body, heading: heading || subject, ...(photo ? { photo } : {}), ...(ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {}) }) as { ok?: boolean; html?: string; reason?: string };
@@ -142,6 +149,42 @@ function EmailBlasts() {
         <button className="btn" disabled={!emails.length || !subject} onClick={() => { setPv(''); send(); }}>Send now</button></>}>
       {pv === 'loading' ? <Loading /> : pv.startsWith('error:') ? <div className="notice change"><p>{pv.slice(6)}</p></div>
         : <iframe className="emailframe" title="Email preview" srcDoc={pv} sandbox="" />}
+    </Dialog>}
+  </>;
+}
+
+type Blast = { id: string; sent_at: string; sent_by: string | null; subject: string | null; heading: string | null; body: string | null; cta_label: string | null; cta_url: string | null; photo: string | null; recipients: string[]; student_ids: string[] };
+
+// Every email blast sent from the app, newest first. Open one to see the email and who it went to.
+function SentBlasts() {
+  const L = useLookups();
+  const { data, error } = useLoad('blasts-sent', async () => {
+    const r = await supabase.from('email_blasts').select('*').order('sent_at', { ascending: false }).limit(200);
+    if (r.error) throw r.error; return (r.data ?? []) as Blast[];
+  });
+  const [open, setOpen] = useState<Blast | null>(null);
+  const [html, setHtml] = useState('');
+  const [q, setQ] = useState('');
+  async function view(b: Blast) {
+    setOpen(b); setHtml('loading');
+    const r = await notify({ kind: 'preview', subject: b.subject ?? '', text: b.body ?? '', heading: b.heading || b.subject || '', ...(b.photo ? { photo: b.photo } : {}), ...(b.cta_label && b.cta_url ? { ctaLabel: b.cta_label, ctaUrl: b.cta_url } : {}) }) as { html?: string; reason?: string };
+    setHtml(r.html ?? 'error:' + (r.reason ?? 'Could not load the email.'));
+  }
+  if (!data) return <Loading error={error} />;
+  const when = (d: string) => new Date(d).toLocaleString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Manila' });
+  const list = data.filter(b => !q.trim() || ((b.subject ?? '') + ' ' + b.recipients.join(' ')).toLowerCase().includes(q.trim().toLowerCase()));
+  return <>
+    <div className="toolbar"><input className="search" type="search" placeholder="Search subject or email" value={q} onChange={e => setQ(e.target.value)} aria-label="Search sent emails" /></div>
+    <div className="card flush">{list.length === 0 ? <div className="empty">{data.length ? 'No sent email matches.' : 'No email blasts sent yet. Blasts sent with "Send from SHERO" show here.'}</div> :
+      <div className="list">{list.map(b => <button key={b.id} className="item" style={{ width: '100%', textAlign: 'left', background: 'none', border: 0, font: 'inherit', cursor: 'pointer' }} onClick={() => view(b)}>
+        <div className="grow"><div className="title wrap">{b.subject || '(no subject)'}</div><div className="sub">{when(b.sent_at)}{b.sent_by ? ' · by ' + b.sent_by : ''}</div></div>
+        <span className="pill">{b.recipients.length} sent</span><span className="chev">›</span></button>)}</div>}</div>
+    {open && <Dialog title={open.subject || 'Sent email'} onClose={() => setOpen(null)} footer={<><span className="grow" /><button className="btn" onClick={() => setOpen(null)}>Done</button></>}>
+      <div className="small">Sent {when(open.sent_at)}{open.sent_by ? ' by ' + open.sent_by : ''} to {open.recipients.length} contacts (BCC).</div>
+      {html === 'loading' ? <Loading /> : html.startsWith('error:') ? <div className="notice change"><p>{html.slice(6)}</p></div> : <iframe className="emailframe" title="Sent email" srcDoc={html} sandbox="" />}
+      <details><summary className="small">Recipients ({open.recipients.length})</summary>
+        {open.student_ids.length > 0 && L.data && <div className="small" style={{ marginTop: 6 }}><b>Students:</b> {open.student_ids.map(id => L.data!.students.find(s => s.id === id)?.name ?? id).join(', ')}</div>}
+        <div className="small muted" style={{ marginTop: 6, wordBreak: 'break-word' }}>{open.recipients.join(', ')}</div></details>
     </Dialog>}
   </>;
 }

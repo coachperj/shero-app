@@ -735,3 +735,18 @@ input.signature{font-family:"Brush Script MT","Segoe Script","Snell Roundhand",c
 .offer .offer-b.line{border:2px solid rgba(255,255,255,.85);color:#fff}
 .offer .offer-b:hover{filter:brightness(1.08)}
 @media (max-width:560px){.offer-btns{width:100%}.offer .offer-b{flex:1}}
+/* Attendance: classes on the left, student checklist on the right */
+.att2{display:grid;gap:12px;align-items:start}
+.att2-classes{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
+.att2-class{position:relative;flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-width:150px;padding:10px 40px 10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font:inherit;color:var(--ink);cursor:pointer}
+.att2-class.on{border-color:var(--plum-2);background:var(--plum-tint);box-shadow:inset 3px 0 0 var(--plum-2)}
+.att2-n{position:absolute;right:10px;top:50%;transform:translateY(-50%);min-width:24px;padding:2px 7px;border-radius:999px;background:var(--soft);font-weight:700;font-size:.8rem;text-align:center}
+.att2-class.on .att2-n{background:var(--plum-2);color:#fff}
+.att2-row.on{background:var(--plum-tint)}
+.att2-check{width:22px;height:22px;flex:none;accent-color:var(--plum-2)}
+.att2-list{max-height:65vh;overflow-y:auto}
+@media (min-width:900px){
+  .att2{grid-template-columns:260px 1fr}
+  .att2-classes{flex-direction:column;overflow:visible;position:sticky;top:12px}
+  .att2-class{min-width:0;width:100%}
+}

@@ -11,7 +11,7 @@ import { StudentNotes } from '../../components/StudentNotes';
 import { notify } from '../../lib/notify';
 import { BELTS } from '../../lib/format';
 
-type Att = { date: string; status: string; class_label: string | null; slot_id: string | null };
+type Att = { id: string; date: string; status: string; class_label: string | null; slot_id: string | null };
 type Inv = { id: string; description: string; due_date: string; amount_php: number; paid_php: number; balance_php: number; legacy_id: string | null };
 type Pkg = { id: string; name: string; sessions_included: number | null };
 
@@ -45,7 +45,7 @@ export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; 
   const go = (t: typeof TABS[number], f?: 'All' | 'Unpaid' | 'Paid') => { if (f) setInvF(f); setTab(t); };
   const { data, error, refresh } = useLoad('profile:' + s.id, async () => {
     const [a, c, p] = await Promise.all([
-      supabase.from('student_attendance').select('date,status,class_label,slot_id').eq('student_id', s.id).neq('status', 'Removed').order('date', { ascending: false }).limit(2000),
+      supabase.from('student_attendance').select('id,date,status,class_label,slot_id').eq('student_id', s.id).neq('status', 'Removed').order('date', { ascending: false }).limit(2000),
       supabase.from('charge_balances').select('id,description,due_date,amount_php,paid_php,balance_php,legacy_id').eq('student_id', s.id).order('due_date', { ascending: false }),
       supabase.from('packages').select('id,name,sessions_included'),
     ]);
@@ -66,7 +66,7 @@ export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; 
       <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => go(k, k === 'Invoices' ? 'All' : undefined)}>{k}</button>)}</div>
     {tab === 'Notes' ? <StudentNotes studentId={s.id} /> : tab === 'Belts' ? <BeltsTab s={s} member={member || !roles.includes('admin')} /> : tab === 'Orders' ? <OrdersTab s={s} emails={emails} /> :
       !data ? <Loading error={error} /> : tab === 'Overview' ? <><Overview s={s} d={data} today={today} emails={emails} member={member} go={go} /><Family s={s} emails={emails} onOpen={member ? undefined : onOpen} /></> :
-      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} /> : <InvoicesTab key={invF} initial={invF} inv={data.inv} emails={emails} onSent={refresh} member={member} />}
+      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} edit={!member && roles.includes('admin')} onChange={refresh} /> : <InvoicesTab key={invF} initial={invF} inv={data.inv} emails={emails} onSent={refresh} member={member} />}
   </Dialog>;
 }
 
@@ -109,7 +109,14 @@ const Stat = ({ k, v, sub, warn, onClick }: { k: string; v: string; sub?: string
   <div className={'card' + (onClick ? ' statbtn' : '')} role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined} onClick={onClick}
     onKeyDown={e => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }} style={{ margin: 0, padding: '10px 12px' }}><div className="small muted">{k}</div><b style={{ fontSize: '1.05rem', color: warn ? 'var(--danger, #b3261e)' : undefined }}>{v}</b>{sub && <div className="small muted">{sub}</div>}</div>;
 
-function AttendanceTab({ att, slots }: { att: Att[]; slots: Record<string, string> }) {
+const STATUSES = ['Present', 'Late', 'Absent', 'Excused'];
+function AttendanceTab({ att, slots, edit, onChange }: { att: Att[]; slots: Record<string, string>; edit?: boolean; onChange?: () => void }) {
+  async function change(a: Att, v: string) {
+    if (v === 'Removed' && !confirm(`Remove ${fmt(a.date)} from this member's attendance?`)) return;
+    const { error } = await supabase.from('student_attendance').update({ status: v }).eq('id', a.id);
+    if (error) return alert(error.message);
+    onChange?.();
+  }
   const months = useMemo(() => [...new Set(att.map(a => monthKey(a.date)))], [att]);
   const [m, setM] = useState(months[0] ?? '');
   if (!att.length) return <div className="empty">No attendance yet.</div>;
@@ -122,7 +129,9 @@ function AttendanceTab({ att, slots }: { att: Att[]; slots: Record<string, strin
     </div>
     <div className="list">{list.map((a, i) => <div className="item" key={a.date + i}>
       <div className="grow"><div className="title">{a.class_label || (a.slot_id && slots[a.slot_id]) || 'Class'}</div><div className="sub">{fmt(a.date, { weekday: 'short', month: 'short', day: 'numeric' })}</div></div>
-      <span className={'pill ' + (a.status === 'Absent' ? 'bad' : a.status === 'Present' ? 'ok' : '')}>{a.status}</span></div>)}</div>
+      {edit ? <select value={a.status} aria-label={'Attendance on ' + a.date} onChange={e => change(a, e.target.value)}>
+        {STATUSES.map(k => <option key={k}>{k}</option>)}<option value="Removed">Remove (wrong tap)</option></select>
+        : <span className={'pill ' + (a.status === 'Absent' ? 'bad' : a.status === 'Present' ? 'ok' : '')}>{a.status}</span>}</div>)}</div>
   </>;
 }
 
