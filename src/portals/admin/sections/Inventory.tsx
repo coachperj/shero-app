@@ -68,10 +68,11 @@ function ProductCard({ g, onEdit, onColour, onChange }: { g: Group; onEdit: () =
       {f.photo_path ? <img className="thumb lg" alt="" src={photo(f.photo_path)} /> : <div className="thumb lg" />}
       <div className="grow">
         <b className="prodtitle">{titleOf(f)}</b>
-        <div className="small">{peso(f.price_php)}{f.personalize_php ? ` · name printing +${peso(f.personalize_php)}` : ''} · {total} available</div>
-        <div className="pills">{f.preorder && <span className="pill n">Pre-order</span>}{!rows.length && <span className="pill warn">Not selling</span>}{isLow && <span className="pill bad">Low stock</span>}</div>
+        <div className="small">{Number(f.compare_php) > Number(f.price_php) && <s className="was">{peso(f.compare_php)}</s>}{peso(f.price_php)}{f.personalize_php ? ` · name printing +${peso(f.personalize_php)}` : ''} · {total} available</div>
+        <div className="pills">{f.preorder && <span className="pill n">Pre-order</span>}{!rows.length && <span className="pill warn">Not selling</span>}{isLow && <span className="pill bad">Low stock</span>}{f.featured && <span className="pill ok">Featured</span>}{f.free_shipping && <span className="pill n">Free shipping</span>}</div>
       </div>
-      <div className="btns"><button className="btn ghost sm" onClick={() => setHist(true)}>History</button><button className="btn ghost sm" onClick={onColour}><Icon name="plus" size={14} />Colour</button><button className="btn ghost sm" onClick={onEdit}>Edit</button></div>
+      <div className="btns"><button className="btn ghost sm" onClick={async () => { await supabase.from('merch_inventory').update({ featured: !f.featured }).in('sku', g.rows.map(r => r.sku)); onChange(); }}>{f.featured ? 'Unfeature' : 'Feature'}</button>
+        <button className="btn ghost sm" onClick={() => setHist(true)}>History</button><button className="btn ghost sm" onClick={onColour}><Icon name="plus" size={14} />Colour</button><button className="btn ghost sm" onClick={onEdit}>Edit</button></div>
     </div>
     {rows.length > 0 && <div className="sizegrid">
       {rows.map(r => { const low = r.available <= Number(r.low_stock ?? 0); return <div key={r.sku} className={'sizecell' + (low ? ' low' : '')}>
@@ -109,7 +110,7 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
   const [v, setV] = useState({
     product: f?.product ?? '', variant: f?.variant ?? '', color: mode === 'colour' ? '' : f?.color ?? '', product_type: f?.product_type ?? 'Apparel',
     price_php: f ? String(f.price_php) : '', personalize_php: f?.personalize_php ? String(f.personalize_php) : '', low_stock: String(f?.low_stock ?? 2),
-    preorder: f?.preorder ?? false, description: f?.description ?? '', active: mode === 'edit' ? g!.rows.some(r => r.active) : true, photos: (mode === 'colour' ? [] : f?.photo_paths?.length ? f.photo_paths : f?.photo_path ? [f.photo_path] : []) as string[],
+    preorder: f?.preorder ?? false, compare_php: f?.compare_php ? String(f.compare_php) : '', free_shipping: !!f?.free_shipping, featured: !!f?.featured, description: f?.description ?? '', active: mode === 'edit' ? g!.rows.some(r => r.active) : true, photos: (mode === 'colour' ? [] : f?.photo_paths?.length ? f.photo_paths : f?.photo_path ? [f.photo_path] : []) as string[],
   });
   const had = mode === 'edit' ? g!.rows : [];
   const startSizes = mode === 'new' ? ['Kids S', 'Kids M', 'Kids L', 'Adult XS', 'Adult S', 'Adult M', 'Adult L', 'Adult XL']
@@ -141,7 +142,7 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
     setBusy(true); setMsg('');
     const base = { product: v.product.trim(), variant: v.variant.trim() || null, color: v.color.trim() || null, product_type: v.product_type,
       price_php: Number(v.price_php), personalize_php: v.personalize_php ? Number(v.personalize_php) : null, low_stock: Number(v.low_stock) || 0,
-      preorder: v.preorder, photo_path: v.photos[0] ?? null, photo_paths: v.photos, description: v.description.trim() || null };
+      preorder: v.preorder, compare_php: v.compare_php ? Number(v.compare_php) : null, free_shipping: v.free_shipping, featured: v.featured, photo_path: v.photos[0] ?? null, photo_paths: v.photos, description: v.description.trim() || null };
     const taken = new Set(existing.map(r => r.sku));
     const by = await me();
     // Sizes already on this product: update details, switch sizes on or off.
@@ -181,10 +182,13 @@ function ProductForm({ mode, g, existing, onClose, onSaved }: { mode: 'new' | 'e
       <div className="field"><label htmlFor="pf-c">Colour</label><input id="pf-c" value={v.color} onChange={e => set('color', e.target.value)} placeholder="e.g. Black White" autoFocus={mode === 'colour'} /></div>
       <div className="field"><label htmlFor="pf-t">Type</label><select id="pf-t" value={v.product_type} onChange={e => set('product_type', e.target.value)}>{['Apparel', 'Uniform', 'Gear', 'Accessory', 'Other'].map(o => <option key={o}>{o}</option>)}</select></div>
       <div className="field"><label htmlFor="pf-pr">Price (₱) *</label><input id="pf-pr" type="number" inputMode="decimal" value={v.price_php} onChange={e => set('price_php', e.target.value)} /></div>
+      <div className="field"><label htmlFor="pf-w">Was price (₱)</label><input id="pf-w" type="number" inputMode="decimal" value={v.compare_php} onChange={e => set('compare_php', e.target.value)} placeholder="Blank = no sale" /></div>
       <div className="field"><label htmlFor="pf-n">Name printing (₱)</label><input id="pf-n" type="number" inputMode="decimal" value={v.personalize_php} onChange={e => set('personalize_php', e.target.value)} placeholder="Blank = not offered" /></div>
       <div className="field"><label htmlFor="pf-l">Low-stock alert at</label><input id="pf-l" type="number" inputMode="numeric" value={v.low_stock} onChange={e => set('low_stock', e.target.value)} /></div>
       <div className="field"><label>&nbsp;</label><label className="check"><input type="checkbox" checked={v.preorder} onChange={e => set('preorder', e.target.checked)} />Pre-order (sell without stock)</label>
-        <label className="check"><input type="checkbox" checked={v.active} onChange={e => set('active', e.target.checked)} />Selling</label></div>
+        <label className="check"><input type="checkbox" checked={v.active} onChange={e => set('active', e.target.checked)} />Selling</label>
+        <label className="check"><input type="checkbox" checked={v.free_shipping} onChange={e => set('free_shipping', e.target.checked)} />Free shipping</label>
+        <label className="check"><input type="checkbox" checked={v.featured} onChange={e => set('featured', e.target.checked)} />Featured banner in the shop</label></div>
       <div className="field full"><label htmlFor="pf-d">Description (shown in the shop)</label><textarea id="pf-d" rows={2} value={v.description} onChange={e => set('description', e.target.value)} placeholder="e.g. what's included, fabric, fit" /></div>
       <div className="field full"><label>Photos <span className="small">(the first one is the cover; the shop shows them as a slideshow)</span></label>
         <div className="photoedit">{v.photos.map((p, i) => <div key={p + i} className="photoitem"><img src={photo(p)} alt="" />

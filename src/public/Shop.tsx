@@ -11,7 +11,7 @@ import Dialog from '../components/Dialog';
 import { PublicFrame } from './Register';
 import PayInfo from '../components/PayInfo';
 
-type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; description?: string | null; preorder: boolean | null; personalize_php: number | null; soldout?: boolean };
+type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; description?: string | null; preorder: boolean | null; personalize_php: number | null; soldout?: boolean; compare_php?: number | null; free_shipping?: boolean; featured?: boolean };
 type Line = Item & { qty: number; personal: string };
 const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
 
@@ -19,7 +19,7 @@ const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storag
 export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: string; email?: string; base?: string }) {
   const nav = useNavigate();
   const { data, error } = useLoad('shop', async () => {
-    const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,product_type,description,price_php,photo_path,photo_paths,preorder,personalize_php').eq('active', true).order('product');
+    const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,product_type,description,price_php,photo_path,photo_paths,preorder,personalize_php,compare_php,free_shipping,featured').eq('active', true).order('product');
     if (r.error) throw r.error;
     const out = new Set(((await supabase.rpc('shop_sold_out')).data ?? []) as string[]);
     return (r.data as Item[]).map(x => ({ ...x, soldout: out.has(x.sku) }));
@@ -38,6 +38,7 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
   }).sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || a.line.localeCompare(b.line) || a.name.localeCompare(b.name));
   const cats = ['All', ...CATS.filter(c => products.some(p => p.cat === c))];
   const shown = products.filter(p => cat === 'All' || p.cat === cat);
+  const featured = products.filter(p => p.variants.some(x => x.featured));
   const lines: Line[] = Object.entries(cart).filter(([, q]) => q > 0).map(([key, qty]) => { const [sku, personal = ''] = key.split('|'); return { ...data.find(d => d.sku === sku)!, qty, personal }; }).filter(l => l.sku);
   const unit = (l: Line) => Number(l.price_php) + (l.personal ? Number(l.personalize_php ?? 0) : 0);
   const total = lines.reduce((n, l) => n + l.qty * unit(l), 0);
@@ -46,6 +47,7 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
     <section className="shero-hero">
       <img src="/merch/hero.jpg" alt="SHERO Merch" />
     </section>
+    {featured.map(p => <Featured key={p.key} p={p} onOpen={() => setOpen(p)} />)}
     <p className="store-intro">Official SHERO Taekwondo apparel. Made for the mat, the stands and everywhere in between.</p>
     {cats.length > 2 && <nav className="store-cats" aria-label="Collections">{cats.map(c => <button key={c} className={c === cat ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</nav>}
     {products.length === 0 && <div className="empty">The shop is empty right now. Check back soon!</div>}
@@ -74,16 +76,35 @@ const isChart = (p: string) => /size-chart/i.test(p);
 const SW: Record<string, string> = { black: '#141214', white: '#ffffff', oat: '#d4c3b5', purple: '#3f2141', grey: '#8d8a90', gray: '#8d8a90', pink: '#d77f8b', red: '#c0392b', blue: '#2c4f8a', navy: '#1d2a44', gold: '#c9a24b' };
 const swatch = (c: string) => { const cs = c.toLowerCase().split(/\s+/).map(w => SW[w]).filter(Boolean); return cs.length ? (cs.length === 1 ? cs[0] : `linear-gradient(135deg, ${cs.map((x, i) => `${x} ${Math.round(i / cs.length * 100)}% ${Math.round((i + 1) / cs.length * 100)}%`).join(', ')})`) : '#ccc'; };
 
+const wasOf = (p: Product) => { const w = Math.max(0, ...p.variants.map(x => Number(x.compare_php ?? 0))); return w > Math.min(...p.variants.map(x => Number(x.price_php))) ? w : null; };
+
+// The featured product, as a big banner under the shop header.
+function Featured({ p, onOpen }: { p: Product; onOpen: () => void }) {
+  const ph = [...new Set(p.variants.flatMap(pics))].filter(x => !isChart(x));
+  const price = Math.min(...p.variants.map(x => Number(x.price_php))), was = wasOf(p);
+  const colours = [...new Set(p.variants.map(x => x.color ?? ''))].filter(Boolean);
+  return <section className="featured" aria-label={`Featured: ${p.name}`}>
+    <button className="featured-img" onClick={onOpen} aria-label={`Open ${p.name}`}>{ph.slice(0, 2).map(x => <img key={x} src={photo(x)} alt="" />)}</button>
+    <div className="featured-info">
+      <span className="featured-kicker">Featured{p.variants.every(x => !x.preorder) ? ' · In stock now' : ''}</span>
+      <h2 className="featured-name">{p.name}</h2>
+      {p.line && <span className="tile-line">{p.line}{colours.length ? ' · ' + colours.join(', ') : ''}</span>}
+      <div className="featured-price">{was && <s>{peso(was)}</s>}<b>{peso(price)}</b>{p.variants.some(x => x.free_shipping) && <span className="pill ok">+ FREE shipping</span>}</div>
+      <button className="btn big" onClick={onOpen}>Shop now</button>
+    </div>
+  </section>;
+}
+
 function Tile({ p, onOpen }: { p: Product; onOpen: () => void }) {
   const colours = [...new Set(p.variants.map(x => x.color ?? ''))].filter(Boolean);
   const ph = [...new Set(p.variants.flatMap(pics))].filter(x => !isChart(x));
   const prices = [...new Set(p.variants.map(x => Number(x.price_php)))];
   return <button className="tile" onClick={onOpen} aria-label={`${p.line} ${p.name}`}>
     <span className="tile-img">{ph[0] ? <><img src={photo(ph[0])} alt="" loading="lazy" />{ph[1] && <img className="alt" src={photo(ph[1])} alt="" loading="lazy" />}</> : <span className="ph" />}
-      <span className="tile-tags">{p.variants.some(x => x.personalize_php != null) && <i className="gold">Name print</i>}</span></span>
+      <span className="tile-tags">{p.variants.some(x => Number(x.compare_php) > Number(x.price_php)) && <i className="gold">Sale</i>}{p.variants.some(x => x.free_shipping) && <i>Free shipping</i>}{p.variants.some(x => x.personalize_php != null) && <i className="gold">Name print</i>}</span></span>
     {p.line && <span className="tile-line">{p.line}</span>}
     <span className="tile-name">{p.name}</span>
-    <span className="tile-row"><b>{prices.length > 1 ? `From ${peso(Math.min(...prices))}` : peso(prices[0])}</b>
+    <span className="tile-row"><b>{wasOf(p) ? <s className="was">{peso(wasOf(p)!)}</s> : null}{prices.length > 1 ? `From ${peso(Math.min(...prices))}` : peso(prices[0])}</b>
       {colours.length > 1 && <span className="dots-sw">{colours.slice(0, 5).map(c => <i key={c} style={{ background: swatch(c) }} title={c} />)}</span>}</span>
   </button>;
 }
@@ -124,7 +145,7 @@ function ProductView({ p, onClose, add }: { p: Product; onClose: () => void; add
       <div className="pview-info">
         {p.line && <div className="tile-line">{p.line}</div>}
         <h2 className="pview-name">{p.name}</h2>
-        <div className="pview-price">{peso(v.price_php)}{v.preorder && <span className="pill warn">Pre-order</span>}</div>
+        <div className="pview-price">{Number(v.compare_php) > Number(v.price_php) && <s className="was">{peso(v.compare_php!)}</s>}{peso(v.price_php)}{v.free_shipping && <span className="pill ok">Free shipping</span>}{v.preorder && <span className="pill warn">Pre-order</span>}</div>
         {colours.filter(Boolean).length > 0 && <div className="opt"><span className="optl">Colour · <b>{colour}</b></span>
           <div className="swatches">{colours.map(c => <button type="button" key={c} className={'swatch' + (c === colour ? ' on' : '')} style={{ background: swatch(c) }} title={c} aria-label={c} onClick={() => pickColour(c)} />)}</div></div>}
         {v.description && <p className="pview-desc">{v.description}</p>}
@@ -148,7 +169,9 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
     const { data } = await supabase.from('app_settings').select('value').eq('key', 'delivery_fees').maybeSingle();
     try { return JSON.parse(data?.value ?? '{}') as Record<string, number>; } catch { return {}; }
   }).data ?? {};
-  const fee = v.fulfillment === 'Pickup' ? 0 : Number(fees[v.fulfillment] ?? 0);
+  // Every item ships free: delivery costs nothing, and "Delivery" is offered even when no delivery areas are set up.
+  const allFree = lines.length > 0 && lines.every(l => l.free_shipping);
+  const fee = v.fulfillment === 'Pickup' || allFree ? 0 : Number(fees[v.fulfillment] ?? 0);
   const delivery = v.fulfillment !== 'Pickup';
   async function place() {
     if (delivery && !v.address.trim()) return setMsg('Enter the delivery address.');
@@ -169,7 +192,8 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
       <div className="field"><label htmlFor="c-m">Mobile</label><input id="c-m" type="tel" value={v.mobile} onChange={e => set('mobile', e.target.value)} autoComplete="tel" /></div>
       <div className="field"><label htmlFor="c-f">Pickup or delivery</label><select id="c-f" value={v.fulfillment} onChange={e => set('fulfillment', e.target.value)}>
         <option value="Pickup">Pickup at the studio · free</option>
-        {Object.entries(fees).map(([k, p]) => <option key={k} value={k}>{k} · {peso(p)}</option>)}</select></div>
+        {allFree && !Object.keys(fees).length && <option value="Delivery">Delivery · FREE shipping</option>}
+        {Object.entries(fees).map(([k, p]) => <option key={k} value={k}>{k} · {allFree ? 'FREE shipping' : peso(p)}</option>)}</select></div>
       {delivery && <div className="field full"><label htmlFor="c-a">Delivery address</label><textarea id="c-a" rows={2} value={v.address} onChange={e => set('address', e.target.value)} autoComplete="street-address" /></div>}
     </div>
     {fee > 0 && <div className="row small"><span className="grow">Delivery fee</span><b>{peso(fee)}</b></div>}

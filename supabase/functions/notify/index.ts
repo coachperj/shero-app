@@ -167,25 +167,40 @@ ${row('Subtotal', peso(total))}${paid > 0 ? row('Paid', '\u2212 ' + peso(paid)) 
   return { no, html, text, bal, subject: `Your SHERO studio rental invoice: ${peso(bal)}` };
 }
 
-async function sendEmail(to: string[], subject: string, text: string, bcc = false, opts: { heading?: string; cta?: Cta; hero?: string; html?: string; look?: Look; replyTo?: string } = {}) {
+// Who an email went to, for the subject of the studio's copy: the member's name when the address belongs to a student's family or a coach.
+async function nameFor(email: string) {
+  const e = email.toLowerCase().replace(/[^\w.@+-]/g, '');
+  if (!e) return email;
+  const { data: st } = await db.from('students').select('name').or(`guardian_emails.cs.{${e}},student_emails.cs.{${e}}`).eq('active', true).limit(3);
+  if (st?.length) return st.map(x => x.name).join(', ');
+  const { data: co } = await db.from('coaches').select('name').ilike('email', e).limit(1);
+  return co?.[0]?.name ? 'Coach ' + co[0].name : email;
+}
+
+async function sendEmail(to: string[], subject: string, text: string, bcc = false, opts: { heading?: string; cta?: Cta; hero?: string; html?: string; look?: Look; replyTo?: string; who?: string } = {}) {
   const RT = opts.replyTo ?? REPLY_TO;
   if (!gmail && !RESEND) return { ok: false, reason: 'no-email-sender' };
   const html = opts.html ?? branded(opts.heading ?? subject, text, opts.cta, opts.hero, opts.look);
+  const send = async (rcpt: string[], hidden: boolean, subj: string) => {
+    if (gmail) { await gmail.sendMail({ from: FROM, replyTo: RT, ...(hidden ? { to: GMAIL_USER, bcc: rcpt } : { to: rcpt }), subject: subj, text: plain(text), html }); return; }
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST', headers: { Authorization: `Bearer ${RESEND}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from: FROM, reply_to: RT, ...(hidden ? { to: [FROM.match(/<(.+)>/)?.[1] ?? FROM], bcc: rcpt } : { to: rcpt }), subject: subj, text: plain(text), html }),
+    });
+    if (!r.ok) throw new Error(await r.text());
+  };
   let sent = 0;
   for (let i = 0; i < to.length; i += 49) {
     const chunk = to.slice(i, i + 49);
-    const copy = i === 0 && ARCHIVE && !to.some(e => e.toLowerCase() === ARCHIVE) ? [ARCHIVE] : [];
-    if (gmail) {
-      try { await gmail.sendMail({ from: FROM, replyTo: RT, ...(bcc ? { to: GMAIL_USER, bcc: [...chunk, ...copy] } : { to: chunk, ...(copy.length ? { bcc: copy } : {}) }), subject, text: plain(text), html }); }
-      catch (e) { return { ok: false, reason: String(e), sent }; }
-      sent += chunk.length; continue;
-    }
-    const r = await fetch('https://api.resend.com/emails', {
-      method: 'POST', headers: { Authorization: `Bearer ${RESEND}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify(bcc ? { from: FROM, reply_to: RT, to: [FROM.match(/<(.+)>/)?.[1] ?? FROM], bcc: [...chunk, ...copy], subject, text: plain(text), html } : { from: FROM, reply_to: RT, to: chunk, ...(copy.length ? { bcc: copy } : {}), subject, text: plain(text), html }),
-    });
-    if (!r.ok) return { ok: false, reason: await r.text(), sent };
+    try { await send(chunk, bcc, subject); } catch (e) { return { ok: false, reason: String(e instanceof Error ? e.message : e), sent }; }
     sent += chunk.length;
+  }
+  // The studio keeps its own copy, with who it went to in the subject (e.g. "Welcome to the SHERO app · JUAN DELA CRUZ").
+  if (ARCHIVE && sent && !to.some(e => e.toLowerCase() === ARCHIVE)) {
+    try {
+      const who = opts.who ?? (to.length > 1 ? `${to.length} recipients` : await nameFor(to[0]));
+      await send([ARCHIVE], false, `${subject} · ${who}`);
+    } catch { /* the family's email went out; a missing studio copy is not an error */ }
   }
   return { ok: true, sent };
 }
@@ -498,7 +513,7 @@ Deno.serve(async req => {
         const items = o.items as { qty: number; name: string; price: number }[];
         const lines = items.map(i => `${i.qty}× ${i.name} · ${peso(i.qty * i.price)}`).join('\n');
         const text = `Hi ${o.name},\n\nThank you for your SHERO order! Here's your summary.\n\nPlease pay within 3 days, then send your payment screenshot using the button below. We'll let you know when it's ready.\n\nThank you,\nSHERO`;
-        const r = await sendEmail([o.email], 'Your SHERO order', text + `\n\n${lines}\nTotal: ${peso(o.total_php)}`, false, { heading: 'Thank you for your order!', cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` },
+        const r = await sendEmail([o.email], 'Your SHERO order', text + `\n\n${lines}\nTotal: ${peso(o.total_php)}`, false, { who: o.name, heading: 'Thank you for your order!', cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` },
           look: { eyebrow: 'Order', rows: [...items.map(i => [`${i.qty} × ${i.name}`, peso(i.qty * i.price)] as [string, string]), ['Fulfilment', String(o.fulfillment ?? '')]], total: ['Total', peso(o.total_php)] }, html: undefined });
         if (r.ok) await db.from('merch_orders').update({ invoice_status: 'Sent ' + new Date().toISOString().slice(0, 10) }).eq('id', o.id);
         if (!staff) await push(await roleEmails(['admin']), 'New shop order', `${o.name} · ${peso(o.total_php)}`, '/admin/merch?t=Orders&v=To+check');
@@ -520,7 +535,7 @@ Deno.serve(async req => {
         const m = M[o.status]; if (!m) return json({ ok: false, reason: 'no-email-for-status' });
         const items = o.items as { qty: number; name: string; price: number }[];
         const note = o.notes ? `\n\nNote from SHERO: ${o.notes}` : '';
-        const r = await sendEmail([o.email], `Your SHERO order · ${m[0]}`, `Hi ${o.name},\n\n${m[2]}${note}\n\nThank you,\nSHERO`, false, { heading: m[1],
+        const r = await sendEmail([o.email], `Your SHERO order · ${m[0]}`, `Hi ${o.name},\n\n${m[2]}${note}\n\nThank you,\nSHERO`, false, { who: o.name, heading: m[1],
           cta: { label: 'View your order', url: `${APP}/shop/order/${o.id}` },
           look: { eyebrow: 'Order · ' + m[0], rows: [...items.map(i => [`${i.qty} × ${i.name}`, peso(i.qty * i.price)] as [string, string]), ['Fulfilment', String(o.fulfillment ?? '')]], total: ['Total', peso(o.total_php)] } });
         if (r.ok) await db.from('merch_orders').update({ status_emailed: o.status }).eq('id', o.id);
@@ -533,7 +548,7 @@ Deno.serve(async req => {
         const who = [g.first_name, g.last_name].filter(Boolean).join(' ');
         const text = `Hi,\n\nThank you for registering with SHERO! We've received ${who}'s registration${g.proof_path ? ' and your payment screenshot' : ''}. Our team will check it shortly.\n\nWe'll email you as soon as the enrolment is confirmed.\n\nThank you,\nSHERO`;
         const signed = g.waiver_name ? `\n\n**Your signed SHERO agreement and waiver**\nSigned by ${g.waiver_name} on ${new Date(g.waiver_signed_at ?? Date.now()).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'long', timeStyle: 'short' })} for ${who}.\n\n${g.waiver_text ?? ''}` : '';
-        const r = await sendEmail([g.email], 'SHERO registration received', text + `\n\nPackage: ${g.package ?? ''}\nPreferred start: ${g.preferred_start ?? ''}` + signed, false, { heading: `Welcome to SHERO, ${g.first_name ?? who}!`,
+        const r = await sendEmail([g.email], 'SHERO registration received', text + `\n\nPackage: ${g.package ?? ''}\nPreferred start: ${g.preferred_start ?? ''}` + signed, false, { who, heading: `Welcome to SHERO, ${g.first_name ?? who}!`,
           look: { eyebrow: 'Registration', banner: { emoji: '🥋', kicker: 'Registration received', title: 'Welcome to the family' }, rows: [['Student', who], ['Package', String(g.package ?? '—')], ['Preferred start', String(g.preferred_start ?? '—')]] } });
         await db.from('registration_requests').update({ receipt_email_status: r.ok ? 'Sent' : 'Not sent' }).eq('id', g.id);
         await push(await roleEmails(['admin']), 'New registration', [g.first_name, g.last_name].filter(Boolean).join(' '), '/admin/members?t=Registrations');
@@ -551,7 +566,7 @@ Deno.serve(async req => {
         const who = [g.first_name, g.last_name].filter(Boolean).join(' ');
         const cls = (g.preferred_class_labels ?? []) as string[];
         const r = await sendEmail([g.email], `${g.first_name ?? who} is enrolled at SHERO!`, `Great news! **${who}** is now enrolled at SHERO Taekwondo.\n\n${cls.length ? 'Classes:\n' + cls.map(c => '- ' + c).join('\n') + '\n\n' : ''}${g.proof_path ? `We checked your payment for **${g.package ?? 'your package'}**. Thank you!\n\n` : ''}**Your SHERO app login:** tap the button below, then tap **Email me a link to set my password**. Use this email (${g.email}). You'll see the schedule, payments and updates there.${g.charge_id && !g.proof_path ? ' Your first invoice is in a separate email.' : ''}\n\nWhat to bring: water, a towel, and comfortable clothes (or your dobok).\n\nSee you on the mat!\nSHERO`, false,
-          { heading: `Welcome to the SHERO family, ${g.first_name ?? who}!`, cta: { label: 'Set up your app login', url: `${APP}/?email=${encodeURIComponent(g.email)}` },
+          { who, heading: `Welcome to the SHERO family, ${g.first_name ?? who}!`, cta: { label: 'Set up your app login', url: `${APP}/?email=${encodeURIComponent(g.email)}` },
             look: { eyebrow: 'Enrolment', banner: { emoji: '🎉', kicker: 'Enrolment confirmed', title: who }, rows: [['Student', who], ['Package', String(g.package ?? '—')], ['Start', String(g.preferred_start ?? 'Your first class')], ['Agreement', g.waiver_name ? `Signed by ${g.waiver_name}` : 'Not signed yet']] } });
         await push([g.email], 'Enrolment confirmed', `${who} is enrolled at SHERO.`, '/member/home');
         return json(r);
@@ -561,9 +576,9 @@ Deno.serve(async req => {
         if (!m || !await once(`contact:${b.id}`)) return json({ ok: true, already: true });
         const rows: [string, string][] = [['Name', m.name], ['Email', m.email], ['Viber / mobile', m.mobile ?? '—'], ['Topic', m.topic ?? '—']];
         const r = await sendEmail([REPLY_TO], `Website message from ${m.name}${m.topic ? ' · ' + m.topic : ''}`, `${m.message}\n\nReply to this email to answer ${m.name} directly.`, false,
-          { heading: `New message from ${m.name}`, replyTo: m.email, cta: { label: 'See it in the app', url: `${APP}/admin/members?t=Requests&v=Messages` }, look: { eyebrow: 'Contact us', rows } });
+          { who: m.name, heading: `New message from ${m.name}`, replyTo: m.email, cta: { label: 'See it in the app', url: `${APP}/admin/members?t=Requests&v=Messages` }, look: { eyebrow: 'Contact us', rows } });
         await sendEmail([m.email], 'We got your message · SHERO', `Hi ${String(m.name).split(' ')[0]},\n\nThank you for reaching out to SHERO! We received your message and will get back to you soon, usually within a day.\n\nYour message:\n${m.message}`, false,
-          { heading: 'Thanks for your message!', look: { eyebrow: 'Contact us' } });
+          { who: m.name, heading: 'Thanks for your message!', look: { eyebrow: 'Contact us' } });
         await push(await roleEmails(['admin']), 'New website message', `${m.name}${m.topic ? ' · ' + m.topic : ''}`, '/admin/members?t=Requests&v=Messages');
         return json(r);
       }
@@ -576,7 +591,7 @@ Deno.serve(async req => {
         const total = rs.reduce((n, x) => n + Number(x.total_php ?? 0), 0);
         const rows: [string, string][] = [['Name', r0.client_name], ['For', r0.activity ?? 'Studio rental'], [rs.length === 1 ? 'Date' : 'Dates', rs.map(x => fd(x.date)).join(', ').slice(0, 200)], ['Time', `${t12(r0.start_time)} to ${t12(r0.end_time)}`]];
         const r = await sendEmail([r0.requested_by], 'Studio rental received · SHERO', `Thank you for booking the SHERO studio!\n\nWe received your payment screenshot. We'll check it and email you the confirmation, usually within a day.\n\n**Where:** SHERO Taekwondo, BGC, Taguig. Please come on time and wear clean indoor shoes or go barefoot on the mat.`, false,
-          { heading: 'Your studio booking is in!', look: { eyebrow: 'Studio rental', rows, total: ['Paid', peso(total)] } });
+          { who: r0.client_name, heading: 'Your studio booking is in!', look: { eyebrow: 'Studio rental', rows, total: ['Paid', peso(total)] } });
         await push(await roleEmails(['admin']), 'New studio rental to confirm', `${r0.client_name} · ${fd(r0.date)}${rs.length > 1 ? ` + ${rs.length - 1} more` : ''}`, '/admin/schedule?t=Bookings');
         return json(r);
       }
@@ -603,25 +618,25 @@ Deno.serve(async req => {
         let r;
         if (ev === 'moved') {
           r = await sendEmail([t.email], `${first}'s trial class on ${when} is cancelled`, `Sorry! The class on ${when} was cancelled, so ${first}'s trial needs a new date. Your payment stays with the booking.\n\nPlease pick a new date using the button below.`, false,
-            { heading: 'Please pick a new date', cta: { label: 'Pick a new date', url: manage.url }, look: { eyebrow: 'Trial class', rows } });
+            { who: t.student_name, heading: 'Please pick a new date', cta: { label: 'Pick a new date', url: manage.url }, look: { eyebrow: 'Trial class', rows } });
           await push(await roleEmails(['admin']), 'Trial needs a new date', `${t.student_name} · class on ${when} was cancelled`, '/admin/members?t=Requests&v=Trials');
         } else if (ev === 'rescheduled') {
           r = await sendEmail([t.email], `New date for ${first}'s trial class · ${when}`, `${first}'s trial class is moved to the new date below. See you on the mat!\n\n${bring}`, false,
-            { heading: 'Your trial class is moved', cta: manage, look: { eyebrow: 'Trial class', rows } });
+            { who: t.student_name, heading: 'Your trial class is moved', cta: manage, look: { eyebrow: 'Trial class', rows } });
           await push(await roleEmails(['admin']), 'Trial class rescheduled', `${t.student_name} · now ${when}`, '/admin/members?t=Requests&v=Trials');
         } else if (t.status === 'For verification') {
           r = await sendEmail([t.email], `Trial class booked for ${first} · ${when}`, `Thank you for booking a trial class with SHERO!\n\nWe received your payment screenshot. We'll check it and email you the confirmation, usually within a day.\n\n${bring}`, false,
-            { heading: `${first}'s trial class is booked!`, cta: manage, look: { eyebrow: 'Trial class', rows, total: ['Paid', peso(t.amount_php)] } });
+            { who: t.student_name, heading: `${first}'s trial class is booked!`, cta: manage, look: { eyebrow: 'Trial class', rows, total: ['Paid', peso(t.amount_php)] } });
           await push(await roleEmails(['admin']), 'New trial class booking', `${t.student_name} · ${when}`, '/admin/members?t=Requests&v=Trials');
         } else if (t.status === 'Confirmed') {
           r = await sendEmail([t.email], `Confirmed: ${first}'s SHERO trial class · ${when}`, `Your payment is confirmed and ${first}'s trial class is all set. See you on the mat!\n\n${bring}`, false,
-            { heading: 'See you on the mat!', cta: manage, look: { eyebrow: 'Trial class', banner: { emoji: '🥋', kicker: 'Trial class confirmed', title: first }, rows, total: ['Paid', peso(t.amount_php)] } });
+            { who: t.student_name, heading: 'See you on the mat!', cta: manage, look: { eyebrow: 'Trial class', banner: { emoji: '🥋', kicker: 'Trial class confirmed', title: first }, rows, total: ['Paid', peso(t.amount_php)] } });
         } else if (t.status === 'Rejected') {
           r = await sendEmail([t.email], `About ${first}'s SHERO trial class`, `We couldn't match your payment for ${first}'s trial class on ${when}. Please reply to this email with your payment screenshot or reference number and we'll sort it out.`, false,
-            { heading: 'We could not confirm your payment', look: { eyebrow: 'Trial class', rows } });
+            { who: t.student_name, heading: 'We could not confirm your payment', look: { eyebrow: 'Trial class', rows } });
         } else if (t.status === 'Invited') {
           r = await sendEmail([t.email], `Ready to join SHERO, ${first}?`, `Thank you for trying a class with us! We loved having ${first} on the mat.\n\nTo keep training, register for regular classes and pick the package that fits you. It only takes a few minutes.\n\nSee you soon!\nSHERO`, false,
-            { heading: `Keep training with SHERO, ${first}!`, cta: { label: 'Register for classes', url: `${APP}/register` }, look: { eyebrow: 'Join SHERO' } });
+            { who: t.student_name, heading: `Keep training with SHERO, ${first}!`, cta: { label: 'Register for classes', url: `${APP}/register` }, look: { eyebrow: 'Join SHERO' } });
         } else return json({ ok: false, reason: 'nothing-to-send' });
         return json(r);
       }
@@ -677,7 +692,7 @@ Deno.serve(async req => {
         const inv = rentalInvoiceHtml(rs as Rent[], to, pi?.value ?? '');
         if (b.kind === 'rental-invoice-view') return json({ ok: true, html: inv.html, subject: inv.subject, no: inv.no });
         if (!/@/.test(to)) return json({ ok: false, reason: 'no-email' });
-        const r = await sendEmail([to], inv.subject, inv.text, false, { html: inv.html });
+        const r = await sendEmail([to], inv.subject, inv.text, false, { html: inv.html, who: rs[0].client_name });
         if (r.ok) await db.from('studio_rentals').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: to }).in('id', ids);
         return json(r);
       }
