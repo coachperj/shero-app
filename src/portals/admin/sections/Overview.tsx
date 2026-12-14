@@ -52,7 +52,7 @@ export default function Overview() {
     { n: data.n.links + data.n.cls + data.n.pkgs, label: 'family requests', to: '../members?t=Requests&v=Family+requests' },
     { n: data.n.privReq, label: 'private class requests', to: '../schedule?t=Bookings&v=Private+classes' },
     { n: data.n.leave + data.n.avail, label: 'coach leave and availability requests', to: '../coaches?t=Requests' },
-    { n: data.n.shop, label: 'shop payments to check', to: '../merch?t=Sales&v=Payment+proofs' },
+    { n: data.n.shop, label: 'shop payments to check', to: '../merch?t=Orders&v=To+check' },
     { n: data.n.proofs, label: 'tuition proofs (Finance)', to: '/finance' },
   ];
   return <>

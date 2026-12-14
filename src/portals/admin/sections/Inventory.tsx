@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { supabase } from '../../../lib/supabase';
 import { peso } from '../../../lib/format';
 import Dialog from '../../../components/Dialog';
@@ -23,16 +23,21 @@ export function groupStock(stock: StockRow[]) {
 
 export default function Inventory({ stock, onChange }: { stock: StockRow[]; onChange: () => void }) {
   const [q, setQ] = useState('');
+  const [show, setShow] = useState<'Selling' | 'Low stock' | 'Not selling'>('Selling');
   const [form, setForm] = useState<{ mode: 'new' | 'edit' | 'colour'; g?: Group } | null>(null);
   const groups = useMemo(() => groupStock(stock), [stock]);
-  const shown = groups.filter(g => !q || (titleOf(g.first) + ' ' + g.rows.map(r => r.sku).join(' ')).toLowerCase().includes(q.toLowerCase()));
+  const selling = (g: Group) => g.rows.some(r => r.active);
+  const low = (g: Group) => g.rows.some(r => r.active && !r.preorder && r.available <= Number(r.low_stock ?? 0));
+  const n = { Selling: groups.filter(selling).length, 'Low stock': groups.filter(low).length, 'Not selling': groups.filter(g => !selling(g)).length };
+  const shown = groups.filter(g => (show === 'Selling' ? selling(g) : show === 'Low stock' ? low(g) : !selling(g)) && (!q || (titleOf(g.first) + ' ' + g.rows.map(r => r.sku).join(' ')).toLowerCase().includes(q.toLowerCase())));
   return <>
     <div className="toolbar">
-      <h3 className="h3 grow">Products</h3>
+      <div className="seg grow" role="tablist">{(['Selling', 'Low stock', 'Not selling'] as const).map(v =>
+        <button key={v} role="tab" aria-selected={v === show} className={v === show ? 'on' : ''} onClick={() => setShow(v)}>{v}{n[v] ? <span className="cnt">{n[v]}</span> : null}</button>)}</div>
       <input className="search" type="search" placeholder="Search" value={q} onChange={e => setQ(e.target.value)} aria-label="Search products" />
       <button className="btn sm" onClick={() => setForm({ mode: 'new' })}><Icon name="plus" size={16} />Product</button>
     </div>
-    {shown.length === 0 && <div className="card"><div className="empty">No products yet. Tap "+ Product" to add one.</div></div>}
+    {shown.length === 0 && <div className="card"><div className="empty">{show === 'Low stock' ? 'Everything in stock is above its low-stock level.' : show === 'Not selling' ? 'Every product is on sale.' : 'No products yet. Tap "+ Product" to add one.'}</div></div>}
     {shown.map(g => <ProductCard key={g.key} g={g} onEdit={() => setForm({ mode: 'edit', g })} onColour={() => setForm({ mode: 'colour', g })} onChange={onChange} />)}
     {form && <ProductForm mode={form.mode} g={form.g} existing={stock} onClose={() => setForm(null)} onSaved={() => { setForm(null); onChange(); }} />}
   </>;
@@ -43,6 +48,8 @@ function ProductCard({ g, onEdit, onColour, onChange }: { g: Group; onEdit: () =
   const rows = g.rows.filter(r => r.active);
   const [adj, setAdj] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
+  const [hist, setHist] = useState(false);
+  const isLow = rows.some(r => !r.preorder && r.available <= Number(r.low_stock ?? 0));
   const changes = Object.entries(adj).map(([sku, v]) => [sku, Math.trunc(Number(v))] as const).filter(([, n]) => n);
   const total = rows.reduce((s, r) => s + r.available, 0);
   async function save() {
@@ -62,21 +69,36 @@ function ProductCard({ g, onEdit, onColour, onChange }: { g: Group; onEdit: () =
       <div className="grow">
         <b className="prodtitle">{titleOf(f)}</b>
         <div className="small">{peso(f.price_php)}{f.personalize_php ? ` · name printing +${peso(f.personalize_php)}` : ''} · {total} available</div>
-        <div className="pills">{f.preorder && <span className="pill n">Pre-order</span>}{!rows.length && <span className="pill warn">Not selling</span>}</div>
+        <div className="pills">{f.preorder && <span className="pill n">Pre-order</span>}{!rows.length && <span className="pill warn">Not selling</span>}{isLow && <span className="pill bad">Low stock</span>}</div>
       </div>
-      <div className="btns"><button className="btn ghost sm" onClick={onColour}><Icon name="plus" size={14} />Colour</button><button className="btn ghost sm" onClick={onEdit}>Edit</button></div>
+      <div className="btns"><button className="btn ghost sm" onClick={() => setHist(true)}>History</button><button className="btn ghost sm" onClick={onColour}><Icon name="plus" size={14} />Colour</button><button className="btn ghost sm" onClick={onEdit}>Edit</button></div>
     </div>
     {rows.length > 0 && <div className="sizegrid">
       {rows.map(r => { const low = r.available <= Number(r.low_stock ?? 0); return <div key={r.sku} className={'sizecell' + (low ? ' low' : '')}>
         <span className="sz">{r.size || 'One size'}</span>
         <b className="av">{r.available}</b>
-        <span className="rs">{r.reserved ? `${r.reserved} held · ` : ''}{r.sold} sold</span>
+        <span className="rs">{!r.preorder && r.available <= 0 ? 'Sold out · ' : ''}{r.reserved ? `${r.reserved} held · ` : ''}{r.sold} sold</span>
         <input type="number" inputMode="numeric" placeholder="±" aria-label={`Add or remove stock, ${r.size}`} value={adj[r.sku] ?? ''} onChange={e => setAdj({ ...adj, [r.sku]: e.target.value })} />
       </div>; })}
     </div>}
     {changes.length > 0 && <div className="row"><span className="small grow">{changes.map(([sku, n]) => `${g.rows.find(x => x.sku === sku)?.size}: ${n > 0 ? '+' : ''}${n}`).join(' · ')}</span>
       <button className="btn ghost sm" onClick={() => setAdj({})}>Clear</button><button className="btn sm" disabled={busy} onClick={save}>{busy ? 'Saving…' : 'Save stock'}</button></div>}
+    {hist && <StockHistory g={g} onClose={() => setHist(false)} />}
   </div>;
+}
+
+// Stock received and removed for one product (all its sizes).
+function StockHistory({ g, onClose }: { g: Group; onClose: () => void }) {
+  const [rows, setRows] = useState<Record<string, any>[] | null>(null);
+  useEffect(() => { supabase.from('merch_stock_moves').select('*').in('sku', g.rows.map(r => r.sku)).order('created_at', { ascending: false }).limit(200).then(({ data }) => setRows(data ?? [])); }, [g]);
+  const size = (sku: string) => g.rows.find(r => r.sku === sku)?.size || 'One size';
+  return <Dialog title={`Stock history · ${titleOf(g.first)}`} onClose={onClose}>
+    {!rows ? <div className="small">Loading…</div> : !rows.length ? <div className="empty">No stock changes recorded yet.</div> :
+      <div className="tblwrap"><table className="tbl"><thead><tr><th>When</th><th>Size</th><th className="num">Change</th><th>By</th></tr></thead><tbody>
+        {rows.map(r => <tr key={r.id}><td className="nowrap">{new Date(r.created_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' })}</td><td>{size(r.sku)}</td>
+          <td className="num"><b style={{ color: r.change < 0 ? 'var(--bad)' : 'var(--ok)' }}>{r.change > 0 ? '+' : ''}{r.change}</b></td><td className="muted">{r.by_email}</td></tr>)}
+      </tbody></table></div>}
+  </Dialog>;
 }
 
 const code = (s: string, n = 6) => s.toUpperCase().replace(/[^A-Z0-9 ]/g, '').trim().replace(/\s+/g, '').slice(0, n);

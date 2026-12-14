@@ -501,7 +501,7 @@ Deno.serve(async req => {
         const r = await sendEmail([o.email], 'Your SHERO order', text + `\n\n${lines}\nTotal: ${peso(o.total_php)}`, false, { heading: 'Thank you for your order!', cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` },
           look: { eyebrow: 'Order', rows: [...items.map(i => [`${i.qty} × ${i.name}`, peso(i.qty * i.price)] as [string, string]), ['Fulfilment', String(o.fulfillment ?? '')]], total: ['Total', peso(o.total_php)] }, html: undefined });
         if (r.ok) await db.from('merch_orders').update({ invoice_status: 'Sent ' + new Date().toISOString().slice(0, 10) }).eq('id', o.id);
-        if (!staff) await push(await roleEmails(['admin']), 'New shop order', `${o.name} · ${peso(o.total_php)}`, '/admin/merch?t=Orders');
+        if (!staff) await push(await roleEmails(['admin']), 'New shop order', `${o.name} · ${peso(o.total_php)}`, '/admin/merch?t=Orders&v=To+check');
         return json(r);
       }
       case 'order-status': { // staff: tell the customer their order is paid, ready, shipped, done or cancelled (once per status)

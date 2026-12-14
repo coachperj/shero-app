@@ -32,6 +32,8 @@ import Loading from '../../components/Loading';
 import Icon from '../../components/Icon';
 import { Payroll } from '../admin/sections/Coaches';
 import { notify } from '../../lib/notify';
+import { postMerch, openShopProof } from '../../lib/merch';
+import { useSearchParams } from 'react-router-dom';
 
 // Same sections as the old Finance portal.
 export default function FinancePortal() {
@@ -104,7 +106,7 @@ function Attention({ today }: { today: string }) {
     <b>Needs attention</b>
     <div className="list">
       <a href="/finance/proofs" className="item"><span className="badge num" style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, color: data.proofs ? 'var(--gold-ink)' : 'var(--faint)' }}>{data.proofs}</span><span className="grow">tuition payment screenshots to check</span><span className="chev">›</span></a>
-      <a href="/admin/merch?t=Sales&v=Payment+proofs" className="item"><span className="badge num" style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, color: data.shop ? 'var(--gold-ink)' : 'var(--faint)' }}>{data.shop}</span><span className="grow">shop payments to check</span><span className="chev">›</span></a>
+      <a href="/finance/more?t=Merchandise&v=To+check" className="item"><span className="badge num" style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, color: data.shop ? 'var(--gold-ink)' : 'var(--faint)' }}>{data.shop}</span><span className="grow">shop payments to check</span><span className="chev">›</span></a>
       <div className="item"><span className="badge num" style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, color: data.rows.length ? 'var(--bad)' : 'var(--faint)' }}>{data.rows.length}</span><span className="grow">overdue invoices · <b style={{ color: data.rows.length ? 'var(--bad)' : undefined }}>{peso(total)}</b></span></div>
     </div>
     {data.rows.length > 0 && <div className="list">{shown.map(r => <div className="item" key={r.id} style={{ flexWrap: 'wrap' }}>
@@ -432,45 +434,40 @@ function More() {
   </>;
 }
 
+// Shop money only: payments to check, and what was sold in a date range (order handling stays in Admin → Merch).
 function MerchFinance() {
+  const [sp] = useSearchParams();
+  const [v, setV] = useState(sp.get('v') === 'To check' ? 'To check' : 'Sales');
+  const r = useRange();
   const items = (o: Row) => (o.items ?? []).map((i: Row) => `${i.qty}× ${i.name ?? i.sku}`).join(', ');
-  return <Records table="merch_orders" title="Shop orders" noAdd cacheKey="fin-merch" order={[{ col: 'created_at', asc: false }]}
-    fields={[{ key: 'status', label: 'Status', type: 'select', options: ['Awaiting payment', 'For verification', 'Paid', 'Ready for pickup', 'Shipped', 'Completed', 'Cancelled', 'Expired'] },
-      { key: 'payment_reference', label: 'Payment reference' }, { key: 'invoice_status', label: 'Invoice status' }]}
-    search={r => [r.name, r.email, r.status].join(' ')}
-    actions={(r, reload) => <>
-      {r.proof_path && <button className="btn ghost sm" onClick={() => openProof(r.proof_path)}>Proof</button>}
-      {['Awaiting payment', 'For verification'].includes(r.status) && <button className="btn ghost sm" onClick={async () => {
-        const x = await notify({ kind: 'order', id: r.id });
-        if (!x.ok && x.reason === 'no-email-sender') {
-          await supabase.from('merch_orders').update({ invoice_status: 'Sent ' + manilaToday() }).eq('id', r.id);
-          location.href = `mailto:${encodeURIComponent(r.email)}?subject=${encodeURIComponent('SHERO shop order')}&body=${encodeURIComponent(`Hi ${r.name},\n\nYour order: ${items(r)}\nTotal: ${peso(r.total_php)}\n\nPlease pay and send your payment screenshot here:\n${location.origin}/shop/order/${r.id}\n\nThank you,\nSHERO`)}`;
-        } else if (!x.ok) alert(x.reason);
-        reload();
-      }}>Resend invoice</button>}
-      {r.status === 'For verification' && <>
-        <button className="btn sm" onClick={async () => { await postMerch(r); reload(); }}>Confirm deposit</button>
-        <button className="btn ghost sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Awaiting payment', proof_path: null }).eq('id', r.id); reload(); }}>Decline proof</button></>}
-      {['Paid', 'Completed', 'Ready for pickup', 'Shipped'].includes(r.status) && r.ledger_status !== 'Posted' && r.ledger_status !== 'No charge' &&
-        <button className="btn ghost sm" onClick={async () => { await postMerch(r); reload(); }}>Post to ledger</button>}
-    </>}
-    columns={[
-      { label: 'Date', render: r => String(r.created_at).slice(0, 10), className: 'nowrap' },
-      { label: 'Customer', render: r => <><b>{r.name}</b><div className="muted">{r.email}{r.mobile ? ' · ' + r.mobile : ''}</div></> },
-      { label: 'Items', render: r => <div style={{ minWidth: 160 }}>{items(r)}<div className="muted">{r.fulfillment}</div></div> },
-      { label: 'Total', render: r => peso(r.total_php), className: 'num' },
-      { label: 'Status', render: r => <><Status s={r.status} />{r.invoice_status && <div className="muted">Invoice: {r.invoice_status}</div>}</> },
-      { label: 'Ledger', render: r => <Status s={r.ledger_status ?? (['Paid', 'Completed'].includes(r.status) ? 'Not posted' : '')} /> },
-    ]} />;
-}
-// Confirming a shop deposit posts it as merchandise income, once.
-async function postMerch(r: Row) {
-  if (r.ledger_status !== 'Posted') {
-    const { error } = await supabase.from('finance_ledger').insert({ type: 'Other income', category: 'Merchandise', date: r.payment_date || manilaToday(),
-      description: `Shop order · ${r.name}`, amount_php: r.total_php, reference: r.payment_reference || r.id });
-    if (error) { await supabase.from('merch_orders').update({ ledger_status: 'Failed' }).eq('id', r.id); return alert(error.message); }
-  }
-  await supabase.from('merch_orders').update({ status: r.status === 'For verification' ? 'Paid' : r.status, ledger_status: 'Posted' }).eq('id', r.id);
+  const { data: tot } = useLoad(`fin-merch-tot:${r.from}:${r.to}`, async () => {
+    const { data } = await supabase.from('merch_orders').select('total_php,ledger_status').in('status', ['Paid', 'Ready for pickup', 'Shipped', 'Completed']).gte('payment_date', r.from).lte('payment_date', r.to);
+    return { sum: (data ?? []).reduce((n, o) => n + Number(o.total_php), 0), n: data?.length ?? 0, missing: (data ?? []).filter(o => Number(o.total_php) > 0 && !['Posted', 'No charge'].includes(o.ledger_status)).length };
+  });
+  const cols = [
+    { label: 'Paid on', render: (o: Row) => o.payment_date ?? String(o.created_at).slice(0, 10), className: 'nowrap' },
+    { label: 'Customer', render: (o: Row) => <><b>{o.name}</b><div className="muted">{/\.local$/.test(o.email ?? '') ? 'Walk-in' : o.email}</div></> },
+    { label: 'Items', render: (o: Row) => <div style={{ minWidth: 160 }}>{items(o)}</div> },
+    { label: 'Total', render: (o: Row) => <b>{peso(o.total_php)}</b>, className: 'num' },
+    { label: 'Paid by', render: (o: Row) => o.payment_reference },
+  ];
+  return <>
+    <div className="seg" role="tablist">{['Sales', 'To check'].map(x => <button key={x} role="tab" aria-selected={x === v} className={x === v ? 'on' : ''} onClick={() => setV(x)}>{x}</button>)}</div>
+    {v === 'To check' ? <Records key="chk" table="merch_orders" title="Shop payments to check" noAdd noEdit fields={[]} cacheKey="fin-merch-chk"
+      filter={q => q.eq('status', 'For verification')} order={[{ col: 'created_at' }]} empty="No shop payments waiting for checking."
+      actions={(o, reload) => <>
+        <button className="btn ghost sm" onClick={() => openShopProof(o.proof_path)}>Screenshot</button>
+        <button className="btn sm" onClick={async () => { await postMerch(o); reload(); }}>Confirm paid</button>
+        <button className="btn ghost sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Awaiting payment' }).eq('id', o.id); reload(); }}>Reject</button></>}
+      columns={cols} />
+    : <>{r.ui}
+      {tot && <div className="small">{tot.n} paid order{tot.n === 1 ? '' : 's'} · <b>{peso(tot.sum)}</b>{tot.missing ? ` · ${tot.missing} not in the ledger yet` : ''}</div>}
+      <Records key={'s' + r.from + r.to} table="merch_orders" title="Shop sales" noAdd noEdit fields={[]} cacheKey={`fin-merch:${r.from}:${r.to}`}
+        filter={q => q.in('status', ['Paid', 'Ready for pickup', 'Shipped', 'Completed']).gte('payment_date', r.from).lte('payment_date', r.to)} order={[{ col: 'payment_date', asc: false }]}
+        empty="No shop sales in these dates." search={o => [o.name, o.email, o.payment_reference].join(' ')}
+        actions={(o, reload) => Number(o.total_php) > 0 && !['Posted', 'No charge'].includes(o.ledger_status) ? <button className="btn ghost sm" onClick={async () => { await postMerch(o, o.status); reload(); }}>Add to ledger</button> : null}
+        columns={[...cols, { label: 'Ledger', render: (o: Row) => <Status s={o.ledger_status === 'No charge' ? 'Free' : o.ledger_status === 'Posted' ? 'Posted' : 'Not posted'} /> }]} /></>}
+  </>;
 }
 
 function useRange() {

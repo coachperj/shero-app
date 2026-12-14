@@ -11,7 +11,7 @@ import Dialog from '../components/Dialog';
 import { PublicFrame } from './Register';
 import PayInfo from '../components/PayInfo';
 
-type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; description?: string | null; preorder: boolean | null; personalize_php: number | null };
+type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; description?: string | null; preorder: boolean | null; personalize_php: number | null; soldout?: boolean };
 type Line = Item & { qty: number; personal: string };
 const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
 
@@ -20,7 +20,9 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
   const nav = useNavigate();
   const { data, error } = useLoad('shop', async () => {
     const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,product_type,description,price_php,photo_path,photo_paths,preorder,personalize_php').eq('active', true).order('product');
-    if (r.error) throw r.error; return r.data as Item[];
+    if (r.error) throw r.error;
+    const out = new Set(((await supabase.rpc('shop_sold_out')).data ?? []) as string[]);
+    return (r.data as Item[]).map(x => ({ ...x, soldout: out.has(x.sku) }));
   });
   // Cart key is the SKU, plus the printed name when the item is personalised.
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -107,14 +109,14 @@ function ProductView({ p, onClose, add }: { p: Product; onClose: () => void; add
   const colours = [...new Set(p.variants.map(x => x.color ?? ''))];
   const [colour, setColour] = useState(colours[0]);
   const sizes = p.variants.filter(x => (x.color ?? '') === colour);
-  const [sku, setSku] = useState(sizes.length === 1 ? sizes[0].sku : '');
+  const [sku, setSku] = useState(sizes.length === 1 && !sizes[0].soldout ? sizes[0].sku : '');
   const [nm, setNm] = useState(''); const [added, setAdded] = useState(false);
   const v = sizes.find(x => x.sku === sku) ?? sizes[0];
   const photos = [...new Set(sizes.flatMap(pics))];
-  const pickColour = (c: string) => { setColour(c); const s = p.variants.filter(x => (x.color ?? '') === c); const same = s.find(x => x.size === p.variants.find(y => y.sku === sku)?.size); setSku(same?.sku ?? (s.length === 1 ? s[0].sku : '')); };
+  const pickColour = (c: string) => { setColour(c); const s = p.variants.filter(x => (x.color ?? '') === c); const same = s.find(x => x.size === p.variants.find(y => y.sku === sku)?.size); setSku(same && !same.soldout ? same.sku : s.length === 1 && !s[0].soldout ? s[0].sku : ''); };
   const kids = sizes.filter(x => /^kids/i.test(x.size ?? '')), adults = sizes.filter(x => !/^kids/i.test(x.size ?? ''));
   const sizeRow = (label: string, list: Item[]) => list.length > 0 && <div className="sizerow">{kids.length > 0 && <span className="optl">{label}</span>}
-    <div className="optchips">{list.map(x => <button type="button" key={x.sku} className={'ochip' + (x.sku === sku ? ' on' : '')} onClick={() => setSku(x.sku)}>{(x.size ?? 'One size').replace(/^(Kids|Adult) /, '')}</button>)}</div></div>;
+    <div className="optchips">{list.map(x => <button type="button" key={x.sku} className={'ochip' + (x.sku === sku ? ' on' : '')} disabled={x.soldout} title={x.soldout ? 'Sold out' : undefined} style={x.soldout ? { opacity: .4, textDecoration: 'line-through' } : undefined} onClick={() => setSku(x.sku)}>{(x.size ?? 'One size').replace(/^(Kids|Adult) /, '')}</button>)}</div></div>;
   return <div className="scrim pview-scrim" onClick={onClose}>
     <div className="pview" role="dialog" aria-modal="true" aria-label={`${p.line} ${p.name}`} onClick={e => e.stopPropagation()}>
       <button className="pview-x" aria-label="Close" onClick={onClose}>×</button>
@@ -130,7 +132,7 @@ function ProductView({ p, onClose, add }: { p: Product; onClose: () => void; add
         {v.personalize_php != null && <div className="opt"><span className="optl">Name on the back · +{peso(v.personalize_php)} (optional)</span>
           <input className="nameprint" aria-label="Name to print" placeholder="e.g. COACH PAULINE" maxLength={20} value={nm} onChange={e => setNm(e.target.value.replace('|', '').toUpperCase())} /></div>}
         <button className="btn big" disabled={!sku} onClick={() => { add(nm.trim() && v.personalize_php != null ? `${sku}|${nm.trim().toUpperCase()}` : sku); setNm(''); setAdded(true); setTimeout(() => { setAdded(false); onClose(); }, 700); }}>
-          {!sku ? 'Choose a size' : added ? '✓ Added to bag' : `Add to bag · ${peso(Number(v.price_php) + (nm.trim() && v.personalize_php ? Number(v.personalize_php) : 0))}`}</button>
+          {!sku ? (sizes.every(x => x.soldout) ? 'Sold out' : 'Choose a size') : added ? '✓ Added to bag' : `Add to bag · ${peso(Number(v.price_php) + (nm.trim() && v.personalize_php ? Number(v.personalize_php) : 0))}`}</button>
         <p className="small">{v.preorder ? 'Pre-order: made after payment, so it takes a little longer to arrive. ' : ''}You get the payment details right after you place your order.</p>
       </div>
     </div>

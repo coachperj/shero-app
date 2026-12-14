@@ -8,11 +8,16 @@ import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../compone
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
 import Inventory, { groupStock, photo, titleOf, type StockRow } from './Inventory';
+import Dialog from '../../../components/Dialog';
+import { manilaToday } from '../../../lib/format';
+import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS } from '../../../lib/merch';
 
-const TABS = ['Inventory', 'Sales'];
-const IV = ['All items', 'Low stock', 'Stock history'], SV = ['POS', 'Orders', 'Payment proofs'];
-const ALIAS: Alias = { POS: ['Sales', 'POS'], Orders: ['Sales', 'Orders'], 'Payment proofs': ['Sales', 'Payment proofs'], 'Low stock': ['Inventory', 'Low stock'], 'Stock history': ['Inventory', 'Stock history'] };
+const TABS = ['Orders', 'Inventory', 'Pre-orders', 'POS'];
+const OV = Object.keys(ORDER_VIEWS);
+// Old links (notifications, Finance dashboard) still land in the right place.
+const ALIAS: Alias = { Sales: ['Orders'], 'Payment proofs': ['Orders', 'To check'], 'Low stock': ['Inventory'], 'Stock history': ['Inventory'] };
 type Item = { sku: string; qty: number; price?: number; name?: string };
+const ACTIVE = ['Awaiting payment', 'For verification', 'Paid', 'Ready for pickup', 'Shipped'];
 
 // Stock left = received − sold − reserved (unpaid orders hold stock until they expire), same as the old shop.
 function useStock() {
@@ -35,55 +40,96 @@ const STATUS_MAIL = ['Paid', 'Ready for pickup', 'Shipped', 'Completed', 'Cancel
 
 export default function Merch() {
   const [t, setT] = useSubTab(TABS, ALIAS);
-  const [iv, setIv] = useView(IV, ALIAS); const [sv, setSv] = useView(SV, ALIAS);
+  const [ov, setOv] = useView(OV, ALIAS);
   const stock = useStock();
+  const counts = useLoad('merch-ord-counts', async () => {
+    const { data } = await supabase.from('merch_orders').select('status').in('status', ACTIVE);
+    const c: Record<string, number> = {};
+    for (const o of data ?? []) for (const [v, sts] of Object.entries(ORDER_VIEWS)) if (sts.includes(o.status)) c[v] = (c[v] ?? 0) + 1;
+    return c;
+  });
+  const [paying, setPaying] = useState<Row | null>(null);
+  const done = () => { stock.refresh(); counts.refresh(); };
   const avail = (sku: string) => stock.data?.find(s => s.sku === sku);
-  const itemsText = (items: Item[]) => (items ?? []).map(i => `${i.qty}× ${avail(i.sku)?.product ?? i.name ?? i.sku}${avail(i.sku)?.size ? ' ' + avail(i.sku)!.size : ''}`).join(', ');
+  const itemsText = (items: Item[]) => (items ?? []).map(i => `${i.qty}× ${avail(i.sku) ? titleOf(avail(i.sku)!) : i.name ?? i.sku}${avail(i.sku)?.size ? ' ' + avail(i.sku)!.size : ''}`).join(', ');
+  const tabCounts = { Orders: (counts.data?.['To check'] ?? 0) + (counts.data?.['To prepare'] ?? 0) };
   return <>
-    <div><div className="eyebrow">Merchandise</div><h2 className="h">{t === 'Inventory' ? (iv === 'All items' ? 'Inventory' : iv) : sv}</h2></div>
-    <SubTabs tabs={TABS} cur={t} set={setT} />
-    {t === 'Inventory' && <Views views={IV} cur={iv} set={setIv} />}
-    {t === 'Sales' && <Views views={SV} cur={sv} set={setSv} />}
-    {t === 'Inventory' && iv === 'All items' && (stock.data ? <Inventory stock={stock.data as StockRow[]} onChange={() => stock.refresh()} /> : <Loading error={stock.error} />)}
-    {t === 'Sales' && sv === 'POS' && (stock.data ? <POS stock={stock.data} onDone={() => stock.refresh()} /> : <Loading />)}
-    {t === 'Sales' && sv === 'Orders' && <Records table="merch_orders" title="Orders" fields={F.merch_orders} noAdd order={[{ col: 'created_at', asc: false }]} cacheKey="rec:orders"
-      afterSave={r => { stock.refresh(); if (STATUS_MAIL.includes(r.status)) notify({ kind: 'order-status', id: r.id }); }} search={r => [r.name, r.email, r.status, r.legacy_id].join(' ')}
-      columns={[
-        { label: 'Date', render: r => String(r.created_at).slice(0, 10), className: 'nowrap' },
-        { label: 'Customer', render: r => <><b>{r.name}</b><div className="muted">{r.email}</div></> },
-        { label: 'Items', render: r => itemsText(r.items) },
-        { label: 'Total', render: r => peso(r.total_php), className: 'num' },
-        { label: 'Fulfilment', render: r => r.fulfillment },
-        { label: 'Status', render: r => <Status s={r.status} /> },
-      ]} />}
-    {t === 'Sales' && sv === 'Payment proofs' && <Records table="merch_orders" title="Shop payments to check" noAdd fields={F.merch_orders} cacheKey="rec:mproofs"
-      filter={q => q.eq('status', 'For verification')} order={[{ col: 'created_at' }]} empty="No shop payments waiting for checking."
-      actions={(r, reload) => <>
-        <button className="btn sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Paid' }).eq('id', r.id); notify({ kind: 'order-status', id: r.id }); reload(); stock.refresh(); }}>Confirm paid</button>
-        <button className="btn ghost sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Awaiting payment' }).eq('id', r.id); reload(); }}>Reject</button></>}
-      columns={[
-        { label: 'Customer', render: r => <b>{r.name}</b> },
-        { label: 'Items', render: r => itemsText(r.items) },
-        { label: 'Total', render: r => peso(r.total_php), className: 'num' },
-        { label: 'Reference', render: r => r.payment_reference },
-        { label: 'Paid on', render: r => r.payment_date, className: 'nowrap' },
-      ]} />}
-    {t === 'Inventory' && iv === 'Low stock' && (stock.data ? <div className="card flush tblwrap">{(() => {
-      const low = stock.data.filter(s => s.active && s.available <= s.low_stock);
-      return low.length === 0 ? <div className="empty">Everything is above its low-stock level.</div> :
-        <table className="tbl"><thead><tr><th>Product</th><th>Variant</th><th>Available</th><th>Alert at</th></tr></thead><tbody>
-          {low.map(s => <tr key={s.sku}><td><b>{s.product}</b></td><td>{[s.variant, s.color, s.size].filter(Boolean).join(' · ')}</td>
-            <td className="num" style={{ color: 'var(--bad)' }}><b>{s.available}</b></td><td className="num">{s.low_stock}</td></tr>)}</tbody></table>;
-    })()}</div> : <Loading />)}
-    {t === 'Inventory' && iv === 'Stock history' && <Records table="merch_stock_moves" title="Stock received and removed" noAdd fields={[{ key: 'reason', label: 'Reason', full: true }]}
-      order={[{ col: 'created_at', asc: false }]} empty="No stock changes recorded yet."
-      columns={[
-        { label: 'When', render: r => new Date(r.created_at).toLocaleString('en-PH', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }), className: 'nowrap' },
-        { label: 'Item', render: r => { const s = avail(r.sku); return s ? `${s.product} ${[s.color, s.size].filter(Boolean).join(' ')}` : r.sku; } },
-        { label: 'Change', render: r => <b style={{ color: r.change < 0 ? 'var(--bad)' : 'var(--ok)' }}>{r.change > 0 ? '+' : ''}{r.change}</b>, className: 'num' },
-        { label: 'Reason', render: r => r.reason },
-        { label: 'By', render: r => <span className="muted">{r.by_email}</span> },
-      ]} />}
+    <div><div className="eyebrow">Merchandise</div><h2 className="h">{t === 'Orders' ? 'Orders' : t}</h2></div>
+    <SubTabs tabs={TABS} cur={t} set={setT} counts={tabCounts} />
+    {t === 'Orders' && <>
+      <Views views={OV} cur={ov} set={setOv} counts={counts.data ?? {}} />
+      <Records key={ov} table="merch_orders" title="Orders" fields={F.merch_orders} noAdd cacheKey={'rec:orders:' + ov}
+        filter={q => q.in('status', ORDER_VIEWS[ov])} order={[{ col: 'created_at', asc: ov !== 'Done' }]}
+        empty={{ 'To check': 'No payment screenshots to check.', 'To prepare': 'Nothing to prepare.', Ready: 'Nothing waiting for pickup or delivery.', Unpaid: 'No unpaid orders.', Done: 'No finished orders yet.' }[ov]}
+        afterSave={r => { done(); if (STATUS_MAIL.includes(r.status)) notify({ kind: 'order-status', id: r.id }); }} search={r => [r.name, r.email, r.status, r.legacy_id].join(' ')}
+        actions={(r, reload) => { const n = nextStep(r); const go = async (f: () => Promise<unknown>) => { await f(); reload(); done(); };
+          return <>
+            {r.status === 'For verification' && <>
+              <button className="btn ghost sm" onClick={() => openShopProof(r.proof_path)}>Screenshot</button>
+              <button className="btn sm" onClick={() => go(() => postMerch(r))}>Confirm paid</button>
+              <button className="btn ghost sm" onClick={() => go(async () => { await supabase.from('merch_orders').update({ status: 'Awaiting payment' }).eq('id', r.id); })}>Reject</button></>}
+            {r.status === 'Awaiting payment' && <>
+              <button className="btn sm" onClick={() => setPaying(r)}>Mark paid</button>
+              {!/\.local$/.test(r.email ?? '') && <button className="btn ghost sm" onClick={() => go(async () => { const x = await notify({ kind: 'order', id: r.id }); if (!x.ok) alert(x.reason); })}>Resend invoice</button>}</>}
+            {n && <button className="btn sm" onClick={() => go(() => moveOrder(r, n.status))}>{n.label}</button>}
+            {['Paid', 'Ready for pickup', 'Shipped', 'Completed'].includes(r.status) && Number(r.total_php) > 0 && !['Posted', 'No charge'].includes(r.ledger_status) &&
+              <button className="btn ghost sm" onClick={() => go(() => postMerch(r, r.status))}>Add to Finance</button>}
+          </>; }}
+        columns={[
+          { label: 'Date', render: r => String(r.created_at).slice(0, 10), className: 'nowrap' },
+          { label: 'Customer', render: r => <><b>{r.name}</b><div className="muted">{/\.local$/.test(r.email ?? '') ? 'Walk-in' : r.email}</div></> },
+          { label: 'Items', render: r => itemsText(r.items) },
+          { label: 'Total', render: r => peso(r.total_php), className: 'num' },
+          { label: 'Fulfilment', render: r => r.fulfillment },
+          { label: 'Status', render: r => <><Status s={r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now() ? 'Expired hold' : r.status} />{r.payment_reference && <div className="muted">{r.payment_reference}</div>}</> },
+        ]} />
+      {paying && <OrderPaid r={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); done(); }} />}
+    </>}
+    {t === 'Inventory' && (stock.data ? <Inventory stock={stock.data as StockRow[]} onChange={() => stock.refresh()} /> : <Loading error={stock.error} />)}
+    {t === 'Pre-orders' && (stock.data ? <PreOrders stock={stock.data as StockRow[]} /> : <Loading error={stock.error} />)}
+    {t === 'POS' && (stock.data ? <POS stock={stock.data} onDone={done} /> : <Loading />)}
+  </>;
+}
+
+// An unpaid order paid in person or by QR: record how, then it goes to Finance and the customer gets the "Paid" email.
+function OrderPaid({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: () => void }) {
+  const [method, setMethod] = useState('Cash'); const [ref, setRef] = useState(''); const [date, setDate] = useState(manilaToday()); const [busy, setBusy] = useState(false);
+  return <Dialog title={`Mark paid · ${r.name}`} onClose={onClose}>
+    <div className="form">
+      <div className="small">{peso(r.total_php)}</div>
+      <div className="field"><label htmlFor="op-m">Paid by</label><select id="op-m" value={method} onChange={e => setMethod(e.target.value)}><option>Cash</option><option>GCash</option><option>Bank transfer</option><option>Card</option></select></div>
+      <div className="field"><label htmlFor="op-r">Reference (optional)</label><input id="op-r" value={ref} onChange={e => setRef(e.target.value)} /></div>
+      <div className="field"><label htmlFor="op-d">Date paid</label><input id="op-d" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
+      <div className="row"><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn" disabled={busy} onClick={async () => { setBusy(true); const x = { ...r, payment_reference: method + (ref ? ' · ' + ref : ''), payment_date: date };
+          await supabase.from('merch_orders').update({ payment_reference: x.payment_reference, payment_date: date }).eq('id', r.id);
+          if (await postMerch(x)) onDone(); else setBusy(false); }}>{busy ? 'Saving…' : 'Mark paid'}</button></div>
+    </div>
+  </Dialog>;
+}
+
+// What to order from the supplier: pre-order items people have ordered, by product and size, minus stock on hand.
+function PreOrders({ stock }: { stock: StockRow[] }) {
+  const { data, error } = useLoad('merch-preorders', async () => (await supabase.from('merch_orders').select('status,expires_at,items').in('status', ['Awaiting payment', 'For verification', 'Paid'])).data ?? []);
+  if (!data) return <Loading error={error} />;
+  const by = new Map<string, { paid: number; unpaid: number }>();
+  const now = Date.now();
+  for (const o of data) {
+    if (o.status === 'Awaiting payment' && o.expires_at && Date.parse(o.expires_at) <= now) continue;
+    for (const it of (o.items ?? []) as Item[]) { const s = stock.find(x => x.sku === it.sku); if (!s?.preorder) continue;
+      const u = by.get(it.sku) ?? { paid: 0, unpaid: 0 }; u[o.status === 'Paid' ? 'paid' : 'unpaid'] += Number(it.qty); by.set(it.sku, u); }
+  }
+  const groups = groupStock(stock.filter(s => by.has(s.sku)));
+  if (!groups.length) return <div className="card"><div className="empty">No pre-orders waiting. When families order pre-order items, they add up here by size.</div></div>;
+  return <>
+    <p className="small">Paid orders are ready to order from the supplier. Unpaid ones are still waiting for payment. When the items arrive, add them as stock in Inventory, then mark the orders Ready for pickup.</p>
+    {groups.map(g => { const rows = g.rows.map(r => ({ r, ...by.get(r.sku)!, toOrder: Math.max(0, -r.available - (by.get(r.sku)!.unpaid)) }));
+      return <div className="card flush tblwrap" key={g.key}>
+        <div className="prodhead" style={{ padding: '12px 14px' }}>{g.first.photo_path ? <img className="thumb" alt="" src={photo(g.first.photo_path)} /> : <div className="thumb" />}<b className="grow">{titleOf(g.first)}</b>
+          <span className="small">{rows.reduce((n, x) => n + x.toOrder, 0)} to order</span></div>
+        <table className="tbl"><thead><tr><th>Size</th><th className="num">Paid</th><th className="num">Unpaid</th><th className="num">To order</th></tr></thead><tbody>
+          {rows.map(x => <tr key={x.r.sku}><td>{x.r.size || 'One size'}</td><td className="num">{x.paid}</td><td className="num muted">{x.unpaid}</td><td className="num"><b>{x.toOrder}</b></td></tr>)}
+        </tbody></table></div>; })}
   </>;
 }
 
@@ -101,15 +147,16 @@ function POS({ stock, onDone }: { stock: Row[]; onDone: () => void }) {
     const later = method === 'Pay later', free = method === 'Free / staff';
     if ((later || free) && !name.trim()) return setMsg('Enter who is taking the items.');
     setBusy(true);
-    const today = new Date().toISOString().slice(0, 10);
-    const { error } = await supabase.from('merch_orders').insert({ name: name || 'Walk-in', email: email || 'walk-in@shero.local', fulfillment: 'Pickup', items, total_php: free ? 0 : total,
+    const today = manilaToday();
+    const { data: row, error } = await supabase.from('merch_orders').insert({ name: name || 'Walk-in', email: email || 'walk-in@shero.local', fulfillment: 'Pickup', items, total_php: free ? 0 : total,
       status: later ? 'Awaiting payment' : 'Completed', expires_at: null,
       ledger_status: free ? 'No charge' : null, notes: free ? `Free / staff. Value ${peso(total)}.${ref ? ' ' + ref : ''}` : later ? `Pay later.${ref ? ' ' + ref : ''}` : null,
-      payment_reference: later || free ? null : `${method}${ref ? ' · ' + ref : ''}`, payment_date: later || free ? null : today });
+      payment_reference: later || free ? null : `${method}${ref ? ' · ' + ref : ''}`, payment_date: later || free ? null : today }).select().single();
+    if (!error && row && !later && !free) await postMerch(row, 'Completed'); // paid now: goes straight into Finance as merchandise income
     setBusy(false);
     if (error) return setMsg(error.message);
     setCart({}); setName(''); setEmail(''); setRef('');
-    setMsg(later ? `Recorded. ${name} owes ${peso(total)}; it shows in Orders as Awaiting payment.` : free ? `Recorded as free (value ${peso(total)}).` : `Sold for ${peso(total)}.`); onDone();
+    setMsg(later ? `Recorded. ${name} owes ${peso(total)}; it shows in Orders as Awaiting payment.` : free ? `Recorded as free (value ${peso(total)}).` : `Sold for ${peso(total)}. Added to Finance.`); onDone();
   }
   const [q, setQ] = useState('');
   const add = (sku: string, d: number) => setCart(c => ({ ...c, [sku]: Math.max(0, (c[sku] ?? 0) + d) }));
