@@ -121,19 +121,19 @@ function AttendanceTab({ studentId, att, slots, edit, onChange }: { studentId: s
   }
   const months = useMemo(() => [...new Set(att.map(a => monthKey(a.date)))], [att]);
   const [m, setM] = useState(months[0] ?? '');
-  const addBtn = edit && <button className="btn sm" onClick={() => setAdding(true)}>+ Add attendance</button>;
+  const addBtn = edit && <button className="btn sm addbtn" onClick={() => setAdding(true)} aria-label="Add attendance"><span aria-hidden>+</span> Attendance</button>;
   const addDlg = adding && <AddAttendance studentId={studentId} onClose={() => setAdding(false)} onDone={() => { setAdding(false); onChange?.(); }} />;
   if (!att.length) return <><div className="empty">No attendance yet.</div>{addBtn}{addDlg}</>;
   const list = att.filter(a => monthKey(a.date) === m);
   const present = list.filter(a => a.status === 'Present' || a.status === 'Late').length;
   return <>
     <div className="row" style={{ gap: 8, alignItems: 'center' }}>
-      <select value={m} onChange={e => setM(e.target.value)} aria-label="Month">{months.map(k => <option key={k} value={k}>{monthName(k)}</option>)}</select>
+      <select className="pselect" value={m} onChange={e => setM(e.target.value)} aria-label="Month">{months.map(k => <option key={k} value={k}>{monthName(k)}</option>)}</select>
       <span className="small grow"><b>{present}</b> class{present === 1 ? '' : 'es'} attended</span>{addBtn}
     </div>{addDlg}
     <div className="list">{list.map((a, i) => <div className="item" key={a.date + i}>
       <div className="grow"><div className="title">{a.class_label || (a.slot_id && slots[a.slot_id]) || 'Class'}</div><div className="sub">{fmt(a.date, { weekday: 'short', month: 'short', day: 'numeric' })}</div></div>
-      {edit ? <select value={a.status} aria-label={'Attendance on ' + a.date} onChange={e => change(a, e.target.value)}>
+      {edit ? <select className={'pselect attsel ' + a.status.toLowerCase()} value={a.status} aria-label={'Attendance on ' + a.date} onChange={e => change(a, e.target.value)}>
         {STATUSES.map(k => <option key={k}>{k}</option>)}<option value="Removed">Remove (wrong tap)</option></select>
         : <span className={'pill ' + (a.status === 'Absent' ? 'bad' : a.status === 'Present' ? 'ok' : '')}>{a.status}</span>}</div>)}</div>
   </>;
@@ -146,13 +146,13 @@ function InvoicesTab({ inv, emails, onSent, member, initial = 'All', studentId }
   const [send, setSend] = useState<Inv | null>(null);
   const remind = (i: Inv) => setSend(i);
   const [adding, setAdding] = useState(false);
-  const addBtn = !member && <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sm" onClick={() => setAdding(true)}>+ New invoice</button></div>;
+  const addBtn = !member && <button className="btn sm addbtn" onClick={() => setAdding(true)} aria-label="New invoice"><span aria-hidden>+</span> Invoice</button>;
   const addDlg = adding && <NewInvoice studentId={studentId} onClose={() => setAdding(false)} onDone={() => { setAdding(false); onSent(); }} />;
-  if (!inv.length) return <><div className="empty">No invoices yet.</div>{addBtn}{addDlg}</>;
+  if (!inv.length) return <><div className="row" style={{ justifyContent: 'flex-end', marginTop: 8 }}>{addBtn}</div><div className="empty">No invoices yet.</div>{addDlg}</>;
   const list = inv.filter(i => f === 'All' || (f === 'Paid' ? Number(i.balance_php) <= 0 : Number(i.balance_php) > 0));
   return <>
-    {addBtn}{addDlg}
-    <div className="mtabs" role="tablist">{(['All', 'Unpaid', 'Paid'] as const).map(k => <button key={k} role="tab" aria-selected={f === k} className={'mtab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{k} <span className="mcount">{inv.filter(i => k === 'All' || (k === 'Paid' ? Number(i.balance_php) <= 0 : Number(i.balance_php) > 0)).length}</span></button>)}</div>
+    {addDlg}
+    <div className="mtabs" role="tablist" style={{ alignItems: 'center' }}>{(['All', 'Unpaid', 'Paid'] as const).map(k => <button key={k} role="tab" aria-selected={f === k} className={'mtab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{k} <span className="mcount">{inv.filter(i => k === 'All' || (k === 'Paid' ? Number(i.balance_php) <= 0 : Number(i.balance_php) > 0)).length}</span></button>)}<span className="grow" />{addBtn}</div>
     <div className="list">{list.map(i => { const paid = Number(i.balance_php) <= 0; return <div className="item" key={i.id}>
       <div className="grow"><div className="title wrap">{i.description}</div><div className="sub">{fmt(i.due_date)}{i.legacy_id?.startsWith('gd-inv-') ? ' · Gymdesk #' + i.legacy_id.slice(7) : ''}{!paid && Number(i.paid_php) > 0 ? ` · ${peso(i.balance_php)} left` : ''}</div></div>
       <div style={{ textAlign: 'right' }}><b>{Number(i.discount_pct) > 0 ? <><s className="muted" style={{ fontWeight: 400 }}>{peso(i.amount_php)}</s> {peso(i.net_php ?? 0)}</> : peso(i.amount_php)}</b><div><span className={'pill ' + (paid ? 'ok' : 'bad')}>{paid ? 'Paid' : 'Unpaid'}</span></div>

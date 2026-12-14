@@ -751,3 +751,13 @@ input.signature{font-family:"Brush Script MT","Segoe Script","Snell Roundhand",c
   .att2-class{min-width:0;width:100%}
 }
 .att2-panel .attclass-s .search{flex:none;width:100%;max-width:420px;min-height:42px;height:42px}
+/* Profile: compact styled dropdowns and "+" add buttons */
+.pselect{appearance:none;-webkit-appearance:none;font:inherit;font-size:14px;font-weight:600;color:var(--text,inherit);background:var(--card,#fff) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238a7f8d' stroke-width='2.5'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center;border:1px solid var(--line);border-radius:999px;padding:7px 34px 7px 14px;height:36px;cursor:pointer;width:auto;min-width:0}
+.pselect:focus-visible{outline:2px solid var(--plum-2);outline-offset:2px}
+.attsel{font-size:13px;height:32px;padding:5px 30px 5px 12px;border-color:transparent}
+.attsel.present{background-color:var(--ok-bg);color:var(--ok)}
+.attsel.late{background-color:var(--warn-bg);color:var(--warn)}
+.attsel.absent{background-color:var(--bad-bg);color:var(--bad)}
+.attsel.excused{background-color:var(--plum-tint);color:var(--plum-2)}
+.addbtn{border-radius:999px;gap:4px;white-space:nowrap}
+.addbtn span{font-size:17px;line-height:1;font-weight:700}
