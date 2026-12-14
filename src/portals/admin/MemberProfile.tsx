@@ -67,7 +67,7 @@ export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; 
       <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => go(k, k === 'Invoices' ? 'All' : undefined)}>{k}</button>)}</div>
     {tab === 'Notes' ? <StudentNotes studentId={s.id} /> : tab === 'Belts' ? <BeltsTab s={s} member={member || !roles.includes('admin')} /> : tab === 'Orders' ? <OrdersTab s={s} emails={emails} /> :
       !data ? <Loading error={error} /> : tab === 'Overview' ? <><Overview s={s} d={data} today={today} emails={emails} member={member} go={go} /><Family s={s} emails={emails} onOpen={member ? undefined : onOpen} /></> :
-      tab === 'Attendance' ? <AttendanceTab att={data.att} slots={slots.data ?? {}} edit={!member && roles.includes('admin')} onChange={refresh} /> : <InvoicesTab key={invF} initial={invF} studentId={s.id} inv={data.inv} emails={emails} onSent={refresh} member={member} />}
+      tab === 'Attendance' ? <AttendanceTab studentId={s.id} att={data.att} slots={slots.data ?? {}} edit={!member && roles.includes('admin')} onChange={refresh} /> : <InvoicesTab key={invF} initial={invF} studentId={s.id} inv={data.inv} emails={emails} onSent={refresh} member={member} />}
   </Dialog>;
 }
 
@@ -111,7 +111,8 @@ const Stat = ({ k, v, sub, warn, onClick }: { k: string; v: string; sub?: string
     onKeyDown={e => { if (onClick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onClick(); } }} style={{ margin: 0, padding: '10px 12px' }}><div className="small muted">{k}</div><b style={{ fontSize: '1.05rem', color: warn ? 'var(--danger, #b3261e)' : undefined }}>{v}</b>{sub && <div className="small muted">{sub}</div>}</div>;
 
 const STATUSES = ['Present', 'Late', 'Absent', 'Excused'];
-function AttendanceTab({ att, slots, edit, onChange }: { att: Att[]; slots: Record<string, string>; edit?: boolean; onChange?: () => void }) {
+function AttendanceTab({ studentId, att, slots, edit, onChange }: { studentId: string; att: Att[]; slots: Record<string, string>; edit?: boolean; onChange?: () => void }) {
+  const [adding, setAdding] = useState(false);
   async function change(a: Att, v: string) {
     if (v === 'Removed' && !confirm(`Remove ${fmt(a.date)} from this member's attendance?`)) return;
     const { error } = await supabase.from('student_attendance').update({ status: v }).eq('id', a.id);
@@ -120,14 +121,16 @@ function AttendanceTab({ att, slots, edit, onChange }: { att: Att[]; slots: Reco
   }
   const months = useMemo(() => [...new Set(att.map(a => monthKey(a.date)))], [att]);
   const [m, setM] = useState(months[0] ?? '');
-  if (!att.length) return <div className="empty">No attendance yet.</div>;
+  const addBtn = edit && <button className="btn sm" onClick={() => setAdding(true)}>+ Add attendance</button>;
+  const addDlg = adding && <AddAttendance studentId={studentId} onClose={() => setAdding(false)} onDone={() => { setAdding(false); onChange?.(); }} />;
+  if (!att.length) return <><div className="empty">No attendance yet.</div>{addBtn}{addDlg}</>;
   const list = att.filter(a => monthKey(a.date) === m);
   const present = list.filter(a => a.status === 'Present' || a.status === 'Late').length;
   return <>
     <div className="row" style={{ gap: 8, alignItems: 'center' }}>
       <select value={m} onChange={e => setM(e.target.value)} aria-label="Month">{months.map(k => <option key={k} value={k}>{monthName(k)}</option>)}</select>
-      <span className="small"><b>{present}</b> class{present === 1 ? '' : 'es'} attended</span>
-    </div>
+      <span className="small grow"><b>{present}</b> class{present === 1 ? '' : 'es'} attended</span>{addBtn}
+    </div>{addDlg}
     <div className="list">{list.map((a, i) => <div className="item" key={a.date + i}>
       <div className="grow"><div className="title">{a.class_label || (a.slot_id && slots[a.slot_id]) || 'Class'}</div><div className="sub">{fmt(a.date, { weekday: 'short', month: 'short', day: 'numeric' })}</div></div>
       {edit ? <select value={a.status} aria-label={'Attendance on ' + a.date} onChange={e => change(a, e.target.value)}>
@@ -142,9 +145,13 @@ function InvoicesTab({ inv, emails, onSent, member, initial = 'All', studentId }
   const [pay, setPay] = useState<Inv | null>(null);
   const [send, setSend] = useState<Inv | null>(null);
   const remind = (i: Inv) => setSend(i);
-  if (!inv.length) return <div className="empty">No invoices yet.</div>;
+  const [adding, setAdding] = useState(false);
+  const addBtn = !member && <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn sm" onClick={() => setAdding(true)}>+ New invoice</button></div>;
+  const addDlg = adding && <NewInvoice studentId={studentId} onClose={() => setAdding(false)} onDone={() => { setAdding(false); onSent(); }} />;
+  if (!inv.length) return <><div className="empty">No invoices yet.</div>{addBtn}{addDlg}</>;
   const list = inv.filter(i => f === 'All' || (f === 'Paid' ? Number(i.balance_php) <= 0 : Number(i.balance_php) > 0));
   return <>
+    {addBtn}{addDlg}
     <div className="mtabs" role="tablist">{(['All', 'Unpaid', 'Paid'] as const).map(k => <button key={k} role="tab" aria-selected={f === k} className={'mtab' + (f === k ? ' on' : '')} onClick={() => setF(k)}>{k} <span className="mcount">{inv.filter(i => k === 'All' || (k === 'Paid' ? Number(i.balance_php) <= 0 : Number(i.balance_php) > 0)).length}</span></button>)}</div>
     <div className="list">{list.map(i => { const paid = Number(i.balance_php) <= 0; return <div className="item" key={i.id}>
       <div className="grow"><div className="title wrap">{i.description}</div><div className="sub">{fmt(i.due_date)}{i.legacy_id?.startsWith('gd-inv-') ? ' · Gymdesk #' + i.legacy_id.slice(7) : ''}{!paid && Number(i.paid_php) > 0 ? ` · ${peso(i.balance_php)} left` : ''}</div></div>
@@ -154,6 +161,67 @@ function InvoicesTab({ inv, emails, onSent, member, initial = 'All', studentId }
     {pay && <MarkPaid c={pay} onClose={() => setPay(null)} onDone={onSent} />}
     {send && <SendInvoice c={{ ...send, student_id: studentId }} reminder={!!send.invoice_sent_at} onClose={() => setSend(null)} onSent={onSent} />}
   </>;
+}
+
+// Add a class this member attended (a missed tick, or a make-up class).
+function AddAttendance({ studentId, onClose, onDone }: { studentId: string; onClose: () => void; onDone: () => void }) {
+  const [date, setDate] = useState(manilaToday());
+  const [slot, setSlot] = useState('');
+  const [status, setStatus] = useState('Present');
+  const [msg, setMsg] = useState('');
+  const dow = new Date(date + 'T00:00:00').getDay();
+  const { data: slots } = useLoad('att-add-slots', async () => (await supabase.from('class_slots').select('id,day_of_week,class_name,start_time').eq('active', true).order('start_time')).data ?? []);
+  const day = (slots ?? []).filter(x => x.day_of_week === dow);
+  const t12 = (t: string) => { const [h, m] = t.slice(0, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  async function save() {
+    if (!slot) return setMsg('Pick the class.');
+    setMsg('Saving…');
+    const { error } = await supabase.rpc('att_mark', { p_student: studentId, p_slot: slot, p_date: date, p_status: status });
+    if (error) return setMsg(error.message);
+    onDone();
+  }
+  return <Dialog title="Add attendance" onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save}>Add</button></>}>
+    <div className="form">
+      <div className="field"><label htmlFor="aa-d">Date</label><input id="aa-d" type="date" value={date} onChange={e => { setDate(e.target.value); setSlot(''); }} /></div>
+      <div className="field"><label htmlFor="aa-s">Status</label><select id="aa-s" value={status} onChange={e => setStatus(e.target.value)}>{STATUSES.map(k => <option key={k}>{k}</option>)}</select></div>
+      <div className="field full"><label htmlFor="aa-c">Class</label><select id="aa-c" value={slot} onChange={e => setSlot(e.target.value)}>
+        <option value="">{day.length ? 'Pick a class' : 'No classes on this day'}</option>{day.map(x => <option key={x.id} value={x.id}>{t12(x.start_time)} · {x.class_name}</option>)}</select></div>
+    </div>
+    {msg && <div className="small" role="status">{msg}</div>}
+  </Dialog>;
+}
+
+// Bill this member for something: a package, a private class, a fee.
+function NewInvoice({ studentId, onClose, onDone }: { studentId: string; onClose: () => void; onDone: () => void }) {
+  const [v, setV] = useState({ description: '', amount: '', discount: '0', due: manilaToday(), issued: '', notes: '' });
+  const [msg, setMsg] = useState('');
+  const set = (k: keyof typeof v, x: string) => setV({ ...v, [k]: x });
+  const { data: pkgs } = useLoad('inv-add-pkgs', async () => (await supabase.from('packages').select('id,name,price_php').eq('active', true).order('name')).data ?? []);
+  const amt = Number(v.amount), pct = Math.min(100, Math.max(0, Number(v.discount) || 0));
+  async function save() {
+    if (!v.description.trim()) return setMsg('Add a description.');
+    if (!(amt > 0)) return setMsg('Enter the amount.');
+    setMsg('Saving…');
+    const { error } = await supabase.from('student_charges').insert({ student_id: studentId, description: v.description.trim(), amount_php: amt, discount_pct: pct,
+      due_date: v.due, issued_on: v.issued || null, notes: v.notes.trim() || null });
+    if (error) return setMsg(error.message);
+    onDone();
+  }
+  return <Dialog title="New invoice" onClose={onClose} footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" onClick={save}>Create invoice</button></>}>
+    {!!pkgs?.length && <div className="field"><label htmlFor="ni-p">Package (optional)</label><select id="ni-p" value="" onChange={e => { const k = pkgs.find(x => x.id === e.target.value); if (k) setV({ ...v, description: k.name, amount: String(k.price_php ?? '') }); }}>
+      <option value="">Fill in from a package…</option>{pkgs.map(k => <option key={k.id} value={k.id}>{k.name} · {peso(k.price_php)}</option>)}</select></div>}
+    <div className="form">
+      <div className="field full"><label htmlFor="ni-d">Description *</label><input id="ni-d" value={v.description} onChange={e => set('description', e.target.value)} /></div>
+      <div className="field"><label htmlFor="ni-a">Full price (₱) *</label><input id="ni-a" type="number" inputMode="decimal" value={v.amount} onChange={e => set('amount', e.target.value)} /></div>
+      <div className="field"><label htmlFor="ni-x">Discount (%)</label><input id="ni-x" type="number" inputMode="decimal" value={v.discount} onChange={e => set('discount', e.target.value)} /></div>
+      <div className="field"><label htmlFor="ni-i">Invoice date</label><input id="ni-i" type="date" value={v.issued} onChange={e => set('issued', e.target.value)} /></div>
+      <div className="field"><label htmlFor="ni-u">Due date *</label><input id="ni-u" type="date" value={v.due} onChange={e => set('due', e.target.value)} /></div>
+      <div className="field full"><label htmlFor="ni-n">Note on the invoice (optional)</label><textarea id="ni-n" value={v.notes} onChange={e => set('notes', e.target.value)} /></div>
+    </div>
+    {amt > 0 && pct > 0 && <div className="small">Family pays <b>{peso(Math.round(amt * (1 - pct / 100) * 100) / 100)}</b> ({pct}% off {peso(amt)}).</div>}
+    <div className="small muted">The invoice is saved, not emailed. Use Send invoice to preview and email it.</div>
+    {msg && <div className="small" role="status">{msg}</div>}
+  </Dialog>;
 }
 
 // Brothers, sisters and parents who train too: other members sharing an email with this one.
