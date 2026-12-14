@@ -14,6 +14,8 @@ import SendInvoice from '../../components/SendInvoice';
 import ChangeHistory from '../../components/ChangeHistory';
 import MemberProfile from '../admin/MemberProfile';
 import { MemberList } from '../admin/sections/Members';
+import { RentalClients } from '../admin/sections/Schedule';
+import PrivateBilling from '../../components/PrivateBilling';
 
 // A student's name that opens their full profile (attendance, invoices, belts, notes, orders).
 function StudentLink({ id, name }: { id: string; name: string }) {
@@ -480,27 +482,16 @@ function useRange() {
   return { from, to, ui };
 }
 function Rentals() {
-  const r = useRange();
-  return <>{r.ui}<Records table="studio_rentals" title="Rental billing" noAdd cacheKey={`fin-rent:${r.from}:${r.to}`}
-    filter={q => q.gte('date', r.from).lte('date', r.to)} order={[{ col: 'date' }]}
-    fields={[{ key: 'total_php', label: 'Amount billed (₱)', type: 'number' }, { key: 'paid_php', label: 'Payments recorded (₱)', type: 'number' }, { key: 'status', label: 'Status', type: 'select', options: ['Pending', 'Confirmed', 'Completed', 'Cancelled'] }]}
-    columns={[
-      { label: 'Date', render: x => x.date, className: 'nowrap' },
-      { label: 'Time', render: x => `${time12(x.start_time)}–${time12(x.end_time)}`, className: 'nowrap' },
-      { label: 'Client', render: x => <b>{x.client_name}</b> },
-      { label: 'Status', render: x => <Status s={x.status} /> },
-      { label: 'Billed', render: x => peso(x.total_php), className: 'num' },
-      { label: 'Paid', render: x => peso(x.paid_php), className: 'num' },
-      { label: 'Balance', render: x => <b>{peso(Number(x.total_php ?? 0) - Number(x.paid_php ?? 0))}</b>, className: 'num' },
-    ]} /></>;
+  return <RentalClients />;
 }
 function Privates() {
   const r = useRange();
   return <>{r.ui}<Records table="private_classes" title="Private and extra class fees" noAdd cacheKey={`fin-priv:${r.from}:${r.to}`}
-    filter={q => q.gte('date', r.from).lte('date', r.to)} order={[{ col: 'date' }]} fields={[]}
+    filter={q => q.gte('date', r.from).lte('date', r.to)} order={[{ col: 'date' }]} fields={[]} noEdit
+    actions={(x, reload) => <PrivateBilling r={x} reload={reload} />}
     columns={[
       { label: 'Date', render: x => x.date, className: 'nowrap' },
-      { label: 'Class', render: x => <b>{x.class_name}</b> },
+      { label: 'Class', render: (x, L) => <><b>{x.class_name}</b><div className="muted">{studentName(L, x.student_id) || x.student_name}</div></> },
       { label: 'Type', render: x => x.session_type },
       { label: 'Status', render: x => <Status s={x.status} /> },
       { label: 'Fee', render: x => x.rate_php != null ? peso(x.rate_php) : '', className: 'num' },

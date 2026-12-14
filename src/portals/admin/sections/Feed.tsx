@@ -73,6 +73,7 @@ function EmailBlasts() {
   const [pv, setPv] = useState('');
   const [photo, setPhoto] = useState('');
   const [upl, setUpl] = useState(false);
+  const [toFeed, setToFeed] = useState(false);
   const [heading, setHeading] = useState(''); const [ctaLabel, setCtaLabel] = useState(''); const [ctaUrl, setCtaUrl] = useState('');
   const today = manilaToday();
   const rows = useMemo(() => {
@@ -90,7 +91,13 @@ function EmailBlasts() {
     const cta = ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {};
     const r = await sendEmail(emails, subject, body, { heading: heading || subject, ...(photo ? { photo } : {}), ...cta });
     if (r === 'sent') await supabase.from('email_blasts').insert({ subject, heading: heading || null, body, photo: photo || null, cta_label: 'ctaLabel' in cta ? ctaLabel : null, cta_url: 'ctaUrl' in cta ? ctaUrl : null, recipients: emails, student_ids: sel });
-    setNote(r === 'sent' ? `Sent to ${emails.length} contacts. You'll find it under Sent emails.` : r === 'opened' ? 'Opened in your email app.' : r);
+    let posted = '';
+    if (r === 'sent' && toFeed) {
+      const { error } = await supabase.from('family_announcements').insert({ title: heading || subject, message: body, photo_path: photo || null, link_url: 'ctaUrl' in cta ? ctaUrl : null,
+        audience: 'Members', start_date: manilaToday(), active: true, pinned: false, comments_enabled: true, created_by: (await supabase.auth.getUser()).data.user?.email ?? 'SHERO' });
+      posted = error ? ` It was not posted in the Feed: ${error.message}` : ' Also posted in the Feed.';
+    }
+    setNote((r === 'sent' ? `Sent to ${emails.length} contacts. You'll find it under Sent emails.` : r === 'opened' ? 'Opened in your email app.' : r) + posted);
   };
   const preview = async () => {
     setPv('loading');
@@ -119,6 +126,7 @@ function EmailBlasts() {
         <div className="field"><label htmlFor="bcu">Button link</label><input id="bcu" type="url" value={ctaUrl} onChange={e => setCtaUrl(e.target.value)} placeholder="https://…" /></div>
       </div>
       <div className="small">"Send from SHERO" sends the branded email: SHERO header and logo, your headline, message and button, and the studio footer.</div>
+      <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={toFeed} onChange={e => setToFeed(e.target.checked)} /> Also post this in the Feed for members (title, message, photo and link)</label>
       <div className="btns"><button className="btn ghost" disabled={!subject && !body} onClick={preview}>Preview email</button></div>
     </div>
     <div className="card">

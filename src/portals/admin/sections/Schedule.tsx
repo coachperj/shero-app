@@ -14,6 +14,8 @@ import SessionNotes from '../../../components/SessionNotes';
 import { F } from '../fields';
 import { titleCase } from '../ClassList';
 import { Roster } from './Members';
+import SendInvoice from '../../../components/SendInvoice';
+import PrivateBilling from '../../../components/PrivateBilling';
 
 const fmtDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: d.slice(0, 4) === manilaToday().slice(0, 4) ? undefined : 'numeric' });
 const TABS = ['Calendar', 'Classes', 'Bookings', 'Training'];
@@ -68,7 +70,7 @@ export default function Schedule() {
       search={(r, L) => r.class_name + r.student_name + coachName(L, r.head_coach_id) + r.status}
       actions={(r, reload) => r.status === 'Pending' || r.status === 'Declined by coach' ? <PrivateApprove r={r} done={() => { reload(); pend.refresh(); }} />
         : r.status === 'Awaiting coach' ? <span className="small">Waiting for the coach</span>
-        : r.status === 'Awaiting payment' ? <span className="small">Invoice sent</span> : null}
+        : <PrivateBilling r={r} reload={reload} />}
       columns={[
         { label: 'When', render: r => <>{fmtDay(r.date)}<div className="muted">{time12(r.start_time)}–{time12(r.end_time)}</div></>, className: 'nowrap' },
         { label: 'Title', render: (r, L) => <><b>{r.class_name}</b><div className="muted">{[studentName(L, r.student_id) || r.student_name, r.created_by ? 'asked by ' + r.created_by : ''].filter(Boolean).join(' · ')}</div></>, className: 'wide' },
@@ -316,6 +318,33 @@ const famEmail = (L: Lookups | null | undefined, sid: string, fallback?: string)
 };
 
 // A renter sent a payment screenshot: view it, then confirm (the whole weekly series at once) or send it back.
+// Renter profile: who they are, what they booked and paid, and one tap to invoice what is still unpaid.
+function RenterCard({ rows, money, live, onInvoice }: { rows: Row[]; money: (rs: Row[], k: string) => number; live: (r: Row) => boolean; onInvoice: (rs: Row[]) => void }) {
+  const email = [...rows].reverse().map(r => r.requested_by).find(Boolean);
+  const mobile = [...rows].reverse().map(r => r.contact_mobile).find(Boolean);
+  const unpaid = rows.filter(r => live(r) && r.status !== 'For verification' && Number(r.total_php ?? 0) > Number(r.paid_php ?? 0));
+  const owed = unpaid.reduce((n, r) => n + Number(r.total_php ?? 0) - Number(r.paid_php ?? 0), 0);
+  const sent = rows.map(r => r.invoice_sent_at).filter(Boolean).sort().pop();
+  const hours = rows.filter(live).reduce((n, r) => { const t = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return h + (m || 0) / 60; }; return n + Math.max(0, t(r.end_time) - t(r.start_time)); }, 0);
+  return <div className="card" style={{ marginBottom: 12 }}>
+    <div className="small">{email ? <a href={'mailto:' + email}>{email}</a> : <span className="muted">No email on file (add it with Edit)</span>}{mobile ? ' · Viber ' + mobile : ''}</div>
+    <div className="stats" style={{ display: 'flex', gap: 18, flexWrap: 'wrap', margin: '8px 0' }}>
+      <div><div className="muted small">Bookings</div><b>{rows.filter(live).length}</b></div>
+      <div><div className="muted small">Hours</div><b>{hours}</b></div>
+      <div><div className="muted small">Booked</div><b>{peso(money(rows, 'total_php'))}</b></div>
+      <div><div className="muted small">Paid</div><b>{peso(money(rows, 'paid_php'))}</b></div>
+      <div><div className="muted small">Balance</div><b style={owed > 0 ? { color: 'var(--bad)' } : undefined}>{peso(owed)}</b></div>
+    </div>
+    <div className="btns">{unpaid.length > 0 && <button className="btn sm" onClick={() => onInvoice(unpaid)}>Send invoice for {unpaid.length} unpaid date{unpaid.length === 1 ? '' : 's'}</button>}
+      {sent && <span className="small muted">Last invoice sent {String(sent).slice(0, 10)}</span>}</div>
+  </div>;
+}
+async function markRentalPaid(r: Row) {
+  if (!confirm(`Mark ${r.client_name}'s rental on ${r.date} as paid (${peso(Number(r.total_php ?? 0))})?`)) return;
+  const { error } = await supabase.from('studio_rentals').update({ paid_php: r.total_php ?? 0, status: ['Pending', 'Awaiting payment'].includes(r.status) ? 'Confirmed' : r.status, payment_date: manilaToday() }).eq('id', r.id);
+  if (error) alert(error.message);
+}
+
 function RentalCheck({ r, done }: { r: Row; done: () => void }) {
   const [busy, setBusy] = useState(false);
   async function view() {
@@ -344,7 +373,7 @@ function RentalCheck({ r, done }: { r: Row; done: () => void }) {
 
 // Studio rentals grouped by client: one row per client, tap to see every date they booked.
 const RS_ORDER: Record<string, number> = { 'For verification': 0, 'Pending': 1, 'Awaiting payment': 2 };
-function RentalClients({ onChange }: { onChange: () => void }) {
+export function RentalClients({ onChange }: { onChange?: () => void }) {
   const today = manilaToday();
   const { data, error, refresh } = useLoad('rec:rental-clients', async () => {
     const { data, error } = await supabase.from('studio_rentals').select('*').order('date').limit(3000);
@@ -352,8 +381,9 @@ function RentalClients({ onChange }: { onChange: () => void }) {
   });
   const [q, setQ] = useState(''); const [open, setOpen] = useState<string | null>(null); const [edit, setEdit] = useState<Row | null>(null);
   const [past, setPast] = useState(false);
+  const [inv, setInv] = useState<Row[] | null>(null);
   if (!data) return <Loading error={error} />;
-  const reload = () => { refresh(); onChange(); };
+  const reload = () => { refresh(); onChange?.(); };
   const keyOf = (r: Row) => String(r.client_name ?? '').trim().toLowerCase() || '(no name)';
   const groups = new Map<string, Row[]>();
   for (const r of data) { const k = keyOf(r); groups.set(k, [...(groups.get(k) ?? []), r]); }
@@ -377,7 +407,10 @@ function RentalClients({ onChange }: { onChange: () => void }) {
     <td className="num">{r.total_php != null ? peso(r.total_php) : ''}</td>
     <td className="num">{peso(r.paid_php ?? 0)}</td>
     <td><Status s={r.status} />{r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now() && <div className="muted">Not paid, released</div>}</td>
-    <td className="act">{r.status === 'For verification' && <RentalCheck r={r} done={reload} />}<button className="btn ghost sm" onClick={() => setEdit(r)}>Edit</button></td>
+    <td className="act">{r.status === 'For verification' && <RentalCheck r={r} done={reload} />}
+      {r.status !== 'Cancelled' && r.status !== 'For verification' && Number(r.total_php ?? 0) > Number(r.paid_php ?? 0) && <button className="btn ghost sm" onClick={() => markRentalPaid(r).then(reload)}>Mark paid</button>}
+      <button className="btn ghost sm" onClick={() => setInv([r])}>Invoice</button>
+      <button className="btn ghost sm" onClick={() => setEdit(r)}>Edit</button></td>
   </tr>;
   const table = (rs: Row[]) => <div className="tblwrap"><table className="tbl"><thead><tr><th>When</th><th>Activity</th><th>Total</th><th>Paid</th><th>Status</th><th aria-label="Actions" /></tr></thead><tbody>{rs.map(line)}</tbody></table></div>;
   return <>
@@ -401,11 +434,13 @@ function RentalClients({ onChange }: { onChange: () => void }) {
     <div className="small">{list.length} client{list.length === 1 ? '' : 's'} · tap a client to see all their dates</div>
     {open && first && <Dialog title={first.client_name || 'Rentals'} onClose={() => setOpen(null)}
       footer={<button className="btn sm" onClick={() => setEdit({ status: 'Confirmed', date: today, client_name: first.client_name, activity: first.activity, rate_per_hour_php: first.rate_per_hour_php })}><Icon name="plus" size={16} />Add dates for this client</button>}>
-      <div className="small" style={{ marginBottom: 12 }}>{coming.length + needs.length} upcoming or open · booked {peso(money(rows, 'total_php'))} · paid {peso(money(rows, 'paid_php'))}</div>
+      <RenterCard rows={rows} money={money} live={live} onInvoice={setInv} />
+      <div className="small" style={{ marginBottom: 12 }}>{coming.length + needs.length} upcoming or open</div>
       {needs.length > 0 && <><h4>Needs you</h4>{table(needs)}</>}
       <h4>Upcoming</h4>{coming.length ? table(coming) : <div className="small">No upcoming dates.</div>}
       {before.length > 0 && <><h4><button className="linkbtn" onClick={() => setPast(!past)}>{past ? 'Hide' : 'Show'} past and cancelled ({before.length})</button></h4>{past && table(before)}</>}
     </Dialog>}
+    {inv && <SendInvoice rental={{ ids: inv.map(x => x.id), name: inv[0].client_name ?? 'Renter', email: [...rows, ...inv].map(x => x.requested_by).find(Boolean), balance: inv.reduce((n, x) => n + Number(x.total_php ?? 0) - Number(x.paid_php ?? 0), 0) }} onClose={() => setInv(null)} onSent={reload} />}
     {edit && <EditRecord table="studio_rentals" title="Rental" fields={F.studio_rentals} row={edit} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
   </>;
 }

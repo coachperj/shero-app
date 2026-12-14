@@ -129,6 +129,44 @@ ${due ? `<tr><td style="padding:20px 28px 0"><table role="presentation" cellpadd
   return { no, html, text };
 }
 
+// A studio rental invoice: one line per date (time, hours, amount), what is paid, and the balance.
+type Rent = { id: string; date: string; start_time: string; end_time: string; client_name: string; activity?: string | null; rate_per_hour_php?: number | null; total_php?: number | null; paid_php?: number | null; requested_by?: string | null };
+function rentalInvoiceHtml(rs: Rent[], billTo: string, payText: string) {
+  const first = rs[0];
+  const no = 'SHR-R' + String(first.date).slice(0, 7).replace('-', '') + '-' + String(first.id).replace(/[^a-zA-Z0-9]/g, '').slice(-6).toUpperCase();
+  const fmt = (d: string) => new Date(String(d).slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'short', year: 'numeric', month: 'short', day: 'numeric', timeZone: 'UTC' });
+  const t12 = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+  const hrs = (r: Rent) => { const [a, b] = [r.start_time, r.end_time].map(x => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return h + (m || 0) / 60; }); return Math.max(0, b - a); };
+  const total = rs.reduce((n, r) => n + Number(r.total_php ?? 0), 0), paid = rs.reduce((n, r) => n + Number(r.paid_php ?? 0), 0), bal = total - paid;
+  const due = rs.map(r => r.date).sort()[0];
+  const cell = 'padding:10px 0;border-bottom:1px solid #eee7ef;font-size:14px';
+  const row = (l: string, v: string, b = false) => `<tr><td style="padding:6px 0;color:#6b6170;font-size:14px">${l}</td><td align="right" style="padding:6px 0;font-size:${b ? 17 : 14}px;${b ? 'font-weight:700;color:#3f2141' : 'color:#231c25'}">${v}</td></tr>`;
+  const lines = rs.map(r => `<tr><td style="${cell}">${fmt(r.date)}<div style="font-size:12px;color:#6b6170">${t12(r.start_time)} to ${t12(r.end_time)} \u00b7 ${hrs(r)} hr${hrs(r) === 1 ? '' : 's'}${r.rate_per_hour_php ? ' \u00d7 ' + peso(r.rate_per_hour_php) : ''}</div></td><td align="right" style="${cell}">${peso(Number(r.total_php ?? 0))}${Number(r.paid_php ?? 0) >= Number(r.total_php ?? 0) && Number(r.total_php ?? 0) > 0 ? '<div style="font-size:12px;color:#1f7a4a">Paid</div>' : ''}</td></tr>`).join('');
+  const html = `<!doctype html><html><body style="margin:0;background:#f4f1f5;font-family:Inter,Segoe UI,Arial,sans-serif;color:#231c25">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1f5;padding:24px 12px"><tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden">
+<tr><td style="background:#3f2141;padding:22px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td><img src="${APP}/logo-white.png" alt="SHERO" height="30" style="display:block;height:30px"></td>
+<td align="right" style="color:#fff;font-size:20px;font-weight:700;letter-spacing:3px">INVOICE</td></tr></table></td></tr>
+<tr><td style="padding:24px 28px 8px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>
+<td valign="top" style="font-size:13px;line-height:1.6;color:#6b6170"><b style="color:#231c25;font-size:14px">SHERO Taekwondo</b><br>BGC, Taguig<br>info@shero.com.ph</td>
+<td valign="top" align="right" style="font-size:13px;line-height:1.6;color:#6b6170">Invoice no. <b style="color:#231c25">${no}</b><br>Issued ${fmt(manila())}<br>Due <b style="color:#231c25">${fmt(due)}</b></td></tr></table></td></tr>
+<tr><td style="padding:12px 28px 0"><div style="font-size:11px;letter-spacing:1.5px;color:#8a7f8d;font-weight:700">BILL TO</div>
+<div style="font-size:15px;font-weight:600;margin-top:4px">${esc(first.client_name ?? '')}</div><div style="font-size:13px;color:#6b6170">${esc(billTo)}</div></td></tr>
+<tr><td style="padding:20px 28px 0"><table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td style="padding:8px 0;border-bottom:2px solid #3f2141;font-size:11px;letter-spacing:1.5px;color:#8a7f8d;font-weight:700">STUDIO RENTAL${first.activity ? ' \u00b7 ' + esc(String(first.activity).toUpperCase()) : ''}</td><td align="right" style="padding:8px 0;border-bottom:2px solid #3f2141;font-size:11px;letter-spacing:1.5px;color:#8a7f8d;font-weight:700">AMOUNT</td></tr>
+${lines}</table></td></tr>
+<tr><td style="padding:10px 28px 0"><table role="presentation" width="55%" align="right" cellpadding="0" cellspacing="0">
+${row('Subtotal', peso(total))}${paid > 0 ? row('Paid', '\u2212 ' + peso(paid)) : ''}
+<tr><td colspan="2" style="border-top:1px solid #eee7ef;height:4px"></td></tr>${row(bal > 0 ? 'Balance due' : 'Balance', peso(bal), true)}</table></td></tr>
+<tr><td style="padding:20px 28px 0"><div style="background:#f7f2f8;border-radius:12px;padding:16px 18px;font-size:13px;line-height:1.6;color:#3a3140">
+<b style="color:#3f2141">${bal > 0 ? 'How to pay' : 'Paid in full. Thank you!'}</b><br>${bal > 0 ? esc(payText || 'Scan the QR code below and reply to this email with your payment screenshot.').replace(/\n/g, '<br>') + `<br>Please include <b>${no}</b> in your payment reference.` + qrBlock() : ''}</div></td></tr>
+<tr><td style="padding:24px 28px 26px;font-size:12px;color:#8a7f8d;line-height:1.5"><div style="border-top:1px solid #eee7ef;padding-top:16px">Thank you for booking the SHERO studio. Questions about this invoice? Just reply to this email.</div></td></tr>
+</table></td></tr></table></body></html>`;
+  const text = `SHERO Taekwondo \u00b7 INVOICE ${no}\nStudio rental for ${first.client_name}\n\n${rs.map(r => `${fmt(r.date)} ${t12(r.start_time)}-${t12(r.end_time)}: ${peso(Number(r.total_php ?? 0))}`).join('\n')}\n\nTotal: ${peso(total)}\n${paid > 0 ? `Paid: ${peso(paid)}\n` : ''}Balance due: ${peso(bal)}\n\nHow to pay: ${payText || 'Scan the QR code and reply with your payment screenshot.'}\nPlease include ${no} in your payment reference.\n\nThank you,\nSHERO`;
+  return { no, html, text, bal, subject: `Your SHERO studio rental invoice: ${peso(bal)}` };
+}
+
 async function sendEmail(to: string[], subject: string, text: string, bcc = false, opts: { heading?: string; cta?: Cta; hero?: string; html?: string; look?: Look; replyTo?: string } = {}) {
   const RT = opts.replyTo ?? REPLY_TO;
   if (!gmail && !RESEND) return { ok: false, reason: 'no-email-sender' };
@@ -626,6 +664,21 @@ Deno.serve(async req => {
           { heading: 'Payment received', cta: { label: 'See your payments', url: `${APP}/member/payments` },
             look: { eyebrow: 'Payment', rows: [['Student', s?.name ?? '\u2014'], ['For', c.description], ['Paid by', String(b.method ?? '\u2014').slice(0, 60)], ['Date paid', String(b.date ?? manila()).slice(0, 10)], ['Balance left', peso(Math.max(0, Number(c.balance_php)))]], total: ['Paid', peso(amt)] } });
         await push(to, 'Payment received', `${peso(amt)} \u00b7 ${c.description}`, '/member/payments');
+        return json(r);
+      }
+      case 'rental-invoice-view': // staff: preview a studio rental invoice (the dates picked)
+      case 'rental-invoice': { // staff: email it to the renter
+        if (!staff) return json({ ok: false, reason: 'not-allowed' }, 403);
+        const ids = (Array.isArray(b.ids) ? b.ids : []).map(String).slice(0, 100);
+        const { data: rs } = await db.from('studio_rentals').select('*').in('id', ids).order('date');
+        if (!rs?.length) return json({ ok: false, reason: 'not-found' }, 404);
+        const to = String(b.to ?? rs[0].requested_by ?? '').trim().toLowerCase();
+        const { data: pi } = await db.from('app_settings').select('value').eq('key', 'payment_instructions').maybeSingle();
+        const inv = rentalInvoiceHtml(rs as Rent[], to, pi?.value ?? '');
+        if (b.kind === 'rental-invoice-view') return json({ ok: true, html: inv.html, subject: inv.subject, no: inv.no });
+        if (!/@/.test(to)) return json({ ok: false, reason: 'no-email' });
+        const r = await sendEmail([to], inv.subject, inv.text, false, { html: inv.html });
+        if (r.ok) await db.from('studio_rentals').update({ invoice_sent_at: new Date().toISOString(), invoice_sent_to: to }).in('id', ids);
         return json(r);
       }
       case 'proof-approved': { // finance: tell the family their payment was received
