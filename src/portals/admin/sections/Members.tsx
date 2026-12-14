@@ -355,7 +355,8 @@ const ageOf = (b?: string | null) => { if (!b) return null; const d = new Date(b
 const initials = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map(w => w[0]).join('').toUpperCase();
 const HUES = ['#e8a33d', '#c76b8f', '#6b8fd6', '#5aa27c', '#9a6bd6', '#d6705a', '#4aa3a8'];
 const hue = (id: string) => HUES[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
-function MemberList() {
+// Admin edits members; Finance sees the same list read-only.
+export function MemberList({ readOnly }: { readOnly?: boolean } = {}) {
   const [tab, setTab] = useState<string>('Member');
   const [open, setOpen] = useState<Row | null>(null);
   const counts = useLoad('member-counts', async () => Object.fromEntries(((await supabase.rpc('member_status_counts')).data ?? []).map((r: { status: string; n: number }) => [r.status, Number(r.n)])) as Record<string, number>);
@@ -366,7 +367,7 @@ function MemberList() {
   return <>
     <div className="mtabs" role="tablist">{MSTATUS.map(k => <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
       {MLABEL[k]} <span className="mcount">{counts.data?.[k] ?? '…'}</span></button>)}</div>
-    <Records table="students" fields={F.students} addLabel="Member" cacheKey="rec:students"
+    <Records table="students" fields={F.students} addLabel="Member" cacheKey="rec:students" noAdd={readOnly} noEdit={readOnly}
       defaults={{ active: true, member_status: 'Member', guardian_emails: [], student_emails: [] }} order={[{ col: 'name' }]}
       filter={q => q.is('merged_into', null).not('id', 'like', 'test-%')}
       only={r => (r.member_status ?? 'Member') === tab}
@@ -381,7 +382,7 @@ function MemberList() {
         { label: 'Membership', render: r => plans.data?.[r.id] ? <span className="small">{plans.data[r.id]}</span> : <span className="muted small">{r.gymdesk_package || 'No active membership'}</span> },
       ]}
       actions={r => <><button className="btn sm" onClick={() => setOpen(r)}>Profile</button>{(r.docs ?? []).length ? <button className="btn ghost sm" onClick={() => openDocs(r.docs)}>Waiver</button> : null}</>}
-      toolbar={<GymdeskDocs />} />
+      toolbar={readOnly ? undefined : <GymdeskDocs />} />
     {open && <MemberProfile key={open.id} s={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
   </>;
 }

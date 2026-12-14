@@ -13,6 +13,7 @@ import MarkPaid from '../../components/MarkPaid';
 import SendInvoice from '../../components/SendInvoice';
 import ChangeHistory from '../../components/ChangeHistory';
 import MemberProfile from '../admin/MemberProfile';
+import { MemberList } from '../admin/sections/Members';
 
 // A student's name that opens their full profile (attendance, invoices, belts, notes, orders).
 function StudentLink({ id, name }: { id: string; name: string }) {
@@ -38,6 +39,7 @@ export default function FinancePortal() {
     { path: 'plans', label: 'Billing plans', icon: 'calendar', element: <Plans /> },
     { path: 'proofs', label: 'Proofs', icon: 'inbox', element: <Proofs /> },
     { path: 'ledger', label: 'Transactions', icon: 'wallet', element: <Ledger /> },
+    { path: 'members', label: 'Members', icon: 'users', element: <><Head eyebrow="Finance" title="Members" /><MemberList readOnly /></> },
     { path: 'more', label: 'More', icon: 'more', element: <More /> },
   ]} />;
 }

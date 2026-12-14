@@ -19,7 +19,7 @@ type Props = {
   order?: { col: string; asc?: boolean }[];
   filter?: (q: any) => any;
   columns: Col[]; fields: Field[];
-  defaults?: Row; addLabel?: string; noAdd?: boolean; noDelete?: boolean;
+  defaults?: Row; addLabel?: string; noAdd?: boolean; noDelete?: boolean; noEdit?: boolean;
   search?: (r: Row, L: Lookups) => string;
   actions?: (r: Row, reload: () => void) => ReactNode;
   toolbar?: ReactNode; empty?: string; cacheKey?: string;
@@ -64,7 +64,7 @@ export default function Records(p: Props) {
         <table className="tbl"><thead><tr>{p.columns.map(c => <th key={c.label}>{c.label}</th>)}<th aria-label="Actions" /></tr></thead>
           <tbody>{rows.map(r => <tr key={r[idKey]}>
             {p.columns.map(c => <td key={c.label} className={c.className}>{c.render(r, L.data!)}</td>)}
-            <td className="act">{p.actions?.(r, reload)}<button className="btn ghost sm" onClick={() => setEdit(r)}>Edit</button></td>
+            <td className="act">{p.actions?.(r, reload)}{!p.noEdit && <button className="btn ghost sm" onClick={() => setEdit(r)}>Edit</button>}</td>
           </tr>)}</tbody></table>}
     </div>
     <div className="small">{rows.length} of {data.length}</div>
