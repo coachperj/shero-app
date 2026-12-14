@@ -1,8 +1,13 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
+import { readFileSync } from 'node:fs';
+
+// The app version is the last row of VERSIONS.md (one row per change, so Perj can say "go back to version N").
+const APP_VERSION = (() => { try { return readFileSync('VERSIONS.md', 'utf8').match(/^\| (\d+) \|/gm)?.pop()?.match(/\d+/)?.[0] ?? ''; } catch { return ''; } })();
 
 export default defineConfig({
+  define: { __APP_VERSION__: JSON.stringify(APP_VERSION) },
   plugins: [
     react(),
     VitePWA({

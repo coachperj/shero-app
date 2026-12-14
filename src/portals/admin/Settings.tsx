@@ -87,5 +87,6 @@ export default function Settings() {
         setMsg(r.ok ? 'Test email sent. Check your inbox.' : r.reason === 'no-email-sender' ? 'The email sender is not set up yet.' : 'Email failed: ' + r.reason);
       }}>Send me a test email</button>{msg && <span className="small" role="status">{msg}</span>}</div>
     <div className="small">Links to share: registration form <b>{location.origin}/register</b> · shop <b>{location.origin}/shop</b></div>
+    <div className="small muted">App version <b>{__APP_VERSION__ || '—'}</b>. Ask Claude to "go back to version N" to undo changes.</div>
   </div></>;
 }

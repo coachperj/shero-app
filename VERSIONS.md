@@ -1,0 +1,26 @@
+# SHERO app versions
+
+Say "go back to version N" to undo everything after version N, or "undo version N" to remove just that change.
+
+| Version | Date (Manila) | What changed |
+|---|---|---|
+| 1 | Dec 9, 10:24 AM | Admin can delete Feed posts |
+| 2 | Dec 9, 5:37 PM | Member profile: sessions left, attendance by month, invoices paid/unpaid |
+| 3 | Dec 9, 5:42 PM | Member profile: belt history and next grading, coach notes, family, orders and privates, invoice reminders |
+| 4 | Dec 9, 6:15 PM | Sign-up option on trial, studio rental and shop pages |
+| 5 | Dec 9, 6:24 PM | Member portal: View profile for each student (no notes); sessions left ignores future invoices |
+| 6 | Dec 9, 6:51 PM | Finance dashboard: Needs attention with overdue invoices and reminders |
+| 7 | Dec 9, 11:56 PM | Phone tab bar: show 4 tabs plus More when a portal has more than 5 |
+| 8 | Dec 10, 12:02 AM | Member portal: Join and Trial buttons on Schedule, Rent and Shop in the menu; demo students for test logins |
+| 9 | Dec 10, 12:07 AM | Member Home: include demo students |
+| 10 | Dec 10, 6:26 PM | Public pages: restyle Get the SHERO app offer as a plum band |
+| 11 | Dec 12, 12:43 PM | Mark as paid: record cash/manual payments on invoices (Finance charges + member profile) |
+| 12 | Dec 12, 12:47 PM | Finance: student names open the full member profile; belts editable by admin only; finance can add notes |
+| 13 | Dec 12, 12:53 PM | Member profile: keep tabs visible on short screens; stat cards open Attendance/Invoices |
+| 14 | Dec 12, 1:02 PM | Attendance checklist per class (classes left, students right), undo taps, edit from profile; Sent emails log; names in caps |
+| 15 | Dec 12, 1:08 PM | Attendance: normal-size search box |
+| 16 | Dec 12, 1:31 PM | Finance: invoice discount, notes, invoice date, preview before send, payment receipts, change history, member names in Transactions; Active/Status sync |
+| 17 | Dec 14, 11:06 PM | Member profile: add attendance and new invoice buttons |
+| 18 | Dec 14, 11:10 PM | Finance: Members tab (read-only member list with status tabs and profiles) |
+| 19 | Dec 14, 11:14 PM | Profile: + buttons in tab rows, styled attendance dropdowns |
+| 20 | Dec 15, 6:47 AM | Version numbers: VERSIONS.md list and app version shown in Admin → Settings |
