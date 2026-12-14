@@ -25,3 +25,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 19 | Dec 14, 11:14 PM | Profile: + buttons in tab rows, styled attendance dropdowns |
 | 20 | Dec 15, 6:47 AM | Version numbers: VERSIONS.md list and app version shown in Admin → Settings |
 | 21 | Dec 15, 6:56 AM | Faster loading: each portal and public page loads separately |
+| 22 | Dec 15, 7:00 AM | Tidier menus: Admin Members in one row (Members, Requests, Attendance, Notes, Packages), Requests inbox with counts and a badge on the menu, Class roster moved to Schedule, Settings split into sections; Finance: To check filter in Charges with approve/decline, Proofs badge, menu order Summary, Charges, Members, Transactions, Proofs, Other (Billing plans moved under Other) |

@@ -325,7 +325,7 @@ a.card{text-decoration:none}
 .seg::-webkit-scrollbar{display:none}
 .seg button{border:0;background:none;border-radius:8px;padding:6px 12px;font:inherit;font-size:.8rem;font-weight:500;color:var(--ink-2);white-space:nowrap;min-height:30px;cursor:pointer}
 .seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
-.seg .cnt{margin-left:6px;background:var(--gold, #e8b14a);color:#2a1a00;border-radius:999px;padding:0 6px;font-size:.7rem;font-weight:700}
+.seg .cnt,.chip .cnt{margin-left:6px;background:var(--gold, #e8b14a);color:#2a1a00;border-radius:999px;padding:0 6px;font-size:.7rem;font-weight:700}
 /* Feed */
 .feed{display:grid;gap:12px;max-width:640px}
 .post{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden}
@@ -761,3 +761,6 @@ input.signature{font-family:"Brush Script MT","Segoe Script","Snell Roundhand",c
 .attsel.excused{background-color:var(--plum-tint);color:var(--plum-2)}
 .addbtn{border-radius:999px;gap:4px;white-space:nowrap}
 .addbtn span{font-size:17px;line-height:1;font-weight:700}
+.navbadge{font-style:normal;margin-left:auto;background:var(--gold, #e8b14a);color:#2a1a00;border-radius:999px;padding:0 7px;font-size:.7rem;font-weight:700;line-height:18px}
+.tabs a{position:relative}
+@media (max-width:899px){.tabs .navbadge{position:absolute;top:2px;right:18%;margin:0;padding:0 5px;font-size:.62rem;line-height:15px}}

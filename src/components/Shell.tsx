@@ -9,7 +9,7 @@ import Icon from './Icon';
 import { enablePush, pushIsOn, pushSupported } from '../lib/notify';
 import { useEffect } from 'react';
 
-export type Tab = { path: string; label: string; icon: string; element: ReactNode; hidden?: boolean; short?: string };
+export type Tab = { path: string; label: string; icon: string; element: ReactNode; hidden?: boolean; short?: string; badge?: number };
 
 const NAMES: Record<Role, string> = { admin: 'Admin', finance: 'Finance', coach: 'Coach', member: 'Member' };
 const SHOW: Role[] = ['admin', 'finance', 'coach', 'member'];
@@ -120,13 +120,13 @@ function Tabs({ tabs }: { tabs: Tab[] }) {
     <nav className="tabs" aria-label="Sections">
       {tabs.map((t, i) => (
         <NavLink key={t.path} to={to(t)} className={({ isActive }) => (isActive ? 'on' : '') + (many && i >= 4 ? ' extra' : '')}>
-          <Icon name={t.icon} />{t.short ? <><span className="tl-full">{t.label}</span><span className="tl-short">{t.short}</span></> : t.label}</NavLink>
+          <Icon name={t.icon} />{t.short ? <><span className="tl-full">{t.label}</span><span className="tl-short">{t.short}</span></> : t.label}{t.badge ? <i className="navbadge" aria-label={`${t.badge} waiting`}>{t.badge > 99 ? '99+' : t.badge}</i> : null}</NavLink>
       ))}
       {many && <button type="button" className={'moretab' + (extraOn || more ? ' on' : '')} aria-expanded={more} onClick={() => setMore(m => !m)}><Icon name="more" />More</button>}
     </nav>
     {more && <div className="moresheet-bg" onClick={() => setMore(false)}>
       <div className="moresheet" role="menu" onClick={e => e.stopPropagation()}>
-        {extra.map(t => <NavLink key={t.path} to={to(t)} role="menuitem" className={({ isActive }) => isActive ? 'on' : ''}><Icon name={t.icon} />{t.label}</NavLink>)}
+        {extra.map(t => <NavLink key={t.path} to={to(t)} role="menuitem" className={({ isActive }) => isActive ? 'on' : ''}><Icon name={t.icon} />{t.label}{t.badge ? <i className="navbadge">{t.badge}</i> : null}</NavLink>)}
       </div>
     </div>}
   </>;

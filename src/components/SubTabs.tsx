@@ -10,9 +10,9 @@ export function useSubTab(tabs: string[], alias: Alias = {}) {
   const cur = tabs.includes(raw) ? raw : alias[raw]?.[0] ?? tabs[0];
   return [cur, (t: string) => setSp({ t }, { replace: true })] as const;
 }
-export default function SubTabs({ tabs, cur, set }: { tabs: string[]; cur: string; set: (t: string) => void }) {
+export default function SubTabs({ tabs, cur, set, counts }: { tabs: string[]; cur: string; set: (t: string) => void; counts?: Record<string, number> }) {
   return <div className="chips" role="tablist">{tabs.map(t =>
-    <button key={t} role="tab" className="chip" aria-pressed={t === cur} aria-selected={t === cur} onClick={() => set(t)}>{t}</button>)}</div>;
+    <button key={t} role="tab" className="chip" aria-pressed={t === cur} aria-selected={t === cur} onClick={() => set(t)}>{t}{counts?.[t] ? <span className="cnt">{counts[t]}</span> : null}</button>)}</div>;
 }
 
 // A smaller switch inside a merged tab (e.g. Sales: POS · Orders · Payment proofs).

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { supabase } from '../../../lib/supabase';
 import { useLoad } from '../../../lib/useQuery';
 import { beltColor, manilaToday, peso } from '../../../lib/format';
@@ -12,26 +13,43 @@ import { readZip } from '../../../lib/unzip';
 import Attendance from '../../../components/Attendance';
 import MemberProfile from '../MemberProfile';
 
-const TABS = ['Students', 'Requests', 'Attendance', 'Packages'];
-const SVIEWS = ['Profiles', 'Class roster', 'Notes'], RVIEWS = ['Registrations', 'Trials', 'Family requests', 'Messages'];
+const TABS = ['Members', 'Requests', 'Attendance', 'Notes', 'Packages'];
+const RVIEWS = ['Waiting', 'Registrations', 'Trials', 'Family requests', 'Messages'];
 // Old tab names still open the right place (links in notifications and the overview).
-const ALIAS: Alias = { Roster: ['Students', 'Class roster'], Notes: ['Students', 'Notes'], Registrations: ['Requests', 'Registrations'], 'Family requests': ['Requests', 'Family requests'], Trials: ['Requests', 'Trials'], Messages: ['Requests', 'Messages'] };
+const ALIAS: Alias = { Students: ['Members'], Registrations: ['Requests', 'Registrations'], 'Family requests': ['Requests', 'Family requests'], Trials: ['Requests', 'Trials'], Messages: ['Requests', 'Messages'] };
+
+// Everything waiting on SHERO, from every kind of request, with a count for the menu.
+export async function waitingCounts() {
+  const c = (tb: string, col: string, v: string[]) => supabase.from(tb).select('*', { count: 'exact', head: true }).in(col, v).then(r => r.count ?? 0);
+  const [a, b, c2, d, tr, ms, pv, rn] = await Promise.all([c('registration_requests', 'status', ['Pending', 'Processing']), c('family_link_requests', 'status', ['Pending']), c('family_class_requests', 'status', ['Pending']), c('family_package_requests', 'status', ['Pending']), c('trial_bookings', 'status', ['For verification']), c('contact_messages', 'status', ['New']), c('private_classes', 'status', ['Pending']), c('studio_rentals', 'status', ['Pending', 'For verification'])]);
+  return { Registrations: a, Trials: tr, 'Family requests': b + c2 + d, Messages: ms, 'Private classes': pv, 'Studio rentals': rn };
+}
+const WAIT: { k: string; label: string; to?: string }[] = [
+  { k: 'Registrations', label: 'registrations to approve' }, { k: 'Trials', label: 'trial classes to confirm' },
+  { k: 'Family requests', label: 'family requests' }, { k: 'Messages', label: 'new website messages' },
+  { k: 'Private classes', label: 'private class requests', to: '/admin/schedule?t=Bookings&v=Private+classes' },
+  { k: 'Studio rentals', label: 'studio rentals to confirm', to: '/admin/schedule?t=Bookings&v=Studio+rentals' },
+];
+function Waiting({ counts, open }: { counts?: Record<string, number>; open: (v: string) => void }) {
+  const nav = useNavigate();
+  if (!counts) return <Loading />;
+  const list = WAIT.filter(w => counts[w.k] > 0);
+  if (!list.length) return <div className="empty">Nothing waiting. All requests are handled.</div>;
+  return <div className="list">{list.map(w => <div className="item" key={w.k}><div className="grow"><div className="title"><b>{counts[w.k]}</b> {w.label}</div></div>
+    <button className="btn sm" onClick={() => w.to ? nav(w.to) : open(w.k)}>Open</button></div>)}</div>;
+}
 
 export default function Members() {
   const [t, setT] = useSubTab(TABS, ALIAS);
-  const [sv, setSv] = useView(SVIEWS, ALIAS);
   const [rv, setRv] = useView(RVIEWS, ALIAS);
-  const pend = useLoad('mem-pending', async () => {
-    const c = (tb: string, col: string, v: string[]) => supabase.from(tb).select('*', { count: 'exact', head: true }).in(col, v).then(r => r.count ?? 0);
-    const [a, b, c2, d, tr, ms] = await Promise.all([c('registration_requests', 'status', ['Pending', 'Processing']), c('family_link_requests', 'status', ['Pending']), c('family_class_requests', 'status', ['Pending']), c('family_package_requests', 'status', ['Pending']), c('trial_bookings', 'status', ['For verification']), c('contact_messages', 'status', ['New'])]);
-    return { Registrations: a, Trials: tr, 'Family requests': b + c2 + d, Messages: ms };
-  });
+  const pend = useLoad('mem-pending', waitingCounts);
+  const waiting = pend.data ? Object.values(pend.data).reduce((a, b) => a + b, 0) : 0;
   return <>
-    <div><div className="eyebrow">Members</div><h2 className="h">{t === 'Students' ? sv === 'Profiles' ? 'Students' : sv : t === 'Requests' ? rv : t}</h2></div>
-    <SubTabs tabs={TABS} cur={t} set={setT} />
-    {t === 'Students' && <Views views={SVIEWS} cur={sv} set={setSv} />}
-    {t === 'Requests' && <Views views={RVIEWS} cur={rv} set={setRv} counts={pend.data ?? undefined} />}
-    {t === 'Students' && sv === 'Profiles' && <MemberList />}
+    <div><div className="eyebrow">Members</div><h2 className="h">{t === 'Requests' ? rv === 'Waiting' ? 'Requests' : rv : t}</h2></div>
+    <SubTabs tabs={TABS} cur={t} set={setT} counts={{ Requests: waiting }} />
+    {t === 'Requests' && <Views views={RVIEWS} cur={rv} set={setRv} counts={pend.data ? { ...pend.data, Waiting: waiting } : undefined} />}
+    {t === 'Requests' && rv === 'Waiting' && <Waiting counts={pend.data ?? undefined} open={setRv} />}
+    {t === 'Members' && <MemberList />}
     {t === 'Requests' && rv === 'Messages' && <Records table="contact_messages" title="Messages" fields={F.contact_messages} noAdd
       order={[{ col: 'created_at', asc: false }]} empty="No messages yet. People write in at app.shero.com.ph/contact."
       search={r => [r.name, r.email, r.mobile, r.topic, r.message, r.status].join(' ')}
@@ -69,9 +87,8 @@ export default function Members() {
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />}
     {t === 'Requests' && rv === 'Family requests' && <FamilyRequests />}
-    {t === 'Students' && sv === 'Class roster' && <Roster />}
     {t === 'Attendance' && <Attendance />}
-    {t === 'Students' && sv === 'Notes' && <Records table="student_notes" title="Student and class notes" fields={F.student_notes} addLabel="Note"
+    {t === 'Notes' && <Records table="student_notes" title="Student and class notes" fields={F.student_notes} addLabel="Note"
       defaults={{ target_type: 'Student', date: manilaToday() }} order={[{ col: 'date', asc: false }]}
       search={(r, L) => r.note + studentName(L, r.target_id)}
       columns={[
@@ -288,7 +305,7 @@ function StudentAttendance() {
 
 
 // Class roster, one class at a time (or all), with a count of who is currently enrolled.
-function Roster() {
+export function Roster() {
   const L = useLookups();
   const [slot, setSlot] = useState(() => { try { return localStorage.getItem('shero:roster-slot') ?? ''; } catch { return ''; } });
   const pick = (x: string) => { setSlot(x); try { localStorage.setItem('shero:roster-slot', x); } catch { /* blocked */ } };

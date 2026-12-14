@@ -33,14 +33,17 @@ import { notify } from '../../lib/notify';
 
 // Same sections as the old Finance portal.
 export default function FinancePortal() {
+  const proofs = useLoad('fin-pending-proofs', pendingProofs);
+  const n = proofs.data?.length ?? 0;
   return <Shell wide label="Finance" tabs={[
     { path: 'summary', label: 'Summary', icon: 'chart', element: <Summary /> },
     { path: 'charges', label: 'Charges', icon: 'receipt', element: <Charges /> },
-    { path: 'plans', label: 'Billing plans', icon: 'calendar', element: <Plans /> },
-    { path: 'proofs', label: 'Proofs', icon: 'inbox', element: <Proofs /> },
-    { path: 'ledger', label: 'Transactions', icon: 'wallet', element: <Ledger /> },
     { path: 'members', label: 'Members', icon: 'users', element: <><Head eyebrow="Finance" title="Members" /><MemberList readOnly /></> },
-    { path: 'more', label: 'More', icon: 'more', element: <More /> },
+    { path: 'ledger', label: 'Transactions', icon: 'wallet', element: <Ledger /> },
+    { path: 'proofs', label: 'Proofs', icon: 'inbox', element: <Proofs />, badge: n },
+    { path: 'more', label: 'Other', icon: 'more', element: <More /> },
+    // Old links to Billing plans still open it; it now lives under Other.
+    { path: 'plans', label: 'Billing plans', icon: 'calendar', element: <Plans />, hidden: true },
   ]} />;
 }
 
@@ -184,10 +187,19 @@ function Charges() {
   const [send, setSend] = useState<{ r: Row; reminder: boolean; reload: () => void } | null>(null);
   const [pay, setPay] = useState<{ r: Row; reload: () => void } | null>(null);
   const L = useLookups();
+  const [check, setCheck] = useState(false);
+  const proofs = useLoad('fin-pending-proofs', pendingProofs);
+  const byCharge = new Map((proofs.data ?? []).map(p => [p.charge_id, p]));
+  const ids = [...byCharge.keys()];
   return <>
     <Head eyebrow="Finance" title="Student charges"><MonthPick m={m} set={setM} /></Head>
-    <Records table="student_charges" readTable="charge_balances" title={'Invoices · ' + monthLabel(m)} cacheKey={'fin-charges:' + m} addLabel="Charge"
-      filter={q => q.gte('due_date', m + '-01').lte('due_date', monthEnd(m))} order={[{ col: 'due_date' }]}
+    <div className="chips" role="tablist">
+      <button className="chip" role="tab" aria-selected={!check} aria-pressed={!check} onClick={() => setCheck(false)}>{monthLabel(m)}</button>
+      <button className="chip" role="tab" aria-selected={check} aria-pressed={check} onClick={() => setCheck(true)}>To check{ids.length ? <span className="cnt">{ids.length}</span> : null}</button>
+    </div>
+    <Records key={check ? 'check:' + ids.join() : 'm'} table="student_charges" readTable="charge_balances" title={check ? 'Payment screenshots to check' : 'Invoices · ' + monthLabel(m)} cacheKey={check ? 'fin-charges-check:' + ids.join() : 'fin-charges:' + m} addLabel="Charge"
+      filter={q => check ? q.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']) : q.gte('due_date', m + '-01').lte('due_date', monthEnd(m))} order={[{ col: 'due_date' }]}
+      empty={check ? 'No payment screenshots waiting. All checked.' : undefined}
       defaults={{ due_date: today, discount_pct: 0 }} search={(r, L) => studentName(L, r.student_id) + r.description}
       beforeSave={o => ({ ...o, discount_pct: Math.min(100, Math.max(0, Number(o.discount_pct) || 0)) })}
       fields={[
@@ -199,7 +211,11 @@ function Charges() {
         { key: 'discount_pct', label: 'Discount (%)', type: 'number', hint: 'Example: 50 for 50% off. The invoice shows the full price crossed out.' },
         { key: 'notes', label: 'Note on the invoice (optional, the family sees it)', type: 'textarea' },
       ]}
-      actions={(r, reload) => r.balance_php > 0 ? <><button className="btn sm" onClick={() => setPay({ r, reload })}>Mark as paid</button>{r.invoice_sent_at ? <button className="btn ghost sm" onClick={() => setSend({ r, reminder: true, reload })}>Send reminder</button> : <button className="btn ghost sm" onClick={() => setSend({ r, reminder: false, reload })}>Send invoice</button>}</> : <button className="btn ghost sm" onClick={() => setSend({ r, reminder: false, reload })}>View</button>}
+      actions={(r, reload) => byCharge.has(r.id) ? (() => { const p = byCharge.get(r.id)!; const done = () => { proofs.refresh(); reload(); }; return <>
+        <span className="small muted">Screenshot: {peso(p.amount_php)}{p.reference ? ' · ' + p.reference : ''}</span>
+        <button className="btn ghost sm" onClick={() => openProof(p.file_path)}>View screenshot</button>
+        <button className="btn sm" onClick={() => approveProof(p, r).then(ok => ok && done())}>Approve</button>
+        <button className="btn ghost sm" onClick={() => declineProof(p).then(done)}>Decline</button></>; })() : r.balance_php > 0 ? <><button className="btn sm" onClick={() => setPay({ r, reload })}>Mark as paid</button>{r.invoice_sent_at ? <button className="btn ghost sm" onClick={() => setSend({ r, reminder: true, reload })}>Send reminder</button> : <button className="btn ghost sm" onClick={() => setSend({ r, reminder: false, reload })}>Send invoice</button>}</> : <button className="btn ghost sm" onClick={() => setSend({ r, reminder: false, reload })}>View</button>}
       columns={[
         { label: 'Student', render: (r, L) => <><StudentLink id={r.student_id} name={studentName(L, r.student_id)} /><div className="muted">{r.description}</div></> },
         { label: 'Due', render: r => r.due_date, className: 'nowrap' },
@@ -283,6 +299,18 @@ async function openProof(path?: string | null) {
   window.open(data.signedUrl, '_blank', 'noopener');
 }
 
+// A family's payment screenshot: approving records the payment on the invoice and emails the family.
+async function approveProof(r: Row, c?: Row) {
+  if (c && Number(r.amount_php) > Number(c.balance_php)) { alert(`The amount is more than the remaining balance (${peso(c.balance_php)}).`); return false; }
+  const { error } = await supabase.from('finance_ledger').insert({ type: 'Student payment', charge_id: r.charge_id, date: r.payment_date || manilaToday(),
+    category: 'Tuition', description: c?.description ?? 'Student payment', amount_php: r.amount_php, reference: r.reference });
+  if (error) { alert(error.message); return false; }
+  await supabase.from('payment_proofs').update({ status: 'Approved' }).eq('id', r.id); notify({ kind: 'proof-approved', id: r.id });
+  return true;
+}
+const declineProof = async (r: Row) => { await supabase.from('payment_proofs').update({ status: 'Declined' }).eq('id', r.id); };
+const pendingProofs = async () => ((await supabase.from('payment_proofs').select('*').eq('status', 'Pending')).data ?? []) as Row[];
+
 function Proofs() {
   const { data: charges } = useLoad('fin-proof-charges', async () => (await supabase.from('charge_balances').select('id,student_id,description,balance_php')).data ?? []);
   const ch = (id: string) => charges?.find(c => c.id === id);
@@ -294,15 +322,8 @@ function Proofs() {
       actions={(r, reload) => <>
         <button className="btn ghost sm" onClick={() => openProof(r.file_path)}>View</button>
         {r.status === 'Pending' && <>
-          <button className="btn sm" onClick={async () => {
-            const c = ch(r.charge_id);
-            if (c && Number(r.amount_php) > Number(c.balance_php)) return alert(`The amount is more than the remaining balance (${peso(c.balance_php)}).`);
-            const { error } = await supabase.from('finance_ledger').insert({ type: 'Student payment', charge_id: r.charge_id, date: r.payment_date || manilaToday(),
-              category: 'Tuition', description: c?.description ?? 'Student payment', amount_php: r.amount_php, reference: r.reference });
-            if (error) return alert(error.message);
-            await supabase.from('payment_proofs').update({ status: 'Approved' }).eq('id', r.id); notify({ kind: 'proof-approved', id: r.id }); reload();
-          }}>Approve</button>
-          <button className="btn ghost sm" onClick={async () => { await supabase.from('payment_proofs').update({ status: 'Declined' }).eq('id', r.id); reload(); }}>Decline</button></>}</>}
+          <button className="btn sm" onClick={() => approveProof(r, ch(r.charge_id)).then(ok => ok && reload())}>Approve</button>
+          <button className="btn ghost sm" onClick={() => declineProof(r).then(reload)}>Decline</button></>}</>}
       columns={[
         { label: 'Sent', render: r => String(r.submitted_at).slice(0, 10), className: 'nowrap' },
         { label: 'Invoice', render: (r, L) => <><b>{studentName(L, ch(r.charge_id)?.student_id)}</b><div className="muted">{ch(r.charge_id)?.description}</div></> },
@@ -383,12 +404,13 @@ function RecordEntry({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   </Dialog>;
 }
 
-const MORE = ['Change history', 'Merchandise', 'Studio rentals', 'Private classes', 'Payroll'];
+const MORE = ['Billing plans', 'Change history', 'Merchandise', 'Studio rentals', 'Private classes', 'Payroll'];
 function More() {
   const [t, setT] = useSubTab(MORE);
   return <>
-    <Head eyebrow="Finance" title={t} />
+    {t !== 'Billing plans' && <Head eyebrow="Finance" title={t} />}
     <SubTabs tabs={MORE} cur={t} set={setT} />
+    {t === 'Billing plans' && <Plans />}
     {t === 'Change history' && <ChangeHistory />}
     {t === 'Merchandise' && <MerchFinance />}
     {t === 'Studio rentals' && <Rentals />}

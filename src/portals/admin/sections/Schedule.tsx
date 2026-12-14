@@ -13,12 +13,13 @@ import Icon from '../../../components/Icon';
 import SessionNotes from '../../../components/SessionNotes';
 import { F } from '../fields';
 import { titleCase } from '../ClassList';
+import { Roster } from './Members';
 
 const fmtDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: d.slice(0, 4) === manilaToday().slice(0, 4) ? undefined : 'numeric' });
 const TABS = ['Calendar', 'Classes', 'Bookings', 'Training'];
-const CV = ['Regular', 'Special'], BV = ['Private classes', 'Studio rentals', 'Class bookings'], TV = ['Lesson plans', 'Programs'];
+const CV = ['Regular', 'Special', 'Class roster'], BV = ['Private classes', 'Studio rentals', 'Class bookings'], TV = ['Lesson plans', 'Programs'];
 const ALIAS: Alias = { 'Special classes': ['Classes', 'Special'], 'Privates & extra training': ['Bookings', 'Private classes'], 'Studio rentals': ['Bookings', 'Studio rentals'],
-  Lessons: ['Training', 'Lesson plans'], Events: ['Calendar'] };
+  Lessons: ['Training', 'Lesson plans'], Events: ['Calendar'], Roster: ['Classes', 'Class roster'] };
 
 export default function Schedule() {
   const [t, setT] = useSubTab(TABS, ALIAS);
@@ -32,6 +33,7 @@ export default function Schedule() {
     <div><div className="eyebrow">Schedule</div><h2 className="h">{t === 'Calendar' ? 'Master calendar' : t === 'Classes' ? cv + ' classes' : t === 'Bookings' ? bv : t === 'Training' ? tv : t}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} />
     {t === 'Classes' && <Views views={CV} cur={cv} set={setCv} />}
+    {t === 'Classes' && cv === 'Class roster' && <Roster />}
     {t === 'Bookings' && <Views views={BV} cur={bv} set={setBv} counts={pend.data ?? undefined} />}
     {t === 'Training' && <Views views={TV} cur={tv} set={setTv} />}
     {t === 'Calendar' && <MasterCalendar />}
