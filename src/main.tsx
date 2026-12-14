@@ -10,6 +10,12 @@ import { registerSW } from 'virtual:pwa-register';
 import ErrorBoundary, { showFatal } from './components/ErrorBoundary';
 
 addEventListener('error', e => showFatal(e.error ?? e.message));
+// A new version replaced the file for a screen that wasn't opened yet: load the new version once instead of failing.
+addEventListener('vite:preloadError', e => {
+  if (sessionStorage.getItem('shero-chunk-reload')) return;
+  e.preventDefault(); sessionStorage.setItem('shero-chunk-reload', '1'); location.reload();
+});
+setTimeout(() => sessionStorage.removeItem('shero-chunk-reload'), 15_000);
 addEventListener('unhandledrejection', e => { if (String(e.reason?.message ?? e.reason).includes('Failed to fetch dynamically imported module')) showFatal(e.reason); });
 
 // Pick up new versions right away: check for an update every minute and when the app comes back to the front,

@@ -24,3 +24,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 18 | Dec 14, 11:10 PM | Finance: Members tab (read-only member list with status tabs and profiles) |
 | 19 | Dec 14, 11:14 PM | Profile: + buttons in tab rows, styled attendance dropdowns |
 | 20 | Dec 15, 6:47 AM | Version numbers: VERSIONS.md list and app version shown in Admin → Settings |
+| 21 | Dec 15, 6:56 AM | Faster loading: each portal and public page loads separately |

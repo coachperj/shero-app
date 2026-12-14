@@ -6,15 +6,19 @@ import SetPassword from './SetPassword';
 import SignIn from './SignIn';
 import Loading from './components/Loading';
 import { notify } from './lib/notify';
-import MemberPortal from './portals/member/MemberPortal';
-import CoachPortal from './portals/coach/CoachPortal';
-import AdminPortal from './portals/admin/AdminPortal';
-import FinancePortal from './portals/finance/FinancePortal';
-import Register from './public/Register';
-import Trial, { TrialManage } from './public/Trial';
-import Contact from './public/Contact';
-import PublicRent from './public/Rent';
-import PublicShop, { OrderPage } from './public/Shop';
+import { lazy, Suspense } from 'react';
+// Each portal and public page is its own download, so a phone only loads the part it opens.
+const MemberPortal = lazy(() => import('./portals/member/MemberPortal'));
+const CoachPortal = lazy(() => import('./portals/coach/CoachPortal'));
+const AdminPortal = lazy(() => import('./portals/admin/AdminPortal'));
+const FinancePortal = lazy(() => import('./portals/finance/FinancePortal'));
+const Register = lazy(() => import('./public/Register'));
+const Trial = lazy(() => import('./public/Trial'));
+const TrialManage = lazy(() => import('./public/Trial').then(m => ({ default: m.TrialManage })));
+const Contact = lazy(() => import('./public/Contact'));
+const PublicRent = lazy(() => import('./public/Rent'));
+const PublicShop = lazy(() => import('./public/Shop'));
+const OrderPage = lazy(() => import('./public/Shop').then(m => ({ default: m.OrderPage })));
 import { useLocation } from 'react-router-dom';
 
 const HOME: Record<Role, string> = { member: '/member', coach: '/coach', admin: '/admin', finance: '/finance' };
@@ -42,6 +46,10 @@ function Claim() {
 }
 
 export default function App() {
+  return <Suspense fallback={<div className="view"><Loading /></div>}><AppRoutes /></Suspense>;
+}
+
+function AppRoutes() {
   const { session, roles, loading } = useAuth();
   const [askPw, setAskPw] = useState(cameFromEmailLink);
   const path = useLocation().pathname;
