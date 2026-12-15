@@ -35,3 +35,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 29 | Dec 15, 8:43 AM | Delivery orders say "Expect delivery in 5–15 days" at checkout, on the order page and in the order emails |
 | 30 | Dec 15, 8:58 AM | Shop shows how many are left under each size ("8 left", red when 3 or fewer, "Sold out" at 0) |
 | 31 | Dec 15, 9:08 AM | Members' Home: a card per student with next class (and cancellations), sessions left, classes this month and week streak, payment status; Coming up (grading dates, events); latest Feed posts; featured shop product |
+| 32 | Dec 15, 9:16 AM | Fix: members' portal crashed on open for devices that had the old Home saved |

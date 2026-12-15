@@ -66,7 +66,7 @@ function weekStreak(dates: string[], today: string) {
 export default function MemberHome() {
   const { session } = useAuth();
   const email = session?.user.email?.toLowerCase() ?? '';
-  const { data, error } = useLoad('member-home:' + email, async () => {
+  const { data, error } = useLoad('member-home-v2:' + email, async () => {
     const today = manilaToday();
     const { data: students, error: e1 } = await supabase.from('students')
       .select('id,name,belt,next_grading,guardian_emails,student_emails').or('active.eq.true,demo.eq.true').order('name');
@@ -91,7 +91,7 @@ export default function MemberHome() {
       pkgs: pkgs.data ?? [], events: (events.data ?? []) as Event[], featured: ((feat.data ?? []) as Product[])[0] };
   });
 
-  if (!data) return <Loading error={error} />;
+  if (!data || !data.pinned) return <Loading error={error} />;
   const { today } = data;
   const month = today.slice(0, 7);
   const gradings = data.students.filter(s => s.next_grading && s.next_grading >= today);
