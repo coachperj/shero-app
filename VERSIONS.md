@@ -33,3 +33,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 27 | Dec 15, 8:25 AM | Checkout: name, email, mobile and delivery address required; pickup shows the SHERO Taekwondo address (set it in Admin → Settings); order emails and the View order page show product photos with FREE shipping / free pickup highlights and "Great pick!"; featured products show first in Inventory |
 | 28 | Dec 15, 8:36 AM | Shop pickup shows SHERO Taekwondo's full address (3rd Floor, Bonifacio Stopover, BGC) |
 | 29 | Dec 15, 8:43 AM | Delivery orders say "Expect delivery in 5–15 days" at checkout, on the order page and in the order emails |
+| 30 | Dec 15, 8:58 AM | Shop shows how many are left under each size ("8 left", red when 3 or fewer, "Sold out" at 0) |

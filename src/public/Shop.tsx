@@ -11,7 +11,7 @@ import Dialog from '../components/Dialog';
 import { PublicFrame } from './Register';
 import PayInfo from '../components/PayInfo';
 
-type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; description?: string | null; preorder: boolean | null; personalize_php: number | null; soldout?: boolean; compare_php?: number | null; free_shipping?: boolean; featured?: boolean };
+type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; description?: string | null; preorder: boolean | null; personalize_php: number | null; soldout?: boolean; left?: number | null; compare_php?: number | null; free_shipping?: boolean; featured?: boolean };
 type Line = Item & { qty: number; personal: string };
 const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
 
@@ -21,8 +21,8 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
   const { data, error } = useLoad('shop', async () => {
     const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,product_type,description,price_php,photo_path,photo_paths,preorder,personalize_php,compare_php,free_shipping,featured').eq('active', true).order('product');
     if (r.error) throw r.error;
-    const out = new Set(((await supabase.rpc('shop_sold_out')).data ?? []) as string[]);
-    return (r.data as Item[]).map(x => ({ ...x, soldout: out.has(x.sku) }));
+    const left = new Map((((await supabase.rpc('shop_stock')).data ?? []) as { sku: string; left_qty: number }[]).map(x => [x.sku, x.left_qty]));
+    return (r.data as Item[]).map(x => ({ ...x, left: left.get(x.sku) ?? null, soldout: left.get(x.sku) === 0 }));
   });
   // Cart key is the SKU, plus the printed name when the item is personalised.
   const [cart, setCart] = useState<Record<string, number>>({});
@@ -139,7 +139,7 @@ function ProductView({ p, onClose, add }: { p: Product; onClose: () => void; add
   const pickColour = (c: string) => { setColour(c); const s = p.variants.filter(x => (x.color ?? '') === c); const same = s.find(x => x.size === p.variants.find(y => y.sku === sku)?.size); setSku(same && !same.soldout ? same.sku : s.length === 1 && !s[0].soldout ? s[0].sku : ''); };
   const kids = sizes.filter(x => /^kids/i.test(x.size ?? '')), adults = sizes.filter(x => !/^kids/i.test(x.size ?? ''));
   const sizeRow = (label: string, list: Item[]) => list.length > 0 && <div className="sizerow">{kids.length > 0 && <span className="optl">{label}</span>}
-    <div className="optchips">{list.map(x => <button type="button" key={x.sku} className={'ochip' + (x.sku === sku ? ' on' : '')} disabled={x.soldout} title={x.soldout ? 'Sold out' : undefined} style={x.soldout ? { opacity: .4, textDecoration: 'line-through' } : undefined} onClick={() => setSku(x.sku)}>{(x.size ?? 'One size').replace(/^(Kids|Adult) /, '')}</button>)}</div></div>;
+    <div className="optchips">{list.map(x => <button type="button" key={x.sku} className={'ochip' + (x.sku === sku ? ' on' : '')} disabled={x.soldout} title={x.soldout ? 'Sold out' : undefined} style={x.soldout ? { opacity: .4, textDecoration: 'line-through' } : undefined} onClick={() => setSku(x.sku)}>{(x.size ?? 'One size').replace(/^(Kids|Adult) /, '')}{x.left != null && <small className={'ochip-left' + (x.left > 0 && x.left <= 3 ? ' low' : '')}>{x.left === 0 ? 'Sold out' : `${x.left} left`}</small>}</button>)}</div></div>;
   return <div className="scrim pview-scrim" onClick={onClose}>
     <div className="pview" role="dialog" aria-modal="true" aria-label={`${p.line} ${p.name}`} onClick={e => e.stopPropagation()}>
       <button className="pview-x" aria-label="Close" onClick={onClose}>×</button>
