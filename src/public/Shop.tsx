@@ -80,7 +80,8 @@ const wasOf = (p: Product) => { const w = Math.max(0, ...p.variants.map(x => Num
 
 // The featured product, as a big banner under the shop header.
 function Featured({ p, onOpen }: { p: Product; onOpen: () => void }) {
-  const ph = [...new Set(p.variants.flatMap(pics))].filter(x => !isChart(x));
+  const byColour = [...new Set(p.variants.map(x => x.color ?? ''))].map(c => pics(p.variants.find(x => (x.color ?? '') === c)!).filter(x => !isChart(x)).at(-1)).filter(Boolean) as string[];
+  const ph = byColour.length > 1 ? [...new Set(byColour)] : [...new Set(p.variants.flatMap(pics))].filter(x => !isChart(x));
   const price = Math.min(...p.variants.map(x => Number(x.price_php))), was = wasOf(p);
   const colours = [...new Set(p.variants.map(x => x.color ?? ''))].filter(Boolean);
   return <section className="featured" aria-label={`Featured: ${p.name}`}>
@@ -101,10 +102,11 @@ function Tile({ p, onOpen }: { p: Product; onOpen: () => void }) {
   const prices = [...new Set(p.variants.map(x => Number(x.price_php)))];
   return <button className="tile" onClick={onOpen} aria-label={`${p.line} ${p.name}`}>
     <span className="tile-img">{ph[0] ? <><img src={photo(ph[0])} alt="" loading="lazy" />{ph[1] && <img className="alt" src={photo(ph[1])} alt="" loading="lazy" />}</> : <span className="ph" />}
-      <span className="tile-tags">{p.variants.some(x => Number(x.compare_php) > Number(x.price_php)) && <i className="gold">Sale</i>}{p.variants.some(x => x.free_shipping) && <i>Free shipping</i>}{p.variants.some(x => x.personalize_php != null) && <i className="gold">Name print</i>}</span></span>
+      <span className="tile-tags">{wasOf(p) && <i className="sale">{Math.round((1 - Math.min(...prices) / wasOf(p)!) * 100)}% OFF</i>}{p.variants.some(x => x.free_shipping) && <i className="ship">Free shipping</i>}{p.variants.some(x => x.personalize_php != null) && <i className="gold">Name print</i>}</span></span>
     {p.line && <span className="tile-line">{p.line}</span>}
     <span className="tile-name">{p.name}</span>
-    <span className="tile-row"><b>{wasOf(p) ? <s className="was">{peso(wasOf(p)!)}</s> : null}{prices.length > 1 ? `From ${peso(Math.min(...prices))}` : peso(prices[0])}</b>
+    {(wasOf(p) || p.variants.some(x => x.free_shipping)) && <span className="tile-deal">{wasOf(p) ? `Save ${peso(wasOf(p)! - Math.min(...prices))}` : ''}{wasOf(p) && p.variants.some(x => x.free_shipping) ? ' + ' : ''}{p.variants.some(x => x.free_shipping) ? 'FREE shipping' : ''}</span>}
+    <span className="tile-row"><b className={wasOf(p) ? 'onsale' : ''}>{wasOf(p) ? <s className="was">{peso(wasOf(p)!)}</s> : null}{prices.length > 1 ? `From ${peso(Math.min(...prices))}` : peso(prices[0])}</b>
       {colours.length > 1 && <span className="dots-sw">{colours.slice(0, 5).map(c => <i key={c} style={{ background: swatch(c) }} title={c} />)}</span>}</span>
   </button>;
 }

@@ -779,3 +779,7 @@ input.signature{font-family:"Brush Script MT","Segoe Script","Snell Roundhand",c
 .featured .btn.big{background:#fff;color:#2a0c21;margin-top:6px}
 @media (min-width:760px){.featured{grid-template-columns:1.3fr 1fr;align-items:center}.featured-name{font-size:2.6rem}}
 s.was{color:var(--muted);font-weight:500;font-size:.85em;margin-right:6px}
+.tile-tags i.sale{background:#d0315a;font-size:.72rem;padding:5px 8px}
+.tile-tags i.ship{background:#1f7a4a}
+.tile-row b.onsale{color:#d0315a}
+.tile-deal{display:inline-block;align-self:flex-start;margin:2px 0 4px;font-size:.72rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#1f7a4a;background:#e6f4ec;border-radius:6px;padding:3px 7px}
