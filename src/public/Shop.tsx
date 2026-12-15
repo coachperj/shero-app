@@ -201,10 +201,10 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
         {allFree && !Object.keys(fees).length && <option value="Delivery">Delivery · FREE shipping</option>}
         {Object.entries(fees).map(([k, p]) => <option key={k} value={k}>{k} · {allFree ? 'FREE shipping' : peso(p)}</option>)}</select></div>
       {!delivery && <div className="field full"><div className="notice"><p><b>Pickup at SHERO Taekwondo</b><br />{studio || 'BGC, Taguig'}<br /><span className="small">We email you when it's ready to pick up.</span></p></div></div>}
-      {delivery && <div className="field full"><label htmlFor="c-a">Delivery address *</label><textarea id="c-a" rows={2} required placeholder="House no., street, barangay, city, province"  value={v.address} onChange={e => set('address', e.target.value)} autoComplete="street-address" /></div>}
+      {delivery && <div className="field full"><label htmlFor="c-a">Delivery address *</label><textarea id="c-a" rows={2} required placeholder="House no., street, barangay, city, province"  value={v.address} onChange={e => set('address', e.target.value)} autoComplete="street-address" /><span className="small">Expect delivery in <b>5–15 days</b> after your payment is confirmed.</span></div>}
     </div>
     {fee > 0 && <div className="row small"><span className="grow">Delivery fee</span><b>{peso(fee)}</b></div>}
-    <div className="small">Your items are held for 3 days while you pay.{delivery ? ' We email you when your order ships.' : ' We email you when it is ready to pick up at the studio.'}{lines.some(l => l.preorder) ? ' Pre-order items are made after payment, so they take longer to arrive.' : ''}</div>
+    <div className="small">Your items are held for 3 days while you pay.{delivery ? ' Delivery takes 5–15 days after payment; we email you when it ships.' : ' We email you when it is ready to pick up at the studio.'}{lines.some(l => l.preorder) ? ' Pre-order items are made after payment, so they take longer to arrive.' : ''}</div>
     {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
   </Dialog>;
 }
@@ -239,6 +239,7 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
         {i.sku !== 'DELIVERY' && (i.photo ? <img src={photo(i.photo)} alt="" /> : <span className="ph" />)}
         <span className="grow"><b>{i.name}</b><span className="small">Qty {i.qty} · {peso(i.price)} each</span></span><b>{peso(i.qty * i.price)}</b></div>)}
       {String(data.o.fulfillment ?? '').startsWith('Delivery') && !data.o.items.some(i => i.sku === 'DELIVERY') && <div className="row"><span className="grow">Shipping</span><b className="freeship">FREE</b></div>}
+      {String(data.o.fulfillment ?? '').startsWith('Delivery') && <div className="small">Expect delivery in 5–15 days after your payment is confirmed.</div>}
       {data.o.fulfillment === 'Pickup' && <div className="row small"><span className="grow">Pickup at SHERO Taekwondo</span><span>Free</span></div>}
       <div className="row"><b className="grow">Total</b><b>{peso(data.o.total_php)}</b></div>
     </div>

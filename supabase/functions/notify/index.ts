@@ -102,6 +102,7 @@ async function orderLook(o: { items: OrderLine[]; fulfillment?: string | null; t
   if (lines.some(i => i.personal_name)) perks.push('Personalised with your name');
   const rows: [string, string][] = [['Subtotal', peso(lines.filter(i => i.sku !== 'DELIVERY').reduce((n, i) => n + i.qty * i.price, 0))],
     [delivery ? 'Shipping' : 'Pickup', fee ? peso(fee.price) : 'FREE']];
+  if (delivery) rows.push(['Delivery time', '5–15 days']);
   if (delivery && o.address) rows.push(['Deliver to', String(o.address).slice(0, 120)]);
   return { items, perks, rows, total: ['Total', peso(o.total_php)] as [string, string], studio, delivery };
 }
@@ -540,7 +541,7 @@ Deno.serve(async req => {
         if (!o || (o.invoice_status?.startsWith('Sent') && !staff)) return json({ ok: false, reason: 'already-sent' });
         const L = await orderLook(o);
         const first = String(o.name).split(' ')[0];
-        const text = `Hi ${first}, great pick! Your SHERO gear is reserved for you.\n\n**Pay within 3 days** to lock it in: scan the QR code below, then send your payment screenshot with the button. ${L.delivery ? 'We ship it as soon as your payment is confirmed.' : "We'll email you as soon as it's ready to pick up."}`;
+        const text = `Hi ${first}, great pick! Your SHERO gear is reserved for you.\n\n**Pay within 3 days** to lock it in: scan the QR code below, then send your payment screenshot with the button. ${L.delivery ? 'We ship it as soon as your payment is confirmed. **Expect delivery in 5–15 days.**' : "We'll email you as soon as it's ready to pick up."}`;
         const r = await sendEmail([o.email], `Your SHERO order is reserved \u00b7 ${peso(o.total_php)}`, text, false, { who: o.name, heading: `Thanks for your order, ${first}!`, cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` },
           look: { eyebrow: 'Order', banner: { emoji: '', kicker: 'Order received', title: 'Great', accent: 'pick!' }, items: L.items, perks: L.perks, rows: L.rows, total: L.total, qr: true, preheader: L.perks[0] ? plain(L.perks[0]) : 'Your SHERO order is reserved' } });
         if (r.ok) await db.from('merch_orders').update({ invoice_status: 'Sent ' + new Date().toISOString().slice(0, 10) }).eq('id', o.id);
@@ -556,7 +557,7 @@ Deno.serve(async req => {
         const M: Record<string, [string, string, string]> = {
           'Paid': ['Payment received', 'We got your payment. Thank you!', pre ? 'Your pre-order items are now being made. We will email you again when they are ' + (pickup ? 'ready to pick up.' : 'on the way.') : 'We are preparing your order and will email you when it is ' + (pickup ? 'ready to pick up.' : 'on the way.')],
           'Ready for pickup': ['Ready for pickup', 'Your order is ready!', 'Pick it up at SHERO Taekwondo during class hours. Just give your name at the front desk.'],
-          'Shipped': ['On the way', 'Your order has shipped!', 'It is on its way to the address you gave us.'],
+          'Shipped': ['On the way', 'Your order has shipped!', 'It is on its way to the address you gave us. Expect it within 5–15 days.'],
           'Completed': ['Order complete', 'Enjoy your SHERO gear!', 'Thank you for supporting SHERO. See you on the mat!'],
           'Cancelled': ['Order cancelled', 'Your order was cancelled', 'If you think this is a mistake, just reply to this email.'],
         };
