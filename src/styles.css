@@ -829,3 +829,10 @@ a.home-tile:hover{background:var(--plum-tint)}
 .offer-skip{margin-top:4px;background:none;border:0;color:rgba(255,255,255,.7);font:inherit;font-size:.8rem;text-decoration:underline;cursor:pointer;padding:8px}
 @media (max-width:560px){.offer-scrim{align-items:flex-end;padding:0}.offer-pop{max-width:none;border-radius:20px 20px 0 0;padding-bottom:calc(18px + env(safe-area-inset-bottom))}}
 @keyframes offer-in{from{opacity:0}to{opacity:1}}
+
+/* Shop featured banner: limited-time countdown */
+.countdown{display:flex;flex-direction:column;gap:8px}
+.cd-boxes{display:flex;gap:6px}
+.cd-box{display:flex;flex-direction:column;align-items:center;min-width:52px;padding:6px 4px;border-radius:10px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);line-height:1}
+.cd-box b{font-size:1.4rem;font-weight:900;font-variant-numeric:tabular-nums;color:#fff}
+.cd-box small{font-size:.62rem;text-transform:uppercase;letter-spacing:.12em;color:#d0727e;margin-top:3px}

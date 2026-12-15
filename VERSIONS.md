@@ -37,3 +37,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 31 | Dec 15, 9:08 AM | Members' Home: a card per student with next class (and cancellations), sessions left, classes this month and week streak, payment status; Coming up (grading dates, events); latest Feed posts; featured shop product |
 | 32 | Dec 15, 9:16 AM | Fix: members' portal crashed on open for devices that had the old Home saved |
 | 33 | Dec 15, 1:18 PM | Shop: the sign up / sign in banner is now a SHERO-branded pop-up after 5 seconds, with X and "Maybe later"; once closed it stays away for a week |
+| 34 | Dec 15, 1:20 PM | Shop featured banner: "Limited time only · until Dec 31" with a live countdown (RLAG shirt); Inventory product form has a Featured "Until" date, and the banner stops after it |

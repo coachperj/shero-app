@@ -1,6 +1,6 @@
 import AccountOffer from './AccountOffer';
 import { useAuth } from '../lib/auth';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../lib/useQuery';
@@ -11,7 +11,7 @@ import Dialog from '../components/Dialog';
 import { PublicFrame } from './Register';
 import PayInfo from '../components/PayInfo';
 
-type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; description?: string | null; preorder: boolean | null; personalize_php: number | null; soldout?: boolean; left?: number | null; compare_php?: number | null; free_shipping?: boolean; featured?: boolean };
+type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; description?: string | null; preorder: boolean | null; personalize_php: number | null; soldout?: boolean; left?: number | null; compare_php?: number | null; free_shipping?: boolean; featured?: boolean; featured_until?: string | null };
 type Line = Item & { qty: number; personal: string };
 const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storage.from('merch').getPublicUrl(p).data.publicUrl : '';
 
@@ -19,7 +19,7 @@ const photo = (p: string | null) => p?.startsWith('/') ? p : p ? supabase.storag
 export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: string; email?: string; base?: string }) {
   const nav = useNavigate();
   const { data, error } = useLoad('shop', async () => {
-    const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,product_type,description,price_php,photo_path,photo_paths,preorder,personalize_php,compare_php,free_shipping,featured').eq('active', true).order('product');
+    const r = await supabase.from('merch_inventory').select('sku,product,variant,color,size,product_type,description,price_php,photo_path,photo_paths,preorder,personalize_php,compare_php,free_shipping,featured,featured_until').eq('active', true).order('product');
     if (r.error) throw r.error;
     const left = new Map((((await supabase.rpc('shop_stock')).data ?? []) as { sku: string; left_qty: number }[]).map(x => [x.sku, x.left_qty]));
     return (r.data as Item[]).map(x => ({ ...x, left: left.get(x.sku) ?? null, soldout: left.get(x.sku) === 0 }));
@@ -38,7 +38,7 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
   }).sort((a, b) => CATS.indexOf(a.cat) - CATS.indexOf(b.cat) || a.line.localeCompare(b.line) || a.name.localeCompare(b.name));
   const cats = ['All', ...CATS.filter(c => products.some(p => p.cat === c))];
   const shown = products.filter(p => cat === 'All' || p.cat === cat);
-  const featured = products.filter(p => p.variants.some(x => x.featured));
+  const featured = products.filter(p => p.variants.some(x => x.featured && (!x.featured_until || x.featured_until >= manilaToday())));
   const lines: Line[] = Object.entries(cart).filter(([, q]) => q > 0).map(([key, qty]) => { const [sku, personal = ''] = key.split('|'); return { ...data.find(d => d.sku === sku)!, qty, personal }; }).filter(l => l.sku);
   const unit = (l: Line) => Number(l.price_php) + (l.personal ? Number(l.personalize_php ?? 0) : 0);
   const total = lines.reduce((n, l) => n + l.qty * unit(l), 0);
@@ -78,16 +78,31 @@ const swatch = (c: string) => { const cs = c.toLowerCase().split(/\s+/).map(w =>
 
 const wasOf = (p: Product) => { const w = Math.max(0, ...p.variants.map(x => Number(x.compare_php ?? 0))); return w > Math.min(...p.variants.map(x => Number(x.price_php))) ? w : null; };
 
+// "Limited time only" with a live countdown to the end of the last day (Manila time).
+function Countdown({ until }: { until: string }) {
+  const end = Date.parse(until + 'T23:59:59+08:00');
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, []);
+  const ms = Math.max(0, end - now), d = Math.floor(ms / 864e5), h = Math.floor(ms / 36e5) % 24, m = Math.floor(ms / 6e4) % 60, sec = Math.floor(ms / 1e3) % 60;
+  const day = new Date(until + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short', day: 'numeric' });
+  return <div className="countdown">
+    <span className="featured-kicker">Limited time only · until {day}</span>
+    <div className="cd-boxes" role="timer" aria-label={`${d} days ${h} hours ${m} minutes left`}>{([[d, 'days'], [h, 'hrs'], [m, 'min'], [sec, 'sec']] as [number, string][]).map(([n, l]) =>
+      <span key={l} className="cd-box"><b>{String(n).padStart(2, '0')}</b><small>{l}</small></span>)}</div>
+  </div>;
+}
+
 // The featured product, as a big banner under the shop header.
 function Featured({ p, onOpen }: { p: Product; onOpen: () => void }) {
   const byColour = [...new Set(p.variants.map(x => x.color ?? ''))].map(c => pics(p.variants.find(x => (x.color ?? '') === c)!).filter(x => !isChart(x)).at(-1)).filter(Boolean) as string[];
   const ph = byColour.length > 1 ? [...new Set(byColour)] : [...new Set(p.variants.flatMap(pics))].filter(x => !isChart(x));
   const price = Math.min(...p.variants.map(x => Number(x.price_php))), was = wasOf(p);
   const colours = [...new Set(p.variants.map(x => x.color ?? ''))].filter(Boolean);
+  const until = p.variants.map(x => x.featured_until).filter(Boolean).sort().at(-1) ?? null;
   return <section className="featured" aria-label={`Featured: ${p.name}`}>
     <button className="featured-img" onClick={onOpen} aria-label={`Open ${p.name}`}>{ph.slice(0, 2).map(x => <img key={x} src={photo(x)} alt="" />)}</button>
     <div className="featured-info">
-      <span className="featured-kicker">Featured{p.variants.every(x => !x.preorder) ? ' · In stock now' : ''}</span>
+      {until ? <Countdown until={until} /> : <span className="featured-kicker">Featured{p.variants.every(x => !x.preorder) ? ' · In stock now' : ''}</span>}
       <h2 className="featured-name">{p.name}</h2>
       {p.line && <span className="tile-line">{p.line}{colours.length ? ' · ' + colours.join(', ') : ''}</span>}
       <div className="featured-price">{was && <s>{peso(was)}</s>}<b>{peso(price)}</b>{p.variants.some(x => x.free_shipping) && <span className="pill ok">+ FREE shipping</span>}</div>
