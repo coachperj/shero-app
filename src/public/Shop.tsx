@@ -264,5 +264,5 @@ export default function PublicShop() {
   const { session, roles, loading } = useAuth();
   // Signed-in families shop inside the app, where their details are filled in and My orders shows.
   if (!loading && session && roles.includes('member')) return <Navigate to="/member/shop" replace />;
-  return <PublicFrame title="SHERO Shop">{!loading && !session && <AccountOffer compact />}<ShopCatalog /></PublicFrame>;
+  return <PublicFrame title="SHERO Shop">{!loading && !session && <AccountOffer popup />}<ShopCatalog /></PublicFrame>;
 }
