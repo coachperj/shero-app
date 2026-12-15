@@ -41,7 +41,8 @@ function rich(text: string) {
 // A photo uploaded in the app (public "merch" bucket). Only plain file paths are accepted.
 const photoUrl = (p: unknown) => typeof p === 'string' && /^[\w./-]{1,200}$/.test(p) && !p.includes('..') ? `${Deno.env.get('SUPABASE_URL')}/storage/v1/object/public/merch/${p}` : undefined;
 const plain = (t: string) => t.replace(/\*\*(.+?)\*\*/g, '$1').replace(/__(.+?)__/g, '$1').replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, '$1$2');
-type Look = { qr?: boolean; image?: string; eyebrow?: string; banner?: { emoji: string; kicker: string; title: string; accent?: string; sub?: string }; rows?: [string, string][]; total?: [string, string]; preheader?: string };
+type Item = { img?: string; title: string; sub?: string; price: string };
+type Look = { items?: Item[]; perks?: string[]; qr?: boolean; image?: string; eyebrow?: string; banner?: { emoji: string; kicker: string; title: string; accent?: string; sub?: string }; rows?: [string, string][]; total?: [string, string]; preheader?: string };
 // SHERO email: plum header with logo and a small label, optional celebration banner, headline, message,
 // optional details table, button, and a proper footer. Table layout and inline styles so every mail app shows it the same.
 function branded(heading: string, text: string, cta?: Cta, hero?: string, look: Look = {}) {
@@ -51,6 +52,9 @@ function branded(heading: string, text: string, cta?: Cta, hero?: string, look: 
 ${look.rows.map(([k, v], i) => `<tr><td style="padding:12px 16px;font-size:14px;color:#6b6170;${i ? 'border-top:1px solid #f1ebf2;' : ''}">${esc(k)}</td><td align="right" style="padding:12px 16px;font-size:14px;color:#231c25;font-weight:600;${i ? 'border-top:1px solid #f1ebf2;' : ''}">${esc(v)}</td></tr>`).join('')}
 ${look.total ? `<tr><td style="padding:14px 16px;font-size:14px;font-weight:700;color:#3f2141;background:#f7f2f8;border-top:1px solid #ece4ee">${esc(look.total[0])}</td><td align="right" style="padding:14px 16px;font-size:17px;font-weight:800;color:#3f2141;background:#f7f2f8;border-top:1px solid #ece4ee">${esc(look.total[1])}</td></tr>` : ''}
 </table>` : '';
+  const items = look.items?.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:4px 0 18px">${look.items.map(i => `<tr><td width="84" style="padding:8px 14px 8px 0;vertical-align:middle">${i.img ? `<img src="${i.img}" alt="" width="76" height="76" style="display:block;width:76px;height:76px;object-fit:cover;border-radius:12px;border:1px solid #ece4ee;background:#fff">` : ''}</td>
+<td style="padding:8px 0;vertical-align:middle;font-size:14px;line-height:1.4;color:#231c25"><b>${esc(i.title)}</b>${i.sub ? `<div style="font-size:13px;color:#6b6170">${esc(i.sub)}</div>` : ''}</td><td align="right" style="padding:8px 0;vertical-align:middle;font-size:14px;font-weight:700;color:#3f2141;white-space:nowrap">${esc(i.price)}</td></tr>`).join('')}</table>` : '';
+  const perks = look.perks?.length ? `<div style="background:#e9f6ee;border:1px solid #cfe9da;border-radius:12px;padding:14px 16px;margin:0 0 18px">${look.perks.map(x => `<div style="font-size:14px;line-height:1.6;color:#1f5e3b;font-weight:600">&#10003;&nbsp; ${inline(esc(x))}</div>`).join('')}</div>` : '';
   const pre = look.preheader ?? plain(text).replace(/\s+/g, ' ').slice(0, 110);
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${esc(heading)}</title></head>
 <body style="margin:0;padding:0;background:#f3eff4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#231c25;-webkit-font-smoothing:antialiased">
@@ -66,7 +70,7 @@ ${banner.title ? `<div style="margin-top:8px;font-size:40px;line-height:1;font-w
 ${banner.sub ? `<div style="margin-top:14px;font-size:20px;font-weight:800;font-style:italic;text-transform:uppercase">${esc(banner.sub)}</div>` : ''}</td></tr>` : ''}
 ${look.image ? `<tr><td style="padding:0"><img src="${look.image}" alt="" width="600" style="display:block;width:100%;max-width:600px;height:auto;border:0"></td></tr>` : ''}
 <tr><td style="padding:34px 32px 10px"><h1 style="margin:0 0 18px;font-size:23px;line-height:1.3;font-weight:800;color:#3f2141">${esc(heading)}</h1>
-<div style="font-size:15px;line-height:1.65;color:#3a3140">${body}</div>${rows}${look.qr && QR.length ? `<div style="background:#f7f2f8;border-radius:12px;padding:16px 18px;margin:0 0 22px"><b style="color:#3f2141;font-size:14px">Scan to pay</b>${qrBlock()}</div>` : ''}
+<div style="font-size:15px;line-height:1.65;color:#3a3140">${body}</div>${perks}${items}${rows}${look.qr && QR.length ? `<div style="background:#f7f2f8;border-radius:12px;padding:16px 18px;margin:0 0 22px"><b style="color:#3f2141;font-size:14px">Scan to pay</b>${qrBlock()}</div>` : ''}
 ${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 26px"><tr><td style="background:#3f2141;border-radius:10px"><a href="${cta.url}" style="display:inline-block;padding:14px 26px;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px">${esc(cta.label)} &rarr;</a></td></tr></table>` : ''}
 </td></tr>
 <tr><td style="padding:0 32px"><div style="border-top:1px solid #efe8f0"></div></td></tr>
@@ -76,6 +80,30 @@ ${cta ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margi
 </table>
 <div style="max-width:600px;padding:16px 12px 0;font-size:11px;line-height:1.5;color:#a397a6;text-align:center">You're receiving this because you're part of the SHERO family.</div>
 </td></tr></table></body></html>`;
+}
+
+// Shop order lines with their product photo (photos in the app's /merch folder, or uploaded to storage).
+type OrderLine = { qty: number; name: string; price: number; sku?: string; photo?: string | null; free_shipping?: boolean; was?: number | null; personal_name?: string | null };
+const itemImg = (p?: string | null) => !p ? undefined : p.startsWith('/merch/') && !p.includes('..') ? APP + p : photoUrl(p);
+async function orderLook(o: { items: OrderLine[]; fulfillment?: string | null; total_php: number; address?: string | null }) {
+  const lines = (o.items ?? []) as OrderLine[];
+  const missing = lines.filter(i => !i.photo && i.sku && i.sku !== 'DELIVERY').map(i => i.sku!);
+  const { data: inv } = missing.length ? await db.from('merch_inventory').select('sku,photo_path').in('sku', missing) : { data: [] };
+  const items: Item[] = lines.filter(i => i.sku !== 'DELIVERY').map(i => ({ img: itemImg(i.photo ?? inv?.find(x => x.sku === i.sku)?.photo_path), title: i.name, sub: `Qty ${i.qty}${i.was && Number(i.was) > Number(i.price) ? ` · was ${peso(Number(i.was))}` : ''}`, price: peso(i.qty * i.price) }));
+  const fee = lines.find(i => i.sku === 'DELIVERY');
+  const delivery = String(o.fulfillment ?? '').startsWith('Delivery');
+  const saved = lines.reduce((n, i) => n + (i.was && Number(i.was) > Number(i.price) ? (Number(i.was) - Number(i.price)) * i.qty : 0), 0);
+  const { data: ad } = await db.from('app_settings').select('value').eq('key', 'studio_address').maybeSingle();
+  const studio = ad?.value || 'BGC, Taguig';
+  const perks: string[] = [];
+  if (saved > 0) perks.push(`You saved **${peso(saved)}** on this order`);
+  if (delivery && !fee) perks.push('**FREE shipping**: we deliver it to your door at no extra cost');
+  if (!delivery) perks.push(`Free pickup at **SHERO Taekwondo**, ${studio}`);
+  if (lines.some(i => i.personal_name)) perks.push('Personalised with your name');
+  const rows: [string, string][] = [['Subtotal', peso(lines.filter(i => i.sku !== 'DELIVERY').reduce((n, i) => n + i.qty * i.price, 0))],
+    [delivery ? 'Shipping' : 'Pickup', fee ? peso(fee.price) : 'FREE']];
+  if (delivery && o.address) rows.push(['Deliver to', String(o.address).slice(0, 120)]);
+  return { items, perks, rows, total: ['Total', peso(o.total_php)] as [string, string], studio, delivery };
 }
 
 // SHERO's payment QR codes (Admin, then Settings), shown in invoices and payment emails. Loaded once per request.
@@ -510,13 +538,13 @@ Deno.serve(async req => {
       case 'order': { // anyone: the order's own invoice, once (staff can resend)
         const { data: o } = await db.from('merch_orders').select('*').eq('id', b.id).single();
         if (!o || (o.invoice_status?.startsWith('Sent') && !staff)) return json({ ok: false, reason: 'already-sent' });
-        const items = o.items as { qty: number; name: string; price: number }[];
-        const lines = items.map(i => `${i.qty}× ${i.name} · ${peso(i.qty * i.price)}`).join('\n');
-        const text = `Hi ${o.name},\n\nThank you for your SHERO order! Here's your summary.\n\nPlease pay within 3 days, then send your payment screenshot using the button below. We'll let you know when it's ready.\n\nThank you,\nSHERO`;
-        const r = await sendEmail([o.email], 'Your SHERO order', text + `\n\n${lines}\nTotal: ${peso(o.total_php)}`, false, { who: o.name, heading: 'Thank you for your order!', cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` },
-          look: { eyebrow: 'Order', rows: [...items.map(i => [`${i.qty} × ${i.name}`, peso(i.qty * i.price)] as [string, string]), ['Fulfilment', String(o.fulfillment ?? '')]], total: ['Total', peso(o.total_php)] }, html: undefined });
+        const L = await orderLook(o);
+        const first = String(o.name).split(' ')[0];
+        const text = `Hi ${first}, great pick! Your SHERO gear is reserved for you.\n\n**Pay within 3 days** to lock it in: scan the QR code below, then send your payment screenshot with the button. ${L.delivery ? 'We ship it as soon as your payment is confirmed.' : "We'll email you as soon as it's ready to pick up."}`;
+        const r = await sendEmail([o.email], `Your SHERO order is reserved \u00b7 ${peso(o.total_php)}`, text, false, { who: o.name, heading: `Thanks for your order, ${first}!`, cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` },
+          look: { eyebrow: 'Order', banner: { emoji: '', kicker: 'Order received', title: 'Great', accent: 'pick!' }, items: L.items, perks: L.perks, rows: L.rows, total: L.total, qr: true, preheader: L.perks[0] ? plain(L.perks[0]) : 'Your SHERO order is reserved' } });
         if (r.ok) await db.from('merch_orders').update({ invoice_status: 'Sent ' + new Date().toISOString().slice(0, 10) }).eq('id', o.id);
-        if (!staff) await push(await roleEmails(['admin']), 'New shop order', `${o.name} · ${peso(o.total_php)}`, '/admin/merch?t=Orders&v=To+check');
+        if (!staff) await push(await roleEmails(['admin']), 'New shop order', `${o.name} · ${peso(o.total_php)}`, '/admin/merch?t=Orders&v=Unpaid');
         return json(r);
       }
       case 'order-status': { // staff: tell the customer their order is paid, ready, shipped, done or cancelled (once per status)
@@ -527,7 +555,7 @@ Deno.serve(async req => {
         const pre = (o.items as { preorder?: boolean }[]).some(i => i.preorder);
         const M: Record<string, [string, string, string]> = {
           'Paid': ['Payment received', 'We got your payment. Thank you!', pre ? 'Your pre-order items are now being made. We will email you again when they are ' + (pickup ? 'ready to pick up.' : 'on the way.') : 'We are preparing your order and will email you when it is ' + (pickup ? 'ready to pick up.' : 'on the way.')],
-          'Ready for pickup': ['Ready for pickup', 'Your order is ready!', 'Pick it up at the SHERO studio during class hours. Just give your name at the front desk.'],
+          'Ready for pickup': ['Ready for pickup', 'Your order is ready!', 'Pick it up at SHERO Taekwondo during class hours. Just give your name at the front desk.'],
           'Shipped': ['On the way', 'Your order has shipped!', 'It is on its way to the address you gave us.'],
           'Completed': ['Order complete', 'Enjoy your SHERO gear!', 'Thank you for supporting SHERO. See you on the mat!'],
           'Cancelled': ['Order cancelled', 'Your order was cancelled', 'If you think this is a mistake, just reply to this email.'],
@@ -535,9 +563,10 @@ Deno.serve(async req => {
         const m = M[o.status]; if (!m) return json({ ok: false, reason: 'no-email-for-status' });
         const items = o.items as { qty: number; name: string; price: number }[];
         const note = o.notes ? `\n\nNote from SHERO: ${o.notes}` : '';
+        const L = await orderLook(o);
         const r = await sendEmail([o.email], `Your SHERO order · ${m[0]}`, `Hi ${o.name},\n\n${m[2]}${note}\n\nThank you,\nSHERO`, false, { who: o.name, heading: m[1],
           cta: { label: 'View your order', url: `${APP}/shop/order/${o.id}` },
-          look: { eyebrow: 'Order · ' + m[0], rows: [...items.map(i => [`${i.qty} × ${i.name}`, peso(i.qty * i.price)] as [string, string]), ['Fulfilment', String(o.fulfillment ?? '')]], total: ['Total', peso(o.total_php)] } });
+          look: { eyebrow: 'Order · ' + m[0], items: L.items, perks: o.status === 'Ready for pickup' ? [`Pick up at **SHERO Taekwondo**, ${L.studio}`] : o.status === 'Paid' ? L.perks : [], rows: L.rows, total: L.total } });
         if (r.ok) await db.from('merch_orders').update({ status_emailed: o.status }).eq('id', o.id);
         await push([o.email], 'SHERO order · ' + m[0], m[1], '/member/shop');
         return json(r);

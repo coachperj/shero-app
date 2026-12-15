@@ -11,10 +11,11 @@ export default function Settings({ section }: { section: string }) {
   const [label, setLabel] = useState('GCash');
   const [auto, setAuto] = useState('off'); const [drop, setDrop] = useState('700'); const [hours, setHours] = useState(['07:00', '21:00']);
   const [fees, setFees] = useState<[string, string][]>([]);
-  const [rent, setRent] = useState('1500'); const [waiver, setWaiver] = useState('');
-  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price', 'studio_hours', 'delivery_fees', 'rental_rate', 'waiver_text']).then(r => {
+  const [rent, setRent] = useState('1500'); const [addr, setAddr] = useState(''); const [waiver, setWaiver] = useState('');
+  useEffect(() => { supabase.from('app_settings').select('key,value').in('key', ['payment_instructions', 'payment_qr', 'auto_emails', 'dropin_price', 'studio_hours', 'delivery_fees', 'rental_rate', 'waiver_text', 'studio_address']).then(r => {
     for (const x of r.data ?? []) {
       if (x.key === 'waiver_text') setWaiver(x.value);
+      else if (x.key === 'studio_address') setAddr(x.value);
       else if (x.key === 'rental_rate') setRent(x.value);
       else if (x.key === 'delivery_fees') setFees(Object.entries(JSON.parse(x.value || '{}')).map(([k, n]) => [k.replace(/^Delivery · /, ''), String(n)]));
       else if (x.key === 'payment_qr') setQr(JSON.parse(x.value)); else if (x.key === 'auto_emails') setAuto(x.value);
@@ -50,6 +51,9 @@ export default function Settings({ section }: { section: string }) {
   </div>;
   if (section === 'Prices & hours') return <><div className="card">
     <b>Prices and studio hours</b>
+    <div className="field"><label htmlFor="sa">Studio address (shown for shop pickup and in order emails)</label>
+      <div className="btns"><input id="sa" value={addr} onChange={e => setAddr(e.target.value)} placeholder="Unit, building, street, BGC, Taguig" />
+        <button className="btn ghost sm" onClick={() => setOne('studio_address', addr.trim())}>Save address</button></div></div>
     <div className="field"><label htmlFor="drop">Price of one class booked outside a package (₱)</label>
       <div className="btns"><input id="drop" type="number" min={0} value={drop} onChange={e => setDrop(e.target.value)} style={{ maxWidth: 140 }} />
         <button className="btn ghost sm" onClick={() => setOne('dropin_price', String(Number(drop) || 0))}>Save price</button></div></div>

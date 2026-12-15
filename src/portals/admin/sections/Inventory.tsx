@@ -18,7 +18,7 @@ export function groupStock(stock: StockRow[]) {
   const m = new Map<string, Group>();
   for (const r of stock) { const k = keyOf(r); const g = m.get(k) ?? { key: k, first: r, rows: [] }; g.rows.push(r); m.set(k, g); }
   for (const g of m.values()) { g.rows.sort((a, b) => rank(a.size) - rank(b.size) || String(a.size).localeCompare(String(b.size))); g.first = g.rows.find(r => r.active) ?? g.rows[0]; }
-  return [...m.values()].sort((a, b) => titleOf(a.first).localeCompare(titleOf(b.first)));
+  return [...m.values()].sort((a, b) => Number(!!b.first.featured) - Number(!!a.first.featured) || titleOf(a.first).localeCompare(titleOf(b.first)));
 }
 
 export default function Inventory({ stock, onChange }: { stock: StockRow[]; onChange: () => void }) {

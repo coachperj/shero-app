@@ -167,6 +167,7 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
   const [v, setV] = useState({ name, email, mobile: '', fulfillment: 'Pickup', address: '' });
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k: string, x: string) => setV(o => ({ ...o, [k]: x }));
+  const studio = useLoad('studio-address', async () => (await supabase.from('app_settings').select('value').eq('key', 'studio_address').maybeSingle()).data?.value as string | undefined).data;
   const fees = useLoad('delivery-fees', async () => {
     const { data } = await supabase.from('app_settings').select('value').eq('key', 'delivery_fees').maybeSingle();
     try { return JSON.parse(data?.value ?? '{}') as Record<string, number>; } catch { return {}; }
@@ -176,7 +177,10 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
   const fee = v.fulfillment === 'Pickup' || allFree ? 0 : Number(fees[v.fulfillment] ?? 0);
   const delivery = v.fulfillment !== 'Pickup';
   async function place() {
-    if (delivery && !v.address.trim()) return setMsg('Enter the delivery address.');
+    if (!v.name.trim()) return setMsg('Enter your name.');
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim())) return setMsg('Enter a valid email.');
+    if (v.mobile.replace(/\D/g, '').length < 10) return setMsg('Enter your mobile number (e.g. 0917 123 4567).');
+    if (delivery && v.address.trim().length < 10) return setMsg('Enter the full delivery address (house no., street, barangay, city).');
     setBusy(true); setMsg('');
     const { data, error } = await supabase.rpc('place_order', { p_name: v.name, p_email: v.email, p_mobile: v.mobile, p_fulfillment: v.fulfillment, p_address: v.address,
       p_items: lines.map(l => ({ sku: l.sku, qty: l.qty, ...(l.personal ? { personal_name: l.personal } : {}) })) });
@@ -189,14 +193,15 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
     <div className="list">{lines.map(l => { const key = l.personal ? `${l.sku}|${l.personal}` : l.sku; return <div className="item" key={key}><div className="grow"><div className="title">{[l.product, l.variant].filter(Boolean).join(' · ')}{l.preorder ? ' (pre-order)' : ''}</div><div className="sub">{[l.color, l.size, l.personal && `Name: ${l.personal}`].filter(Boolean).join(' · ')} · {peso(unit(l))}</div></div>
       <div className="btns"><button className="btn ghost sm icon" aria-label="Less" onClick={() => setQty(key, l.qty - 1)}>−</button><b style={{ alignSelf: 'center', minWidth: 18, textAlign: 'center' }}>{l.qty}</b><button className="btn ghost sm icon" aria-label="More" onClick={() => setQty(key, l.qty + 1)}>+</button></div></div>; })}</div>
     <div className="form">
-      <div className="field"><label htmlFor="c-n">Name</label><input id="c-n" value={v.name} onChange={e => set('name', e.target.value)} autoComplete="name" /></div>
-      <div className="field"><label htmlFor="c-e">Email</label><input id="c-e" type="email" value={v.email} onChange={e => set('email', e.target.value)} autoComplete="email" /></div>
-      <div className="field"><label htmlFor="c-m">Mobile</label><input id="c-m" type="tel" value={v.mobile} onChange={e => set('mobile', e.target.value)} autoComplete="tel" /></div>
+      <div className="field"><label htmlFor="c-n">Name *</label><input id="c-n" required value={v.name} onChange={e => set('name', e.target.value)} autoComplete="name" /></div>
+      <div className="field"><label htmlFor="c-e">Email *</label><input id="c-e" type="email" required value={v.email} onChange={e => set('email', e.target.value)} autoComplete="email" /></div>
+      <div className="field"><label htmlFor="c-m">Mobile *</label><input id="c-m" type="tel" required placeholder="0917 123 4567" value={v.mobile} onChange={e => set('mobile', e.target.value)} autoComplete="tel" /></div>
       <div className="field"><label htmlFor="c-f">Pickup or delivery</label><select id="c-f" value={v.fulfillment} onChange={e => set('fulfillment', e.target.value)}>
-        <option value="Pickup">Pickup at the studio · free</option>
+        <option value="Pickup">Pickup at SHERO Taekwondo · free</option>
         {allFree && !Object.keys(fees).length && <option value="Delivery">Delivery · FREE shipping</option>}
         {Object.entries(fees).map(([k, p]) => <option key={k} value={k}>{k} · {allFree ? 'FREE shipping' : peso(p)}</option>)}</select></div>
-      {delivery && <div className="field full"><label htmlFor="c-a">Delivery address</label><textarea id="c-a" rows={2} value={v.address} onChange={e => set('address', e.target.value)} autoComplete="street-address" /></div>}
+      {!delivery && <div className="field full"><div className="notice"><p><b>Pickup at SHERO Taekwondo</b><br />{studio || 'BGC, Taguig'}<br /><span className="small">We email you when it's ready to pick up.</span></p></div></div>}
+      {delivery && <div className="field full"><label htmlFor="c-a">Delivery address *</label><textarea id="c-a" rows={2} required placeholder="House no., street, barangay, city, province"  value={v.address} onChange={e => set('address', e.target.value)} autoComplete="street-address" /></div>}
     </div>
     {fee > 0 && <div className="row small"><span className="grow">Delivery fee</span><b>{peso(fee)}</b></div>}
     <div className="small">Your items are held for 3 days while you pay.{delivery ? ' We email you when your order ships.' : ' We email you when it is ready to pick up at the studio.'}{lines.some(l => l.preorder) ? ' Pre-order items are made after payment, so they take longer to arrive.' : ''}</div>
@@ -209,9 +214,9 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
   const { session } = useAuth();
   const { id = '' } = useParams();
   const { data, error, refresh } = useLoad('order:' + id, async () => {
-    const o = await supabase.rpc('order_status', { p_order: id });
+    const o = await supabase.rpc('order_info', { p_order: id });
     if (o.error) throw o.error;
-    return { o: (o.data ?? [])[0] as { status: string; total_php: number; items: { qty: number; name: string; price: number }[]; expires_at: string } | undefined };
+    return { o: (o.data ?? undefined) as { status: string; total_php: number; items: { qty: number; name: string; price: number; sku?: string; photo?: string | null; free_shipping?: boolean }[]; expires_at: string; fulfillment?: string } | undefined };
   });
   const [file, setFile] = useState<File | null>(null);
   const [ref, setRef] = useState(''); const [date, setDate] = useState(manilaToday());
@@ -230,7 +235,11 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
   const body = !data ? <Loading error={error} /> : !data.o ? <div className="empty">We couldn't find this order. Check the link in your email.</div> : <>
     <div className="card">
       <div className="row"><b className="grow">Your order</b><span className={'pill ' + (data.o.status === 'Awaiting payment' ? 'warn' : ['Cancelled', 'Expired'].includes(data.o.status) ? 'bad' : 'ok')}>{data.o.status}</span></div>
-      {data.o.items.map((i, n) => <div className="row" key={n}><span className="grow">{i.qty}× {i.name}</span><span>{peso(i.qty * i.price)}</span></div>)}
+      {data.o.items.map((i, n) => <div className="orderline" key={n}>
+        {i.sku !== 'DELIVERY' && (i.photo ? <img src={photo(i.photo)} alt="" /> : <span className="ph" />)}
+        <span className="grow"><b>{i.name}</b><span className="small">Qty {i.qty} · {peso(i.price)} each</span></span><b>{peso(i.qty * i.price)}</b></div>)}
+      {String(data.o.fulfillment ?? '').startsWith('Delivery') && !data.o.items.some(i => i.sku === 'DELIVERY') && <div className="row"><span className="grow">Shipping</span><b className="freeship">FREE</b></div>}
+      {data.o.fulfillment === 'Pickup' && <div className="row small"><span className="grow">Pickup at SHERO Taekwondo</span><span>Free</span></div>}
       <div className="row"><b className="grow">Total</b><b>{peso(data.o.total_php)}</b></div>
     </div>
     {data.o.status === 'Awaiting payment' ? <div className="card">

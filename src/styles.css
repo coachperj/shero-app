@@ -783,3 +783,7 @@ s.was{color:var(--muted);font-weight:500;font-size:.85em;margin-right:6px}
 .tile-tags i.ship{background:#1f7a4a}
 .tile-row b.onsale{color:#d0315a}
 .tile-deal{display:inline-block;align-self:flex-start;margin:2px 0 4px;font-size:.72rem;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:#1f7a4a;background:#e6f4ec;border-radius:6px;padding:3px 7px}
+.orderline{display:flex;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line, #eee)}
+.orderline img,.orderline .ph{width:64px;height:64px;border-radius:10px;object-fit:cover;background:#fff;border:1px solid var(--line, #eee);flex:none}
+.orderline .grow{display:flex;flex-direction:column;gap:2px;min-width:0}
+.freeship{color:#1f7a4a}
