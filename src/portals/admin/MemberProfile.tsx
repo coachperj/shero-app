@@ -11,6 +11,7 @@ import type { Row } from '../../components/Records';
 import { StudentNotes } from '../../components/StudentNotes';
 import { notify } from '../../lib/notify';
 import { BELTS } from '../../lib/format';
+import { sessionsLeft } from '../../lib/sessions';
 
 type Att = { id: string; date: string; status: string; class_label: string | null; slot_id: string | null };
 type Inv = { id: string; description: string; due_date: string; amount_php: number; paid_php: number; balance_php: number; legacy_id: string | null; invoice_sent_at?: string | null; discount_pct?: number; net_php?: number };
@@ -20,23 +21,6 @@ const fmt = (d: string, o: Intl.DateTimeFormatOptions = { month: 'short', day: '
 const monthKey = (d: string) => d.slice(0, 7);
 const monthName = (k: string) => new Date(k + '-01T00:00:00').toLocaleDateString('en-PH', { month: 'long', year: 'numeric' });
 const addMonth = (d: string) => { const x = new Date(d + 'T00:00:00'); x.setMonth(x.getMonth() + 1); return x.toISOString().slice(0, 10); };
-
-// Works out the package a member is on from their latest package invoice, and how many classes
-// they used since it started (one month from the invoice date).
-function sessionsLeft(inv: Inv[], att: Att[], pkgs: Pkg[], gymdesk?: string | null, today = manilaToday()) {
-  const match = (t: string) => {
-    const s = t.toLowerCase();
-    if (/unlimited/.test(s)) return { name: 'Monthly Unlimited', included: null as number | null };
-    const id = /champion/.test(s) ? 'champion' : /essential/.test(s) ? 'essential' : /4 class pack|4-pack|4 sessions/.test(s) ? 'adult-four' : '';
-    const p = pkgs.find(k => k.id === id);
-    return p ? { name: p.name, included: p.sessions_included } : null;
-  };
-  const last = [...inv].filter(i => i.due_date <= today).sort((a, b) => b.due_date.localeCompare(a.due_date)).map(i => ({ i, m: match(i.description) })).find(x => x.m);
-  if (!last) return { name: gymdesk || null, start: null, end: null, included: null, used: 0 };
-  const start = last.i.due_date, end = addMonth(start);
-  const used = att.filter(a => a.date >= start && a.date < end && (a.status === 'Present' || a.status === 'Late')).length;
-  return { name: last.m!.name, start, end, included: last.m!.included, used, paid: Number(last.i.balance_php) <= 0 };
-}
 
 const TABS = ['Overview', 'Attendance', 'Invoices', 'Belts', 'Notes', 'Orders'] as const;
 export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; onClose: () => void; onOpen?: (r: Row) => void; member?: boolean }) {
