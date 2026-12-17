@@ -32,7 +32,8 @@ import Loading from '../../components/Loading';
 import Icon from '../../components/Icon';
 import { Payroll } from '../admin/sections/Coaches';
 import { notify } from '../../lib/notify';
-import { postMerch, openShopProof } from '../../lib/merch';
+import { postMerch, openShopProof, stillProcessing, bankCheck } from '../../lib/merch';
+import { useAuth } from '../../lib/auth';
 import { useSearchParams } from 'react-router-dom';
 
 // Same sections as the old Finance portal.
@@ -437,7 +438,10 @@ function More() {
 // Shop money only: payments to check, and what was sold in a date range (order handling stays in Admin → Merch).
 function MerchFinance() {
   const [sp] = useSearchParams();
-  const [v, setV] = useState(sp.get('v') === 'To check' ? 'To check' : 'Sales');
+  const [v, setV] = useState(['To check', 'Bank check'].includes(sp.get('v') ?? '') ? sp.get('v')! : 'Sales');
+  const { session } = useAuth();
+  const me = session?.user.email ?? '';
+  const [unchecked, setUnchecked] = useState(true);
   const r = useRange();
   const items = (o: Row) => (o.items ?? []).map((i: Row) => `${i.qty}× ${i.name ?? i.sku}`).join(', ');
   const { data: tot } = useLoad(`fin-merch-tot:${r.from}:${r.to}`, async () => {
@@ -452,14 +456,32 @@ function MerchFinance() {
     { label: 'Paid by', render: (o: Row) => o.payment_reference },
   ];
   return <>
-    <div className="seg" role="tablist">{['Sales', 'To check'].map(x => <button key={x} role="tab" aria-selected={x === v} className={x === v ? 'on' : ''} onClick={() => setV(x)}>{x}</button>)}</div>
+    <div className="seg" role="tablist">{['Sales', 'To check', 'Bank check'].map(x => <button key={x} role="tab" aria-selected={x === v} className={x === v ? 'on' : ''} onClick={() => setV(x)}>{x}</button>)}</div>
     {v === 'To check' ? <Records key="chk" table="merch_orders" title="Shop payments to check" noAdd noEdit fields={[]} cacheKey="fin-merch-chk"
-      filter={q => q.eq('status', 'For verification')} order={[{ col: 'created_at' }]} empty="No shop payments waiting for checking."
+      filter={q => q.in('status', ['For verification', 'Payment processing'])} order={[{ col: 'created_at' }]} empty="No shop payments waiting for checking."
       actions={(o, reload) => <>
+        {o.status === 'Payment processing' && <span className="pill warn">Waiting for "Successful" screenshot</span>}
         <button className="btn ghost sm" onClick={() => openShopProof(o.proof_path)}>Screenshot</button>
-        <button className="btn sm" onClick={async () => { await postMerch(o); reload(); }}>Confirm paid</button>
+        <button className="btn sm" onClick={async () => { await postMerch(o, 'Paid'); reload(); }}>Confirm paid</button>
+        {o.status === 'For verification' && <button className="btn ghost sm" title="The screenshot says Processing, not Successful" onClick={async () => { await stillProcessing(o); reload(); }}>Still processing</button>}
         <button className="btn ghost sm" onClick={async () => { await supabase.from('merch_orders').update({ status: 'Awaiting payment' }).eq('id', o.id); reload(); }}>Reject</button></>}
       columns={cols} />
+    : v === 'Bank check' ? <>{r.ui}
+      <div className="small">For whoever holds SHERO's GCash and bank: open the account's history and tick each payment you can see there (same amount and reference number).</div>
+      <label className="check small"><input type="checkbox" checked={unchecked} onChange={e => setUnchecked(e.target.checked)} />Only payments not ticked yet</label>
+      <Records key={'b' + r.from + r.to + unchecked} table="merch_orders" title="Shop payments to match with the bank" noAdd noEdit fields={[]} cacheKey={`fin-merch-bank:${r.from}:${r.to}:${unchecked}`}
+        filter={q => { const x = q.not('payment_reference', 'is', null).in('status', ['For verification', 'Payment processing', 'Paid', 'Ready for pickup', 'Shipped', 'Completed']).gte('payment_date', r.from).lte('payment_date', r.to); return unchecked ? x.is('bank_checked_at', null) : x; }}
+        order={[{ col: 'payment_date' }]} empty="Nothing to match in these dates." search={o => [o.name, o.payment_reference, o.total_php].join(' ')}
+        actions={(o, reload) => o.bank_checked_at
+          ? <><span className="pill ok">Seen in bank</span><button className="btn ghost sm" onClick={async () => { await bankCheck(o, me, false); reload(); }}>Undo</button></>
+          : <><button className="btn ghost sm" onClick={() => openShopProof(o.proof_path)}>Screenshot</button><button className="btn sm" onClick={async () => { await bankCheck(o, me, true); reload(); }}>✓ Seen in bank</button></>}
+        columns={[
+          { label: 'Paid on', render: (o: Row) => o.payment_date, className: 'nowrap' },
+          { label: 'Amount', render: (o: Row) => <b>{peso(o.total_php)}</b>, className: 'num' },
+          { label: 'Reference no.', render: (o: Row) => <code>{o.payment_reference}</code> },
+          { label: 'Customer', render: (o: Row) => o.name },
+          { label: 'Order', render: (o: Row) => <Status s={o.status} /> },
+        ]} /></>
     : <>{r.ui}
       {tot && <div className="small">{tot.n} paid order{tot.n === 1 ? '' : 's'} · <b>{peso(tot.sum)}</b>{tot.missing ? ` · ${tot.missing} not in the ledger yet` : ''}</div>}
       <Records key={'s' + r.from + r.to} table="merch_orders" title="Shop sales" noAdd noEdit fields={[]} cacheKey={`fin-merch:${r.from}:${r.to}`}

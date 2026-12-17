@@ -256,6 +256,7 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   async function send() {
     if (!file) return setMsg('Attach your payment screenshot.');
+    if (ref.trim().length < 4) return setMsg('Enter the reference number from your GCash or bank receipt.');
     setBusy(true); setMsg('');
     const path = `shop/${id}/${Date.now()}-${file.name.replace(/[^\w.-]/g, '_')}`;
     const up = await supabase.storage.from('proofs').upload(path, file);
@@ -267,7 +268,7 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
   }
   const body = !data ? <Loading error={error} /> : !data.o ? <div className="empty">We couldn't find this order. Check the link in your email.</div> : <>
     <div className="card">
-      <div className="row"><b className="grow">Your order</b><span className={'pill ' + (status === 'Awaiting payment' ? 'warn' : ['Cancelled', 'Expired'].includes(status) ? 'bad' : 'ok')}>{expired ? 'Not reserved' : status}</span></div>
+      <div className="row"><b className="grow">Your order</b><span className={'pill ' + (['Awaiting payment', 'Payment processing'].includes(status) ? 'warn' : ['Cancelled', 'Expired'].includes(status) ? 'bad' : 'ok')}>{expired ? 'Not reserved' : status}</span></div>
       {data.o.items.map((i, n) => <div className="orderline" key={n}>
         {i.sku !== 'DELIVERY' && (i.photo ? <img src={photo(i.photo)} alt="" /> : <span className="ph" />)}
         <span className="grow"><b>{i.name}</b><span className="small">Qty {i.qty} · {peso(i.price)} each</span></span><b>{peso(i.qty * i.price)}</b></div>)}
@@ -277,8 +278,9 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
       <div className="row"><b className="grow">Total</b><b>{peso(data.o.total_php)}</b></div>
     </div>
     {expired && <div className="notice change" role="alert"><b>Time's up. Your items are no longer reserved.</b><p>The 15 minutes to pay have passed, so these items went back to the shop. <Link to={framed ? '/shop' : '/member/shop'}>Order again</Link> to reserve them. Already paid? Send your screenshot below and we'll confirm it if the items are still available.</p></div>}
-    {data.o.status === 'Awaiting payment' || data.o.status === 'Expired' ? <div className="card">
-      {expired ? <b>Already paid? Send your screenshot</b> : <>
+    {data.o.status === 'Payment processing' && <div className="notice change" role="alert"><b>Your payment still says "Processing"</b><p>Your items are reserved for you. Once your GCash or bank app shows the transfer as <b>Successful</b>, send that screenshot below. No need to pay again.</p></div>}
+    {data.o.status === 'Awaiting payment' || data.o.status === 'Expired' || data.o.status === 'Payment processing' ? <div className="card">
+      {expired ? <b>Already paid? Send your screenshot</b> : data.o.status === 'Payment processing' ? <b>Send your "Successful" screenshot</b> : <>
       {left > 3600e3 ? <div className="small">Please pay by {new Date(data.o.expires_at).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' })}.</div> : <div className="paytimer" role="timer" aria-live="off">
         <span className="small">Pay and send your screenshot within</span>
         <b className={left < 3 * 60e3 ? 'late' : ''}>{Math.floor(Math.max(0, left) / 60e3)}:{String(Math.floor(Math.max(0, left) / 1e3) % 60).padStart(2, '0')}</b>
@@ -287,8 +289,8 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
       <b>Pay and send your screenshot</b>
       <PayInfo /></>}
       <div className="form">
-        <div className="field full"><label htmlFor="o-f">Payment screenshot</label><input id="o-f" type="file" accept="image/*,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div>
-        <div className="field"><label htmlFor="o-r">Reference number</label><input id="o-r" value={ref} onChange={e => setRef(e.target.value)} /></div>
+        <div className="field full"><label htmlFor="o-f">Payment screenshot * <span className="small muted">(must show "Successful")</span></label><input id="o-f" type="file" accept="image/*,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div>
+        <div className="field"><label htmlFor="o-r">Reference number *</label><input id="o-r" required placeholder="e.g. 1234 567 890123" value={ref} onChange={e => setRef(e.target.value)} /></div>
         <div className="field"><label htmlFor="o-d">Date paid</label><input id="o-d" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
       </div>
       <button className="btn" disabled={busy} onClick={send}>{busy ? 'Sending…' : 'Send payment'}</button>

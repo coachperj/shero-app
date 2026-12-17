@@ -10,14 +10,14 @@ import { F } from '../fields';
 import Inventory, { groupStock, photo, titleOf, type StockRow } from './Inventory';
 import Dialog from '../../../components/Dialog';
 import { manilaToday } from '../../../lib/format';
-import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS } from '../../../lib/merch';
+import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, stillProcessing } from '../../../lib/merch';
 
 const TABS = ['Orders', 'Inventory', 'Pre-orders', 'POS'];
 const OV = Object.keys(ORDER_VIEWS);
 // Old links (notifications, Finance dashboard) still land in the right place.
 const ALIAS: Alias = { Sales: ['Orders'], 'Payment proofs': ['Orders', 'To check'], 'Low stock': ['Inventory'], 'Stock history': ['Inventory'] };
 type Item = { sku: string; qty: number; price?: number; name?: string };
-const ACTIVE = ['Awaiting payment', 'For verification', 'Paid', 'Ready for pickup', 'Shipped'];
+const ACTIVE = ['Awaiting payment', 'Payment processing', 'For verification', 'Paid', 'Ready for pickup', 'Shipped'];
 
 // Stock left = received − sold − reserved (unpaid orders hold stock until they expire), same as the old shop.
 function useStock() {
@@ -26,8 +26,8 @@ function useStock() {
     const used = new Map<string, { reserved: number; sold: number }>();
     const now = Date.now();
     for (const o of ord.data ?? []) {
-      const st = o.status === 'Awaiting payment' && o.expires_at && Date.parse(o.expires_at) <= now ? 'Expired' : o.status;
-      const reserved = ['Awaiting payment', 'For verification'].includes(st);
+      const st = ['Awaiting payment', 'Payment processing'].includes(o.status) && o.expires_at && Date.parse(o.expires_at) <= now ? 'Expired' : o.status;
+      const reserved = ['Awaiting payment', 'Payment processing', 'For verification'].includes(st);
       if (!reserved && !['Paid', 'Ready for pickup', 'Shipped', 'Completed'].includes(st)) continue;
       for (const it of (o.items ?? []) as Item[]) { const u = used.get(it.sku) ?? { reserved: 0, sold: 0 }; u[reserved ? 'reserved' : 'sold'] += Number(it.qty); used.set(it.sku, u); }
     }
@@ -67,7 +67,12 @@ export default function Merch() {
             {r.status === 'For verification' && <>
               <button className="btn ghost sm" onClick={() => openShopProof(r.proof_path)}>Screenshot</button>
               <button className="btn sm" onClick={() => go(() => postMerch(r))}>Confirm paid</button>
+              <button className="btn ghost sm" title="The screenshot says Processing, not Successful" onClick={() => go(() => stillProcessing(r))}>Still processing</button>
               <button className="btn ghost sm" onClick={() => go(async () => { await supabase.from('merch_orders').update({ status: 'Awaiting payment' }).eq('id', r.id); })}>Reject</button></>}
+            {r.status === 'Payment processing' && <>
+              <span className="pill warn">Waiting for "Successful" screenshot</span>
+              <button className="btn ghost sm" onClick={() => openShopProof(r.proof_path)}>Screenshot</button>
+              <button className="btn sm" onClick={() => go(() => postMerch(r, 'Paid'))}>Confirm paid</button></>}
             {r.status === 'Expired' && <button className="btn ghost sm" onClick={() => setPaying(r)}>Mark paid</button>}
             {r.status === 'Awaiting payment' && <>
               <button className="btn sm" onClick={() => setPaying(r)}>Mark paid</button>

@@ -20,7 +20,7 @@ const stage = (o: Ord) => expired(o) || o.status === 'Cancelled' ? 'Cancelled' :
 
 const I = (d: string) => <svg viewBox="0 0 24 24" width="30" height="30" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
 const TABS: { key: string; label: string; has: string[]; icon: JSX.Element }[] = [
-  { key: 'pay', label: 'To pay', has: ['Awaiting payment'], icon: I('M3 8h18v11H3zM3 8l5-4 4 3 3-2 4 3M15 15h3') },
+  { key: 'pay', label: 'To pay', has: ['Awaiting payment', 'Payment processing'], icon: I('M3 8h18v11H3zM3 8l5-4 4 3 3-2 4 3M15 15h3') },
   { key: 'check', label: 'Checking', has: ['For verification'], icon: I('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM21 21l-5-5M8 11l2 2 4-4') },
   { key: 'prep', label: 'Preparing', has: ['Paid'], icon: I('M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10') },
   { key: 'recv', label: 'To receive', has: ['Ready for pickup', 'Shipped'], icon: I('M2 6h11v10H2zM13 9h4l4 4v3h-8M6 19a2 2 0 1 0 0-.01M17 19a2 2 0 1 0 0-.01') },
@@ -29,13 +29,14 @@ const TABS: { key: string; label: string; has: string[]; icon: JSX.Element }[] =
 const NOTE: Record<string, string> = {
   'Awaiting payment': 'Pay and send your screenshot to keep your items reserved.',
   'For verification': "We're checking your payment.",
+  'Payment processing': 'Your payment still says Processing. Send the "Successful" screenshot.',
   Paid: "Payment received. We're preparing your order.",
   'Ready for pickup': 'Ready to pick up at the SHERO studio.',
   Shipped: 'On the way to you.',
   Completed: 'Completed. Enjoy your SHERO gear!',
   Cancelled: 'Not paid in time or cancelled. Items are no longer reserved.',
 };
-const LABEL: Record<string, string> = { 'Awaiting payment': 'To pay', 'For verification': 'Checking payment', Paid: 'Preparing', 'Ready for pickup': 'Ready for pickup', Shipped: 'In transit', Completed: 'Completed', Cancelled: 'Not reserved' };
+const LABEL: Record<string, string> = { 'Awaiting payment': 'To pay', 'For verification': 'Checking payment', 'Payment processing': 'Send Successful screenshot', Paid: 'Preparing', 'Ready for pickup': 'Ready for pickup', Shipped: 'In transit', Completed: 'Completed', Cancelled: 'Not reserved' };
 
 export default function MyOrders({ email, base }: { email?: string; base: string }) {
   const [tab, setTab] = useState<string | null>(null);
