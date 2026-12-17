@@ -1,3 +1,5 @@
+import RichText from '../../components/RichText';
+import { stripMarks } from '../../components/FormatBar';
 import { Link } from 'react-router-dom';
 import { JoinCard } from './MemberPages';
 import { supabase } from '../../lib/supabase';
@@ -99,7 +101,7 @@ export default function MemberHome() {
     <h2 className="h">Home</h2>
     {data.students.length === 0 && <JoinCard />}
     {data.students.length > 0 && data.pinned.length > 0 && <div className="small">Pinned from the <Link to="../feed">Feed</Link></div>}
-    {data.students.length > 0 && data.pinned.map(n => <div key={n.id} className="notice"><b>📌 {n.title}</b><p style={{ whiteSpace: 'pre-line' }}>{n.message}</p>
+    {data.students.length > 0 && data.pinned.map(n => <div key={n.id} className="notice"><b>📌 {n.title}</b><RichText text={n.message} />
       {igEmbed(n.instagram_url) && <iframe className="igframe" src={igEmbed(n.instagram_url)} title={'Instagram post: ' + n.title} loading="lazy" style={{ marginTop: 10 }} />}</div>)}
 
     {data.students.map(s => {
@@ -150,7 +152,7 @@ export default function MemberHome() {
     {data.students.length > 0 && data.latest.length > 0 && <><h3 className="sec">Latest from the Feed <Link to="../feed" className="small" style={{ fontWeight: 500 }}>See all</Link></h3>
       <div className="card flush"><div className="list">{data.latest.map(n => <Link to="../feed" className="item" key={n.id} style={{ textDecoration: 'none', color: 'inherit' }}>
         {n.photo_path && <img src={merchPhoto(n.photo_path)} alt="" className="home-thumb" loading="lazy" />}
-        <div className="grow"><div className="title">{n.title}</div><div className="small home-clip">{n.message}</div></div></Link>)}</div></div></>}
+        <div className="grow"><div className="title">{n.title}</div><div className="small home-clip">{stripMarks(n.message)}</div></div></Link>)}</div></div></>}
 
     {data.featured && <Link to="../shop" className="card home-shop">
       {merchPhoto(data.featured.photo_paths?.[0] ?? data.featured.photo_path) && <img src={merchPhoto(data.featured.photo_paths?.[0] ?? data.featured.photo_path)} alt="" />}

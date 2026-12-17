@@ -842,3 +842,10 @@ a.home-tile:hover{background:var(--plum-tint)}
 .paytimer b{font-size:2.6rem;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.02em}
 .paytimer b.late{color:#ff8a96}
 .paytimer .small{color:rgba(255,255,255,.75)}
+
+/* Feed posts: bold, lists and paragraphs typed with the format bar */
+.rich p{margin:0 0 10px}
+.rich p:last-child{margin-bottom:0}
+.rich ul,.rich ol{margin:0 0 10px;padding-left:22px}
+.rich li{margin:0 0 4px}
+.rich a{color:inherit;text-decoration:underline;word-break:break-all}

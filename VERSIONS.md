@@ -39,3 +39,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 33 | Dec 15, 1:18 PM | Shop: the sign up / sign in banner is now a SHERO-branded pop-up after 5 seconds, with X and "Maybe later"; once closed it stays away for a week |
 | 34 | Dec 15, 1:20 PM | Shop featured banner: "Limited time only · until Dec 31" with a live countdown (RLAG shirt); Inventory product form has a Featured "Until" date, and the banner stops after it |
 | 35 | Dec 17, 5:45 PM | Shop orders are held for 15 minutes (was 3 days): live countdown on the order page, unpaid orders expire automatically and their sizes go back on sale; order email says "Pay within 15 minutes"; late screenshots still accepted if the items are still in stock. Orders placed before this keep their 3 days |
+| 36 | Dec 17, 6:46 PM | Feed posts show their formatting (bold, italic, underline, bullet and numbered lists, links) instead of raw ** marks, also on members' Home |

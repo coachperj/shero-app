@@ -1,3 +1,4 @@
+import RichText from './RichText';
 import { useState } from 'react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../lib/useQuery';
@@ -56,7 +57,7 @@ export function PostCard({ n, social, onChange, showAudience, moderator, onRemov
       <div className="grow"><b>SHERO Taekwondo</b>{n.card === 'birthday' && n.tagged_name ? <> is celebrating with <span className="tag">{n.tagged_name}</span></> : null}<div className="pm">{n.pinned ? '📌 Pinned · ' : ''}{when(n.start_date)}{showAudience ? ' · For ' + n.audience.toLowerCase() : ''}</div></div>
       {moderator && <button className="btn ghost sm" onClick={remove}>Delete</button>}
     </div>
-    <div className="pb"><b className="pt">{n.title}</b><p>{n.message}</p>
+    <div className="pb"><b className="pt">{n.title}</b><RichText text={n.message} />
       {n.link_url && /^https?:\/\//.test(n.link_url) && <a className="btn ghost sm" style={{ justifySelf: 'start' }} href={n.link_url} target="_blank" rel="noreferrer">Open link</a>}</div>
     {n.card === 'birthday' && <div className="gcard" aria-label={'Birthday card for ' + (n.tagged_name ?? '')}>
       <div className="gk">Taekwondo</div>
