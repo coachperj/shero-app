@@ -167,6 +167,11 @@ async function setStatus(table: string, id: string, status: string, col = 'statu
 }
 
 // Approving a registration creates the student profile (as the old "Enroll" step did) and links the parent's email.
+// An app sign-up's Lead (made automatically, inactive) folds into the real student once they're enrolled or linked.
+async function mergeLead(email: string, sid: string) {
+  await supabase.from('students').update({ merged_into: sid }).eq('member_status', 'Lead').eq('active', false).contains('guardian_emails', [email]).neq('id', sid).is('merged_into', null);
+}
+
 async function approveRegistration(r: Row) {
   const name = [r.first_name, r.middle_name, r.last_name].filter(Boolean).join(' ') || r.athlete || r.email;
   let sid = r.student_id;
@@ -181,6 +186,7 @@ async function approveRegistration(r: Row) {
   if (r.preferred_class_ids?.length) await supabase.from('student_roster').insert(r.preferred_class_ids.map((slot_id: string) => ({ student_id: sid, slot_id, start_date: start })));
   const email = String(r.email).toLowerCase();
   await supabase.from('portal_access').upsert({ email, role: 'member', active: true }, { onConflict: 'email,role' });
+  await mergeLead(email, sid);
   // First invoice from the package they picked. Monthly packages also get a billing plan, keyed so next month's "Generate" won't bill this month twice.
   let charge_id = r.charge_id ?? null, billed = '';
   if (!charge_id && r.package_id) {
@@ -224,6 +230,7 @@ function FamilyRequests() {
           const emails = [...new Set([...(s?.guardian_emails ?? []), String(r.email).toLowerCase()])];
           await supabase.from('students').update({ guardian_emails: emails }).eq('id', r.student_id);
           await supabase.from('portal_access').upsert({ email: String(r.email).toLowerCase(), role: 'member', active: true }, { onConflict: 'email,role' });
+          await mergeLead(String(r.email).toLowerCase(), r.student_id);
           await setStatus('family_link_requests', r.id, 'Approved'); reload();
         }}>Approve</button>
         <button className="btn ghost sm" onClick={() => setStatus('family_link_requests', r.id, 'Declined').then(reload)}>Decline</button></> : null}
