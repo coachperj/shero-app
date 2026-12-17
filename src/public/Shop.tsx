@@ -56,7 +56,7 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
     <div className="store-grid">{shown.map(p => <Tile key={p.key} p={p} onOpen={() => setOpen(p)} />)}</div>
     <footer className="store-foot">
       <div><b>Pre-order</b><span>Most items are made to order after payment.</span></div>
-      <div><b>Pickup or delivery</b><span>Pick up at the SHERO studio, or have it delivered.</span></div>
+      <div><b>J&amp;T delivery</b><span>We ship every order nationwide via J&amp;T, 5–15 days after payment.</span></div>
       <div><b>Questions?</b><span><a href="mailto:info@shero.com.ph">info@shero.com.ph</a></span></div>
     </footer>
     {count > 0 && <button className="bagbtn" onClick={() => setCheckout(true)}>
@@ -181,25 +181,32 @@ function ProductView({ p, onClose, add }: { p: Product; onClose: () => void; add
 
 function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: { lines: Line[]; unit: (l: Line) => number; total: number; name: string; email: string;
   setQty: (sku: string, q: number) => void; onClose: () => void; onDone: (id: string) => void }) {
-  const [v, setV] = useState({ name, email, mobile: '', fulfillment: 'Pickup', address: '' });
+  const [v, setV] = useState({ name, email, mobile: '', fulfillment: '', address: '' });
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k: string, x: string) => setV(o => ({ ...o, [k]: x }));
-  const studio = useLoad('studio-address', async () => (await supabase.from('app_settings').select('value').eq('key', 'studio_address').maybeSingle()).data?.value as string | undefined).data;
   const fees = useLoad('delivery-fees', async () => {
     const { data } = await supabase.from('app_settings').select('value').eq('key', 'delivery_fees').maybeSingle();
     try { return JSON.parse(data?.value ?? '{}') as Record<string, number>; } catch { return {}; }
   }).data ?? {};
   // Every item ships free: delivery costs nothing, and "Delivery" is offered even when no delivery areas are set up.
-  const allFree = lines.length > 0 && lines.every(l => l.free_shipping);
-  const fee = v.fulfillment === 'Pickup' || allFree ? 0 : Number(fees[v.fulfillment] ?? 0);
-  const delivery = v.fulfillment !== 'Pickup';
+  // Free J&T shipping on everything until app_settings 'free_shipping_until' (Perj: until Dec 31, 2026).
+  const promo = useLoad('free-shipping-until', async () => (await supabase.from('app_settings').select('value').eq('key', 'free_shipping_until').maybeSingle()).data?.value as string | undefined).data;
+  const promoOn = !!promo && /^\d{4}-\d{2}-\d{2}$/.test(promo) && promo >= manilaToday();
+  const allFree = lines.length > 0 && (promoOn || lines.every(l => l.free_shipping));
+  // Pickup is off for now (Dec 2026): every order ships via J&T.
+  const opts: [string, string][] = Object.keys(fees).length ? Object.entries(fees).map(([k, p]) => [k, `${k.replace(/^Delivery · /, 'J&T · ')} · ${allFree ? 'FREE shipping' : peso(p)}`])
+    : allFree ? [['Delivery', 'J&T delivery · FREE shipping']] : [];
+  const ful = opts.some(o => o[0] === v.fulfillment) ? v.fulfillment : opts[0]?.[0] ?? '';
+  const fee = allFree ? 0 : Number(fees[ful] ?? 0);
+  const delivery = true;
   async function place() {
     if (!v.name.trim()) return setMsg('Enter your name.');
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v.email.trim())) return setMsg('Enter a valid email.');
     if (v.mobile.replace(/\D/g, '').length < 10) return setMsg('Enter your mobile number (e.g. 0917 123 4567).');
+    if (!ful) return setMsg('Delivery is not set up yet. Please message us at info@shero.com.ph.');
     if (delivery && v.address.trim().length < 10) return setMsg('Enter the full delivery address (house no., street, barangay, city).');
     setBusy(true); setMsg('');
-    const { data, error } = await supabase.rpc('place_order', { p_name: v.name, p_email: v.email, p_mobile: v.mobile, p_fulfillment: v.fulfillment, p_address: v.address,
+    const { data, error } = await supabase.rpc('place_order', { p_name: v.name, p_email: v.email, p_mobile: v.mobile, p_fulfillment: ful, p_address: v.address,
       p_items: lines.map(l => ({ sku: l.sku, qty: l.qty, ...(l.personal ? { personal_name: l.personal } : {}) })) });
     setBusy(false);
     if (error) return setMsg(error.message);
@@ -213,11 +220,8 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
       <div className="field"><label htmlFor="c-n">Name *</label><input id="c-n" required value={v.name} onChange={e => set('name', e.target.value)} autoComplete="name" /></div>
       <div className="field"><label htmlFor="c-e">Email *</label><input id="c-e" type="email" required value={v.email} onChange={e => set('email', e.target.value)} autoComplete="email" /></div>
       <div className="field"><label htmlFor="c-m">Mobile *</label><input id="c-m" type="tel" required placeholder="0917 123 4567" value={v.mobile} onChange={e => set('mobile', e.target.value)} autoComplete="tel" /></div>
-      <div className="field"><label htmlFor="c-f">Pickup or delivery</label><select id="c-f" value={v.fulfillment} onChange={e => set('fulfillment', e.target.value)}>
-        <option value="Pickup">Pickup at SHERO Taekwondo · free</option>
-        {allFree && !Object.keys(fees).length && <option value="Delivery">Delivery · FREE shipping</option>}
-        {Object.entries(fees).map(([k, p]) => <option key={k} value={k}>{k} · {allFree ? 'FREE shipping' : peso(p)}</option>)}</select></div>
-      {!delivery && <div className="field full"><div className="notice"><p><b>Pickup at SHERO Taekwondo</b><br />{studio || 'BGC, Taguig'}<br /><span className="small">We email you when it's ready to pick up.</span></p></div></div>}
+      <div className="field"><label htmlFor="c-f">Delivery via J&amp;T</label><select id="c-f" value={ful} onChange={e => set('fulfillment', e.target.value)}>
+        {opts.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select></div>
       {delivery && <div className="field full"><label htmlFor="c-a">Delivery address *</label><textarea id="c-a" rows={2} required placeholder="House no., street, barangay, city, province"  value={v.address} onChange={e => set('address', e.target.value)} autoComplete="street-address" /><span className="small">Expect delivery in <b>5–15 days</b> after your payment is confirmed.</span></div>}
     </div>
     {fee > 0 && <div className="row small"><span className="grow">Delivery fee</span><b>{peso(fee)}</b></div>}
