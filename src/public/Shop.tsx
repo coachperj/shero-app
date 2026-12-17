@@ -1,4 +1,5 @@
 import AccountOffer from './AccountOffer';
+import MyOrders, { rememberOrder } from './MyOrders';
 import { useAuth } from '../lib/auth';
 import { useEffect, useRef, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
@@ -47,6 +48,7 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
     <section className="shero-hero">
       <img src="/merch/hero.jpg" alt="SHERO Merch" />
     </section>
+    <MyOrders email={email} base={base} />
     {featured.map(p => <Featured key={p.key} p={p} onOpen={() => setOpen(p)} />)}
     <p className="store-intro">Official SHERO Taekwondo apparel. Made for the mat, the stands and everywhere in between.</p>
     {cats.length > 2 && <nav className="store-cats" aria-label="Collections">{cats.map(c => <button key={c} className={c === cat ? 'on' : ''} onClick={() => setCat(c)}>{c}</button>)}</nav>}
@@ -61,7 +63,7 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
       <span className="bagicon" aria-hidden="true">🛍</span><span>Bag · {count} item{count === 1 ? '' : 's'}</span><b>{peso(total)}</b><span className="bagcta">Check out →</span></button>}
     {open && <ProductView p={open} onClose={() => setOpen(null)} add={key => setCart(c => ({ ...c, [key]: (c[key] ?? 0) + 1 }))} />}
     {checkout && <Checkout lines={lines} unit={unit} total={total} name={name} email={email} setQty={(key, q) => setCart(c => ({ ...c, [key]: q }))}
-      onClose={() => setCheckout(false)} onDone={id => nav(`${base}/order/${id}`)} />}
+      onClose={() => setCheckout(false)} onDone={id => { rememberOrder(id); nav(`${base}/order/${id}`); }} />}
   </div>;
 }
 
@@ -235,6 +237,7 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
     // skew = server clock − this device's clock, so the countdown is right even if the phone's time is off.
     return { o: d, skew: d?.now ? Date.parse(d.now) - Date.now() : 0 };
   });
+  useEffect(() => { if (data?.o) rememberOrder(id); }, [data?.o, id]);
   const [tick, setTick] = useState(Date.now());
   const waiting = data?.o?.status === 'Awaiting payment';
   useEffect(() => { if (!waiting) return; const t = setInterval(() => setTick(Date.now()), 1000); return () => clearInterval(t); }, [waiting]);

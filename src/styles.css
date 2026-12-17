@@ -849,3 +849,21 @@ a.home-tile:hover{background:var(--plum-tint)}
 .rich ul,.rich ol{margin:0 0 10px;padding-left:22px}
 .rich li{margin:0 0 4px}
 .rich a{color:inherit;text-decoration:underline;word-break:break-all}
+
+/* Shop: My orders strip (To pay · Checking · Preparing · To receive · Done) */
+.myorders{background:var(--card,#fff);border:1px solid var(--line,#ece4ee);border-radius:16px;padding:14px 14px 10px;margin:14px 0}
+.mo-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.mo-head h3{margin:0;font-size:1.15rem}
+.mo-all{background:none;border:0;font:inherit;font-size:.85rem;color:var(--muted,#6b6170);cursor:pointer;padding:6px 0}
+.mo-tabs{display:grid;grid-template-columns:repeat(5,1fr);gap:4px}
+.mo-tab{display:flex;flex-direction:column;align-items:center;gap:6px;background:none;border:0;border-radius:12px;padding:8px 2px;font:inherit;font-size:.78rem;color:inherit;cursor:pointer;text-align:center}
+.mo-tab.on{background:rgba(208,114,126,.12);color:#d0727e;font-weight:700}
+.mo-ic{position:relative;display:inline-flex}
+.mo-badge{position:absolute;top:-6px;right:-10px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#d0727e;color:#fff;font-size:.7rem;line-height:18px;text-align:center}
+.mo-row{display:flex;gap:12px;align-items:center;margin-top:10px;padding:8px;border-radius:12px;background:rgba(127,127,127,.08);text-decoration:none;color:inherit}
+.mo-row img,.mo-ph{width:64px;height:64px;flex:none;border-radius:10px;object-fit:cover;background:#fff}
+.mo-txt{display:flex;flex-direction:column;min-width:0;flex:1;gap:2px}
+.mo-top{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.mo-top small{color:var(--muted,#6b6170);white-space:nowrap}
+.mo-sub,.mo-note{font-size:.82rem;color:var(--muted,#6b6170);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.mo-empty{padding:12px 4px 6px;font-size:.85rem;color:var(--muted,#6b6170)}

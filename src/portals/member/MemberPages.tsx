@@ -269,13 +269,11 @@ function RentalPayDialog({ rs, total, uid, onClose, onDone }: { rs: Rent[]; tota
 // ── Shop ──
 export function MemberShop() {
   const fam = useFamily();
-  const { data: orders } = useLoad('member-orders:' + fam.email, async () => (await supabase.from('merch_orders').select('id,created_at,status,total_php,items,fulfillment').eq('email', fam.email).order('created_at', { ascending: false }).limit(20)).data ?? []);
   return <Routes>
     <Route path="order/:id" element={<><h2 className="h">Your order</h2><OrderPage framed={false} /></>} />
     <Route path="*" element={<>
       <ShopCatalog name={fam.data?.students[0]?.contact_name ?? ''} email={fam.email} base="/member/shop" />
-      {!!orders?.length && <><h3 className="sec" id="orders">My orders</h3><div className="card flush"><div className="list">{orders.map(o =>
-        <a className="item" key={o.id} href={`/member/shop/order/${o.id}`}><div className="grow"><div className="title wrap">{(o.items ?? []).filter((i: { sku: string }) => i.sku !== 'DELIVERY').map((i: { qty: number; name: string }) => `${i.qty}× ${i.name}`).join(', ')}</div><div className="sub">{new Date(o.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric' })} · {peso(o.total_php)} · {String(o.fulfillment ?? '').startsWith('Delivery') ? 'Delivery' : 'Pickup'}</div></div>{pill(o.status)}</a>)}</div></div></>}</>} />
+      </>} />
   </Routes>;
 }
 
