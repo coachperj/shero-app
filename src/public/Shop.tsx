@@ -219,7 +219,7 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
       {delivery && <div className="field full"><label htmlFor="c-a">Delivery address *</label><textarea id="c-a" rows={2} required placeholder="House no., street, barangay, city, province"  value={v.address} onChange={e => set('address', e.target.value)} autoComplete="street-address" /><span className="small">Expect delivery in <b>5–15 days</b> after your payment is confirmed.</span></div>}
     </div>
     {fee > 0 && <div className="row small"><span className="grow">Delivery fee</span><b>{peso(fee)}</b></div>}
-    <div className="small">Your items are held for 3 days while you pay.{delivery ? ' Delivery takes 5–15 days after payment; we email you when it ships.' : ' We email you when it is ready to pick up at the studio.'}{lines.some(l => l.preorder) ? ' Pre-order items are made after payment, so they take longer to arrive.' : ''}</div>
+    <div className="small">Your items are held for <b>15 minutes</b> while you pay and send your screenshot.{delivery ? ' Delivery takes 5–15 days after payment; we email you when it ships.' : ' We email you when it is ready to pick up at the studio.'}{lines.some(l => l.preorder) ? ' Pre-order items are made after payment, so they take longer to arrive.' : ''}</div>
     {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
   </Dialog>;
 }
@@ -231,8 +231,19 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
   const { data, error, refresh } = useLoad('order:' + id, async () => {
     const o = await supabase.rpc('order_info', { p_order: id });
     if (o.error) throw o.error;
-    return { o: (o.data ?? undefined) as { status: string; total_php: number; items: { qty: number; name: string; price: number; sku?: string; photo?: string | null; free_shipping?: boolean }[]; expires_at: string; fulfillment?: string } | undefined };
+    const d = (o.data ?? undefined) as { status: string; total_php: number; items: { qty: number; name: string; price: number; sku?: string; photo?: string | null; free_shipping?: boolean }[]; expires_at: string; fulfillment?: string; now?: string } | undefined;
+    // skew = server clock − this device's clock, so the countdown is right even if the phone's time is off.
+    return { o: d, skew: d?.now ? Date.parse(d.now) - Date.now() : 0 };
   });
+  const [tick, setTick] = useState(Date.now());
+  const waiting = data?.o?.status === 'Awaiting payment';
+  useEffect(() => { if (!waiting) return; const t = setInterval(() => setTick(Date.now()), 1000); return () => clearInterval(t); }, [waiting]);
+  const left = data?.o?.expires_at ? Date.parse(data.o.expires_at) - (tick + (data.skew ?? 0)) : Infinity;
+  const timeUp = waiting && left <= 0;
+  // When the time runs out, reload the order so the page shows it is no longer reserved.
+  useEffect(() => { if (timeUp) refresh(); }, [timeUp, refresh]);
+  const expired = data?.o?.status === 'Expired' || timeUp;
+  const status = expired ? 'Expired' : data?.o?.status ?? '';
   const [file, setFile] = useState<File | null>(null);
   const [ref, setRef] = useState(''); const [date, setDate] = useState(manilaToday());
   const [msg, setMsg] = useState(''); const [busy, setBusy] = useState(false);
@@ -249,7 +260,7 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
   }
   const body = !data ? <Loading error={error} /> : !data.o ? <div className="empty">We couldn't find this order. Check the link in your email.</div> : <>
     <div className="card">
-      <div className="row"><b className="grow">Your order</b><span className={'pill ' + (data.o.status === 'Awaiting payment' ? 'warn' : ['Cancelled', 'Expired'].includes(data.o.status) ? 'bad' : 'ok')}>{data.o.status}</span></div>
+      <div className="row"><b className="grow">Your order</b><span className={'pill ' + (status === 'Awaiting payment' ? 'warn' : ['Cancelled', 'Expired'].includes(status) ? 'bad' : 'ok')}>{expired ? 'Not reserved' : status}</span></div>
       {data.o.items.map((i, n) => <div className="orderline" key={n}>
         {i.sku !== 'DELIVERY' && (i.photo ? <img src={photo(i.photo)} alt="" /> : <span className="ph" />)}
         <span className="grow"><b>{i.name}</b><span className="small">Qty {i.qty} · {peso(i.price)} each</span></span><b>{peso(i.qty * i.price)}</b></div>)}
@@ -258,10 +269,16 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
       {data.o.fulfillment === 'Pickup' && <div className="row small"><span className="grow">Pickup at SHERO Taekwondo</span><span>Free</span></div>}
       <div className="row"><b className="grow">Total</b><b>{peso(data.o.total_php)}</b></div>
     </div>
-    {data.o.status === 'Awaiting payment' ? <div className="card">
+    {expired && <div className="notice change" role="alert"><b>Time's up. Your items are no longer reserved.</b><p>The 15 minutes to pay have passed, so these items went back to the shop. <Link to={framed ? '/shop' : '/member/shop'}>Order again</Link> to reserve them. Already paid? Send your screenshot below and we'll confirm it if the items are still available.</p></div>}
+    {data.o.status === 'Awaiting payment' || data.o.status === 'Expired' ? <div className="card">
+      {expired ? <b>Already paid? Send your screenshot</b> : <>
+      {left > 3600e3 ? <div className="small">Please pay by {new Date(data.o.expires_at).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' })}.</div> : <div className="paytimer" role="timer" aria-live="off">
+        <span className="small">Pay and send your screenshot within</span>
+        <b className={left < 3 * 60e3 ? 'late' : ''}>{Math.floor(Math.max(0, left) / 60e3)}:{String(Math.floor(Math.max(0, left) / 1e3) % 60).padStart(2, '0')}</b>
+        <span className="small">Your items are reserved until the timer runs out.</span>
+      </div>}
       <b>Pay and send your screenshot</b>
-      <PayInfo />
-      <div className="small">Please pay by {new Date(data.o.expires_at).toLocaleDateString('en-PH', { month: 'long', day: 'numeric' })}, or the order is cancelled.</div>
+      <PayInfo /></>}
       <div className="form">
         <div className="field full"><label htmlFor="o-f">Payment screenshot</label><input id="o-f" type="file" accept="image/*,application/pdf" onChange={e => setFile(e.target.files?.[0] ?? null)} /></div>
         <div className="field"><label htmlFor="o-r">Reference number</label><input id="o-r" value={ref} onChange={e => setRef(e.target.value)} /></div>

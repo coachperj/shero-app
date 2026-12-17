@@ -541,7 +541,7 @@ Deno.serve(async req => {
         if (!o || (o.invoice_status?.startsWith('Sent') && !staff)) return json({ ok: false, reason: 'already-sent' });
         const L = await orderLook(o);
         const first = String(o.name).split(' ')[0];
-        const text = `Hi ${first}, great pick! Your SHERO gear is reserved for you.\n\n**Pay within 3 days** to lock it in: scan the QR code below, then send your payment screenshot with the button. ${L.delivery ? 'We ship it as soon as your payment is confirmed. **Expect delivery in 5–15 days.**' : "We'll email you as soon as it's ready to pick up."}`;
+        const text = `Hi ${first}, great pick! Your SHERO gear is reserved for you.\n\n**Pay within 15 minutes** to lock it in: scan the QR code below, then send your payment screenshot with the button. After 15 minutes, unpaid items go back to the shop. ${L.delivery ? 'We ship it as soon as your payment is confirmed. **Expect delivery in 5–15 days.**' : "We'll email you as soon as it's ready to pick up."}`;
         const r = await sendEmail([o.email], `Your SHERO order is reserved \u00b7 ${peso(o.total_php)}`, text, false, { who: o.name, heading: `Thanks for your order, ${first}!`, cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` },
           look: { eyebrow: 'Order', banner: { emoji: '', kicker: 'Order received', title: 'Great', accent: 'pick!' }, items: L.items, perks: L.perks, rows: L.rows, total: L.total, qr: true, preheader: L.perks[0] ? plain(L.perks[0]) : 'Your SHERO order is reserved' } });
         if (r.ok) await db.from('merch_orders').update({ invoice_status: 'Sent ' + new Date().toISOString().slice(0, 10) }).eq('id', o.id);
@@ -562,7 +562,6 @@ Deno.serve(async req => {
           'Cancelled': ['Order cancelled', 'Your order was cancelled', 'If you think this is a mistake, just reply to this email.'],
         };
         const m = M[o.status]; if (!m) return json({ ok: false, reason: 'no-email-for-status' });
-        const items = o.items as { qty: number; name: string; price: number }[];
         const note = o.notes ? `\n\nNote from SHERO: ${o.notes}` : '';
         const L = await orderLook(o);
         const r = await sendEmail([o.email], `Your SHERO order · ${m[0]}`, `Hi ${o.name},\n\n${m[2]}${note}\n\nThank you,\nSHERO`, false, { who: o.name, heading: m[1],

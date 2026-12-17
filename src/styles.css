@@ -836,3 +836,9 @@ a.home-tile:hover{background:var(--plum-tint)}
 .cd-box{display:flex;flex-direction:column;align-items:center;min-width:52px;padding:6px 4px;border-radius:10px;background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.18);line-height:1}
 .cd-box b{font-size:1.4rem;font-weight:900;font-variant-numeric:tabular-nums;color:#fff}
 .cd-box small{font-size:.62rem;text-transform:uppercase;letter-spacing:.12em;color:#d0727e;margin-top:3px}
+
+/* Shop order page: 15-minute payment timer */
+.paytimer{display:flex;flex-direction:column;align-items:center;gap:4px;padding:14px;border-radius:12px;background:#1d1220;color:#fff;text-align:center}
+.paytimer b{font-size:2.6rem;font-weight:900;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.paytimer b.late{color:#ff8a96}
+.paytimer .small{color:rgba(255,255,255,.75)}

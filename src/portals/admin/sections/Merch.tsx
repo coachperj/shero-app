@@ -68,6 +68,7 @@ export default function Merch() {
               <button className="btn ghost sm" onClick={() => openShopProof(r.proof_path)}>Screenshot</button>
               <button className="btn sm" onClick={() => go(() => postMerch(r))}>Confirm paid</button>
               <button className="btn ghost sm" onClick={() => go(async () => { await supabase.from('merch_orders').update({ status: 'Awaiting payment' }).eq('id', r.id); })}>Reject</button></>}
+            {r.status === 'Expired' && <button className="btn ghost sm" onClick={() => setPaying(r)}>Mark paid</button>}
             {r.status === 'Awaiting payment' && <>
               <button className="btn sm" onClick={() => setPaying(r)}>Mark paid</button>
               {!/\.local$/.test(r.email ?? '') && <button className="btn ghost sm" onClick={() => go(async () => { const x = await notify({ kind: 'order', id: r.id }); if (!x.ok) alert(x.reason); })}>Resend invoice</button>}</>}
