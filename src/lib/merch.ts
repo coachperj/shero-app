@@ -32,16 +32,16 @@ export function nextStep(r: Row): { label: string; status: string } | null {
   if (r.status === 'Shipped') return { label: 'Delivered', status: 'Completed' };
   return null;
 }
-// The screenshot still says "Processing": keep the order reserved for 2 days and ask the customer
+// The screenshot still says "Processing": keep the order reserved for 1 day and ask the customer
 // (by email) to send the "Successful" screenshot again from their order page.
 export async function stillProcessing(r: Row) {
-  const { error } = await supabase.from('merch_orders').update({ status: 'Payment processing', expires_at: new Date(Date.now() + 2 * 864e5).toISOString() }).eq('id', r.id);
+  const { error } = await supabase.from('merch_orders').update({ status: 'Payment processing', expires_at: new Date(Date.now() + 864e5).toISOString() }).eq('id', r.id);
   if (error) return alert(error.message);
   if (!/@/.test(r.email ?? '') || /\.local$/.test(r.email)) return;
   const first = String(r.name ?? '').split(' ')[0];
   const x = await notify({ kind: 'email', to: [r.email], bcc: false, subject: 'Your SHERO payment is still processing',
     heading: `Almost there, ${first}!`, ctaLabel: 'Send the Successful screenshot', ctaUrl: `${location.origin}/shop/order/${r.id}`,
-    text: `Hi ${first},\n\nThanks for paying for your SHERO order! The screenshot you sent still shows the transfer as **Processing**, so we can't confirm it yet.\n\n**Your items are reserved for you for the next 2 days.** Once your GCash or bank app shows the transfer as **Successful**, tap the button below and send that screenshot with the reference number.\n\nNo need to pay again. If the transfer failed, you can pay again from the same page.\n\nThank you,\nSHERO` });
+    text: `Hi ${first},\n\nThanks for paying for your SHERO order! The screenshot you sent still shows the transfer as **Processing**, so we can't confirm it yet.\n\n**Your items are reserved for you for the next 24 hours.** Once your GCash or bank app shows the transfer as **Successful**, tap the button below and send that screenshot with the reference number.\n\nNo need to pay again. If the transfer failed, you can pay again from the same page.\n\nThank you,\nSHERO` });
   if (!x.ok) alert('Order moved to Still processing, but the email was not sent: ' + (x.reason ?? 'unknown error'));
 }
 // Finance: this payment was seen in SHERO's bank or GCash.
