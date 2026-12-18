@@ -45,3 +45,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 39 | Dec 18, 6:50 AM | App sign-ups with no student go to Members → Leads (inactive, so no Feed yet; named from their shop order or email); 18 existing sign-ups added. Approving their registration or linking them to a student merges the Lead into the real student |
 | 40 | Dec 18, 6:51 AM | Payment screenshots: "Still processing" button (order stays reserved 2 days, customer is emailed to send the Successful screenshot from the order page); reference number required; Finance → Other → Merchandise → Bank check list to tick payments seen in GCash/bank |
 | 41 | Dec 18, 7:03 AM | "Still processing" orders stay reserved for 1 day (was 2) |
+| 42 | Dec 18, 10:43 PM | Shop orders: Mark packed step, To pack / Packed tabs, Download for J&T (CSV) |

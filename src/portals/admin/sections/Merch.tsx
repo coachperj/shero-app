@@ -10,12 +10,12 @@ import { F } from '../fields';
 import Inventory, { groupStock, photo, titleOf, type StockRow } from './Inventory';
 import Dialog from '../../../components/Dialog';
 import { manilaToday } from '../../../lib/format';
-import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, stillProcessing } from '../../../lib/merch';
+import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, PACK_VIEW, inView, jtCsv, stillProcessing } from '../../../lib/merch';
 
 const TABS = ['Orders', 'Inventory', 'Pre-orders', 'POS'];
 const OV = Object.keys(ORDER_VIEWS);
 // Old links (notifications, Finance dashboard) still land in the right place.
-const ALIAS: Alias = { Sales: ['Orders'], 'Payment proofs': ['Orders', 'To check'], 'Low stock': ['Inventory'], 'Stock history': ['Inventory'] };
+const ALIAS: Alias = { Sales: ['Orders'], 'Payment proofs': ['Orders', 'To check'], 'To prepare': ['Orders', 'To pack'], 'Low stock': ['Inventory'], 'Stock history': ['Inventory'] };
 type Item = { sku: string; qty: number; price?: number; name?: string };
 const ACTIVE = ['Awaiting payment', 'Payment processing', 'For verification', 'Paid', 'Ready for pickup', 'Shipped'];
 
@@ -43,24 +43,28 @@ export default function Merch() {
   const [ov, setOv] = useView(OV, ALIAS);
   const stock = useStock();
   const counts = useLoad('merch-ord-counts', async () => {
-    const { data } = await supabase.from('merch_orders').select('status').in('status', ACTIVE);
+    const { data } = await supabase.from('merch_orders').select('status,packed_at').in('status', ACTIVE);
     const c: Record<string, number> = {};
-    for (const o of data ?? []) for (const [v, sts] of Object.entries(ORDER_VIEWS)) if (sts.includes(o.status)) c[v] = (c[v] ?? 0) + 1;
+    for (const o of data ?? []) for (const v of Object.keys(ORDER_VIEWS)) if (inView(v, o)) c[v] = (c[v] ?? 0) + 1;
     return c;
   });
   const [paying, setPaying] = useState<Row | null>(null);
   const done = () => { stock.refresh(); counts.refresh(); };
   const avail = (sku: string) => stock.data?.find(s => s.sku === sku);
   const itemsText = (items: Item[]) => (items ?? []).map(i => `${i.qty}× ${avail(i.sku) ? titleOf(avail(i.sku)!) : i.name ?? i.sku}${avail(i.sku)?.size ? ' ' + avail(i.sku)!.size : ''}`).join(', ');
-  const tabCounts = { Orders: (counts.data?.['To check'] ?? 0) + (counts.data?.['To prepare'] ?? 0) };
+  const tabCounts = { Orders: (counts.data?.['To check'] ?? 0) + (counts.data?.['To pack'] ?? 0) };
   return <>
     <div><div className="eyebrow">Merchandise</div><h2 className="h">{t === 'Orders' ? 'Orders' : t}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} counts={tabCounts} />
     {t === 'Orders' && <>
       <Views views={OV} cur={ov} set={setOv} counts={counts.data ?? {}} />
+      {ov in PACK_VIEW && <div className="row"><span className="small grow">{ov === 'To pack' ? 'Paid orders to pack. Tap Mark packed when the parcel is ready (no email is sent).' : 'Packed and waiting for the J&T rider. Tap Mark shipped when it leaves, so the customer gets the "on the way" email.'}</span>
+        <button className="btn ghost sm" onClick={async () => { let q = supabase.from('merch_orders').select('*').eq('status', 'Paid').like('fulfillment', 'Delivery%').order('created_at');
+          q = PACK_VIEW[ov] ? q.not('packed_at', 'is', null) : q.is('packed_at', null);
+          const { data, error } = await q; if (error) return alert(error.message); if (!data?.length) return alert('No delivery orders here.'); jtCsv(data, itemsText); }}>Download for J&T</button></div>}
       <Records key={ov} table="merch_orders" title="Orders" fields={F.merch_orders} noAdd cacheKey={'rec:orders:' + ov}
-        filter={q => q.in('status', ORDER_VIEWS[ov])} order={[{ col: 'created_at', asc: ov !== 'Done' }]}
-        empty={{ 'To check': 'No payment screenshots to check.', 'To prepare': 'Nothing to prepare.', Ready: 'Nothing waiting for pickup or delivery.', Unpaid: 'No unpaid orders.', Done: 'No finished orders yet.' }[ov]}
+        filter={q => { q = q.in('status', ORDER_VIEWS[ov]); return ov in PACK_VIEW ? (PACK_VIEW[ov] ? q.not('packed_at', 'is', null) : q.is('packed_at', null)) : q; }} order={[{ col: 'created_at', asc: ov !== 'Done' }]}
+        empty={{ 'To check': 'No payment screenshots to check.', 'To pack': 'Nothing to pack.', Packed: 'No packed orders waiting for the rider.', Ready: 'Nothing waiting for pickup or delivery.', Unpaid: 'No unpaid orders.', Done: 'No finished orders yet.' }[ov]}
         afterSave={r => { done(); if (STATUS_MAIL.includes(r.status)) notify({ kind: 'order-status', id: r.id }); }} search={r => [r.name, r.email, r.status, r.legacy_id].join(' ')}
         actions={(r, reload) => { const n = nextStep(r); const go = async (f: () => Promise<unknown>) => { await f(); reload(); done(); };
           return <>
@@ -86,7 +90,7 @@ export default function Merch() {
           { label: 'Customer', render: r => <><b>{r.name}</b><div className="muted">{/\.local$/.test(r.email ?? '') ? 'Walk-in' : r.email}</div></> },
           { label: 'Items', render: r => itemsText(r.items) },
           { label: 'Total', render: r => peso(r.total_php), className: 'num' },
-          { label: 'Fulfilment', render: r => r.fulfillment },
+          { label: 'Fulfilment', render: r => <>{r.fulfillment}{r.status === 'Paid' && r.packed_at && <div><span className="pill ok">Packed</span></div>}</> },
           { label: 'Status', render: r => <><Status s={r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now() ? 'Expired hold' : r.status} />{r.payment_reference && <div className="muted">{r.payment_reference}</div>}</> },
         ]} />
       {paying && <OrderPaid r={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); done(); }} />}

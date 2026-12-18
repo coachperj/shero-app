@@ -27,6 +27,7 @@ export async function openShopProof(path?: string | null) {
 const delivery = (r: Row) => String(r.fulfillment ?? '').startsWith('Delivery');
 // The one next step for an order, shown as its main button.
 export function nextStep(r: Row): { label: string; status: string } | null {
+  if (r.status === 'Paid' && delivery(r) && !r.packed_at) return { label: 'Mark packed', status: 'Packed' };
   if (r.status === 'Paid') return delivery(r) ? { label: 'Mark shipped', status: 'Shipped' } : { label: 'Ready for pickup', status: 'Ready for pickup' };
   if (r.status === 'Ready for pickup') return { label: 'Picked up', status: 'Completed' };
   if (r.status === 'Shipped') return { label: 'Delivered', status: 'Completed' };
@@ -50,6 +51,8 @@ export async function bankCheck(r: Row, by: string, on: boolean) {
   if (error) alert(error.message);
 }
 export async function moveOrder(r: Row, status: string) {
+  // Packed is a step inside Paid: no status change and no customer email.
+  if (status === 'Packed') { const { error } = await supabase.from('merch_orders').update({ packed_at: new Date().toISOString() }).eq('id', r.id); if (error) alert(error.message); return; }
   const { error } = await supabase.from('merch_orders').update({ status }).eq('id', r.id);
   if (error) return alert(error.message);
   notify({ kind: 'order-status', id: r.id });
@@ -58,8 +61,22 @@ export async function moveOrder(r: Row, status: string) {
 // Order inbox groups.
 export const ORDER_VIEWS: Record<string, string[]> = {
   'To check': ['For verification', 'Payment processing'],
-  'To prepare': ['Paid'],
+  'To pack': ['Paid'],
+  'Packed': ['Paid'],
   'Ready': ['Ready for pickup', 'Shipped'],
   'Unpaid': ['Awaiting payment'],
   'Done': ['Completed', 'Cancelled', 'Expired'],
 };
+// Paid orders split into To pack / Packed by packed_at.
+export const PACK_VIEW: Record<string, boolean> = { 'To pack': false, 'Packed': true };
+export const inView = (v: string, r: { status: string; packed_at?: string | null }) =>
+  ORDER_VIEWS[v].includes(r.status) && (!(v in PACK_VIEW) || !!r.packed_at === PACK_VIEW[v]);
+
+// CSV of orders for booking J&T (opens in Excel / Google Sheets).
+export function jtCsv(rows: Row[], itemsText: (items: any[]) => string) {
+  const cell = (v: unknown) => { const t = String(v ?? '').replace(/\r?\n/g, ', '); return /[",]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const head = ['Order', 'Receiver', 'Mobile', 'Address', 'Items', 'Qty', 'Declared value (PHP)', 'COD (PHP)', 'Email'];
+  const lines = rows.map(r => [r.legacy_id || String(r.id).slice(0, 8), r.name, r.mobile, r.address, itemsText(r.items), (r.items ?? []).reduce((n: number, i: any) => n + Number(i.qty || 0), 0), Number(r.total_php) || 0, 0, r.email].map(cell).join(','));
+  const blob = new Blob(['\ufeff' + [head.join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `jnt-orders-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
