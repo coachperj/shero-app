@@ -237,7 +237,7 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
   const { data, error, refresh } = useLoad('order:' + id, async () => {
     const o = await supabase.rpc('order_info', { p_order: id });
     if (o.error) throw o.error;
-    const d = (o.data ?? undefined) as { status: string; total_php: number; items: { qty: number; name: string; price: number; sku?: string; photo?: string | null; free_shipping?: boolean }[]; expires_at: string; fulfillment?: string; now?: string } | undefined;
+    const d = (o.data ?? undefined) as { status: string; total_php: number; items: { qty: number; name: string; price: number; sku?: string; photo?: string | null; free_shipping?: boolean }[]; expires_at: string; fulfillment?: string; tracking_no?: string | null; now?: string } | undefined;
     // skew = server clock − this device's clock, so the countdown is right even if the phone's time is off.
     return { o: d, skew: d?.now ? Date.parse(d.now) - Date.now() : 0 };
   });
@@ -278,6 +278,9 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
       <div className="row"><b className="grow">Total</b><b>{peso(data.o.total_php)}</b></div>
     </div>
     {expired && <div className="notice change" role="alert"><b>Time's up. Your items are no longer reserved.</b><p>The 15 minutes to pay have passed, so these items went back to the shop. <Link to={framed ? '/shop' : '/member/shop'}>Order again</Link> to reserve them. Already paid? Send your screenshot below and we'll confirm it if the items are still available.</p></div>}
+    {data.o.tracking_no && ['Shipped', 'Completed'].includes(data.o.status) && <div className="notice"><b>{data.o.status === 'Shipped' ? 'Your order is on the way!' : 'Delivered'}</b>
+      <p>J&T tracking number: <b className="mono">{data.o.tracking_no}</b> <button className="btn ghost sm" onClick={() => navigator.clipboard?.writeText(data.o!.tracking_no!)}>Copy</button></p>
+      <p><a className="btn sm" href={JT_TRACK} target="_blank" rel="noopener noreferrer">Track on J&T</a> <span className="small muted">Paste the number in Track &amp; Trace.</span></p></div>}
     {data.o.status === 'Payment processing' && <div className="notice change" role="alert"><b>Your payment still says "Processing"</b><p>Your items are reserved for you. Once your GCash or bank app shows the transfer as <b>Successful</b>, send that screenshot below. No need to pay again.</p></div>}
     {data.o.status === 'Awaiting payment' || data.o.status === 'Expired' || data.o.status === 'Payment processing' ? <div className="card">
       {expired ? <b>Already paid? Send your screenshot</b> : data.o.status === 'Payment processing' ? <b>Send your "Successful" screenshot</b> : <>
@@ -301,6 +304,7 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
   return framed ? <PublicFrame title="Order"><Link to="/shop" className="small">← Back to the shop</Link>{body}{!session && <AccountOffer />}</PublicFrame> : body;
 }
 
+const JT_TRACK = 'https://www.jtexpress.ph/';
 export default function PublicShop() {
   const { session, roles, loading } = useAuth();
   // Signed-in families shop inside the app, where their details are filled in and My orders shows.

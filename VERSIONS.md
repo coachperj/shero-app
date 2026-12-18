@@ -49,3 +49,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 43 | Dec 18, 10:53 PM | Finance → Other → Screenshots (all payment screenshots, filters, ZIP download); shop order tabs To pack · Packed · Shipped · Returned · Completed |
 | 44 | Dec 18, 10:58 PM | Shop orders: items shown with photo, colour and size chips; Pick list on To pack |
 | 45 | Dec 18, 11:00 PM | Finance Proofs: To approve + All screenshots views; tidier order list and pick list layout |
+| 46 | Dec 19, 6:54 AM | J&T tracking number on Mark shipped (email + order page); 8 AM daily summary email to info@ (digest function) |

@@ -49,6 +49,7 @@ export default function Merch() {
     return c;
   });
   const [paying, setPaying] = useState<Row | null>(null);
+  const [shipping, setShipping] = useState<Row | null>(null);
   const done = () => { stock.refresh(); counts.refresh(); };
   const avail = (sku: string) => stock.data?.find(s => s.sku === sku);
   const itemsText = (items: Item[]) => (items ?? []).map(i => `${i.qty}× ${avail(i.sku) ? titleOf(avail(i.sku)!) : i.name ?? i.sku}${avail(i.sku)?.size ? ' ' + avail(i.sku)!.size : ''}`).join(', ');
@@ -82,7 +83,7 @@ export default function Merch() {
             {r.status === 'Awaiting payment' && <>
               <button className="btn sm" onClick={() => setPaying(r)}>Mark paid</button>
               {!/\.local$/.test(r.email ?? '') && <button className="btn ghost sm" onClick={() => go(async () => { const x = await notify({ kind: 'order', id: r.id }); if (!x.ok) alert(x.reason); })}>Resend invoice</button>}</>}
-            {n && <button className="btn sm" onClick={() => go(() => moveOrder(r, n.status))}>{n.label}</button>}
+            {n && <button className="btn sm" onClick={() => n.status === 'Shipped' ? setShipping(r) : go(() => moveOrder(r, n.status))}>{n.label}</button>}
             {r.status === 'Shipped' && <button className="btn ghost sm" title="J&T returned the parcel to SHERO" onClick={() => go(() => markReturned(r))}>Returned</button>}
             {['Paid', 'Ready for pickup', 'Shipped', 'Completed'].includes(r.status) && Number(r.total_php) > 0 && !['Posted', 'No charge'].includes(r.ledger_status) &&
               <button className="btn ghost sm" onClick={() => go(() => postMerch(r, r.status))}>Add to Finance</button>}
@@ -93,8 +94,9 @@ export default function Merch() {
             <div className="muted small">{r.fulfillment}{r.status === 'Paid' && r.packed_at ? ' · Packed' : ''}</div></div> },
           { label: 'Items', render: r => <ItemLines items={r.items} avail={avail} /> },
           { label: 'Total', render: r => peso(r.total_php), className: 'num' },
-          { label: 'Status', render: r => <><Status s={r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now() ? 'Expired hold' : r.status} />{r.payment_reference && <div className="muted">{r.payment_reference}</div>}</> },
+          { label: 'Status', render: r => <><Status s={r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now() ? 'Expired hold' : r.status} />{r.payment_reference && <div className="muted">{r.payment_reference}</div>}{r.tracking_no && <div className="muted small">J&T {r.tracking_no}</div>}</> },
         ]} />
+      {shipping && <ShipDialog r={shipping} onClose={() => setShipping(null)} onDone={() => { setShipping(null); done(); }} />}
       {paying && <OrderPaid r={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); done(); }} />}
     </>}
     {t === 'Inventory' && (stock.data ? <Inventory stock={stock.data as StockRow[]} onChange={() => stock.refresh()} /> : <Loading error={stock.error} />)}
@@ -131,6 +133,29 @@ function PickList({ stock }: { stock: StockRow[] }) {
         {r.s && <div className="ichips">{r.s.color && <span className="ichip">{r.s.color}</span>}{r.s.size && <span className="ichip size">{r.s.size}</span>}</div>}</div>
       </div>)}</div>
   </details>;
+}
+
+// Mark shipped: save the J&T tracking number first, so the "on the way" email and the order page show it.
+function ShipDialog({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: () => void }) {
+  const [no, setNo] = useState(r.tracking_no ?? ''); const [busy, setBusy] = useState(false);
+  const ok = /^\s*[A-Za-z0-9-]{6,}\s*$/.test(no);
+  return <Dialog title={`Mark shipped · ${r.name}`} onClose={onClose}>
+    <div className="form">
+      <div className="field"><label htmlFor="sh-no">J&T tracking number (waybill no.)</label>
+        <input id="sh-no" autoFocus inputMode="text" value={no} onChange={e => setNo(e.target.value)} placeholder="e.g. 7802 1234 5678" /></div>
+      <div className="small muted">The customer gets the "on the way" email with this number and a link to track it. It also shows on their order page.</div>
+      <div className="row"><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button>
+        <button className="btn ghost" disabled={busy} onClick={async () => { setBusy(true); await moveOrder(r, 'Shipped'); onDone(); }}>Ship without number</button>
+        <button className="btn" disabled={busy || !ok} onClick={async () => { setBusy(true);
+          const t = no.replace(/\s+/g, '');
+          // The "on the way" email shows the order's note, so the number and tracking link go there too.
+          const line = `J&T tracking number: ${t}. Track it at https://www.jtexpress.ph (Track & Trace).`;
+          const notes = [String(r.notes ?? '').replace(/J&T tracking number:[^\n]*\n?/g, '').trim(), line].filter(Boolean).join('\n');
+          const { error } = await supabase.from('merch_orders').update({ tracking_no: t, notes }).eq('id', r.id);
+          if (error) { setBusy(false); return alert(error.message); }
+          await moveOrder(r, 'Shipped'); onDone(); }}>{busy ? 'Saving…' : 'Mark shipped'}</button></div>
+    </div>
+  </Dialog>;
 }
 
 // An unpaid order paid in person or by QR: record how, then it goes to Finance and the customer gets the "Paid" email.
