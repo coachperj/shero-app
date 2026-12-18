@@ -7,7 +7,7 @@ import Records, { Status, type Row } from '../../../components/Records';
 import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import { F } from '../fields';
-import Inventory, { groupStock, photo, titleOf, type StockRow } from './Inventory';
+import Inventory, { groupStock, photo, titleOf, rank, type StockRow } from './Inventory';
 import Dialog from '../../../components/Dialog';
 import { manilaToday } from '../../../lib/format';
 import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, PACK_VIEW, inView, jtCsv, markReturned, stillProcessing } from '../../../lib/merch';
@@ -62,6 +62,7 @@ export default function Merch() {
         <button className="btn ghost sm" onClick={async () => { let q = supabase.from('merch_orders').select('*').eq('status', 'Paid').like('fulfillment', 'Delivery%').order('created_at');
           q = PACK_VIEW[ov] ? q.not('packed_at', 'is', null) : q.is('packed_at', null);
           const { data, error } = await q; if (error) return alert(error.message); if (!data?.length) return alert('No delivery orders here.'); jtCsv(data, itemsText); }}>Download for J&T</button></div>}
+      {ov === 'To pack' && stock.data && <PickList key={counts.data?.['To pack'] ?? 0} stock={stock.data as StockRow[]} />}
       <Records key={ov} table="merch_orders" title="Orders" fields={F.merch_orders} noAdd cacheKey={'rec:orders:' + ov}
         filter={q => ov === 'Packed' ? q.or('status.eq."Ready for pickup",and(status.eq.Paid,packed_at.not.is.null)') : ov === 'To pack' ? q.eq('status', 'Paid').is('packed_at', null) : q.in('status', ORDER_VIEWS[ov])} order={[{ col: 'created_at', asc: !['Completed', 'Shipped', 'Returned'].includes(ov) }]}
         empty={{ 'To check': 'No payment screenshots to check.', 'To pack': 'Nothing to pack.', Packed: 'No packed orders waiting for the rider.', Shipped: 'No parcels on the way.', Returned: 'No returned parcels.', Unpaid: 'No unpaid orders.', Completed: 'No finished orders yet.' }[ov]}
@@ -89,7 +90,7 @@ export default function Merch() {
         columns={[
           { label: 'Date', render: r => String(r.created_at).slice(0, 10), className: 'nowrap' },
           { label: 'Customer', render: r => <><b>{r.name}</b><div className="muted">{/\.local$/.test(r.email ?? '') ? 'Walk-in' : r.email}</div></> },
-          { label: 'Items', render: r => itemsText(r.items) },
+          { label: 'Items', render: r => <ItemLines items={r.items} avail={avail} /> },
           { label: 'Total', render: r => peso(r.total_php), className: 'num' },
           { label: 'Fulfilment', render: r => <>{r.fulfillment}{r.status === 'Paid' && r.packed_at && <div><span className="pill ok">Packed</span></div>}</> },
           { label: 'Status', render: r => <><Status s={r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now() ? 'Expired hold' : r.status} />{r.payment_reference && <div className="muted">{r.payment_reference}</div>}</> },
@@ -100,6 +101,35 @@ export default function Merch() {
     {t === 'Pre-orders' && (stock.data ? <PreOrders stock={stock.data as StockRow[]} /> : <Loading error={stock.error} />)}
     {t === 'POS' && (stock.data ? <POS stock={stock.data} onDone={done} /> : <Loading />)}
   </>;
+}
+
+// Packing-friendly item list: photo, quantity, product, then colour and size as chips.
+function ItemLines({ items, avail }: { items: Item[]; avail: (sku: string) => StockRow | undefined }) {
+  return <div className="ilines">{(items ?? []).map((i, k) => { const s = avail(i.sku);
+    return <div className="iline" key={k}>
+      {s?.photo_path ? <img className="ithumb" alt="" src={photo(s.photo_path)} /> : <div className="ithumb" />}
+      <div className="grow"><div><b className="iqty">{i.qty}×</b> {s ? [s.product, s.variant].filter(Boolean).join(' · ') : i.name ?? i.sku}</div>
+        {s && <div className="ichips">{s.color && <span className="ichip">{s.color}</span>}{s.size && <span className="ichip size">{s.size}</span>}</div>}</div>
+    </div>; })}</div>;
+}
+
+// Everything to pull from the shelf for the orders in To pack, added up by product, colour and size.
+function PickList({ stock }: { stock: StockRow[] }) {
+  const { data } = useLoad('merch-picklist', async () => (await supabase.from('merch_orders').select('items').eq('status', 'Paid').is('packed_at', null)).data ?? []);
+  if (!data?.length) return null;
+  const by = new Map<string, number>();
+  for (const o of data) for (const i of (o.items ?? []) as Item[]) by.set(i.sku, (by.get(i.sku) ?? 0) + Number(i.qty || 0));
+  const rows = [...by].map(([sku, n]) => ({ sku, n, s: stock.find(x => x.sku === sku) }))
+    .sort((a, b) => (a.s ? titleOf(a.s) : a.sku).localeCompare(b.s ? titleOf(b.s) : b.sku) || rank(a.s?.size) - rank(b.s?.size));
+  const total = rows.reduce((t, r) => t + r.n, 0);
+  return <details className="card picklist" open>
+    <summary><b>Pick list</b> <span className="muted small">{total} items for {data.length} orders</span></summary>
+    <div className="ilines">{rows.map(r => <div className="iline" key={r.sku}>
+      {r.s?.photo_path ? <img className="ithumb" alt="" src={photo(r.s.photo_path)} /> : <div className="ithumb" />}
+      <div className="grow">{r.s ? [r.s.product, r.s.variant].filter(Boolean).join(' · ') : r.sku}
+        {r.s && <div className="ichips">{r.s.color && <span className="ichip">{r.s.color}</span>}{r.s.size && <span className="ichip size">{r.s.size}</span>}</div>}</div>
+      <b className="iqty big">{r.n}×</b></div>)}</div>
+  </details>;
 }
 
 // An unpaid order paid in person or by QR: record how, then it goes to Finance and the customer gets the "Paid" email.

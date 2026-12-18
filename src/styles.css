@@ -874,3 +874,15 @@ a.home-tile:hover{background:var(--plum-tint)}
 .shot-img img{width:100%;height:100%;object-fit:cover;object-position:top}
 .shot-meta{padding:8px 10px;display:flex;flex-direction:column;gap:2px;min-width:0}
 .shot-meta b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Shop orders: packing-friendly items */
+.ilines{display:flex;flex-direction:column;gap:8px;min-width:200px}
+.iline{display:flex;gap:8px;align-items:center}
+.ithumb{width:40px;height:40px;border-radius:8px;object-fit:cover;background:var(--line);flex:none}
+.iqty{font-variant-numeric:tabular-nums}
+.iqty.big{font-size:1.1rem;padding:0 6px}
+.ichips{display:flex;gap:4px;flex-wrap:wrap;margin-top:3px}
+.ichip{font-size:.75rem;padding:1px 8px;border-radius:999px;background:var(--line);white-space:nowrap}
+.ichip.size{background:var(--ink);color:var(--card);font-weight:600}
+.picklist{padding:12px 14px}
+.picklist summary{cursor:pointer;margin-bottom:8px}
+.picklist .ilines{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr))}

@@ -47,3 +47,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 41 | Dec 18, 7:03 AM | "Still processing" orders stay reserved for 1 day (was 2) |
 | 42 | Dec 18, 10:43 PM | Shop orders: Mark packed step, To pack / Packed tabs, Download for J&T (CSV) |
 | 43 | Dec 18, 10:53 PM | Finance → Other → Screenshots (all payment screenshots, filters, ZIP download); shop order tabs To pack · Packed · Shipped · Returned · Completed |
+| 44 | Dec 18, 10:58 PM | Shop orders: items shown with photo, colour and size chips; Pick list on To pack |
