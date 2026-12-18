@@ -159,7 +159,7 @@ export const F: Record<string, Field[]> = {
     { key: 'name', label: 'Name', required: true },
     { key: 'email', label: 'Email', type: 'email', required: true },
     { key: 'mobile', label: 'Mobile' },
-    { key: 'status', label: 'Status', type: 'select', options: ['Awaiting payment', 'For verification', 'Paid', 'Ready for pickup', 'Shipped', 'Completed', 'Cancelled', 'Expired'], required: true },
+    { key: 'status', label: 'Status', type: 'select', options: ['Awaiting payment', 'For verification', 'Paid', 'Ready for pickup', 'Shipped', 'Returned', 'Completed', 'Cancelled', 'Expired'], required: true },
     { key: 'fulfillment', label: 'Fulfilment', type: 'select', options: ['Pickup', 'Delivery', 'Delivery · Metro Manila', 'Delivery · Outside Metro Manila'] },
     { key: 'notes', label: 'Note for the customer (tracking number, pickup time…)', type: 'textarea', full: true },
     { key: 'payment_reference', label: 'Payment reference' },

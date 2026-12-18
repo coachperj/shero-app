@@ -46,3 +46,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 40 | Dec 18, 6:51 AM | Payment screenshots: "Still processing" button (order stays reserved 2 days, customer is emailed to send the Successful screenshot from the order page); reference number required; Finance → Other → Merchandise → Bank check list to tick payments seen in GCash/bank |
 | 41 | Dec 18, 7:03 AM | "Still processing" orders stay reserved for 1 day (was 2) |
 | 42 | Dec 18, 10:43 PM | Shop orders: Mark packed step, To pack / Packed tabs, Download for J&T (CSV) |
+| 43 | Dec 18, 10:53 PM | Finance → Other → Screenshots (all payment screenshots, filters, ZIP download); shop order tabs To pack · Packed · Shipped · Returned · Completed |

@@ -35,6 +35,7 @@ import { notify } from '../../lib/notify';
 import { postMerch, openShopProof, stillProcessing, bankCheck } from '../../lib/merch';
 import { useAuth } from '../../lib/auth';
 import { useSearchParams } from 'react-router-dom';
+import Screenshots from './Screenshots';
 
 // Same sections as the old Finance portal.
 export default function FinancePortal() {
@@ -409,13 +410,14 @@ function RecordEntry({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   </Dialog>;
 }
 
-const MORE = ['Billing plans', 'Change history', 'Merchandise', 'Studio rentals', 'Private classes', 'Payroll'];
+const MORE = ['Billing plans', 'Screenshots', 'Change history', 'Merchandise', 'Studio rentals', 'Private classes', 'Payroll'];
 function More() {
   const [t, setT] = useSubTab(MORE);
   return <>
     {t !== 'Billing plans' && <Head eyebrow="Finance" title={t} />}
     <SubTabs tabs={MORE} cur={t} set={setT} />
     {t === 'Billing plans' && <Plans />}
+    {t === 'Screenshots' && <Screenshots />}
     {t === 'Change history' && <ChangeHistory />}
     {t === 'Merchandise' && <MerchFinance />}
     {t === 'Studio rentals' && <Rentals />}

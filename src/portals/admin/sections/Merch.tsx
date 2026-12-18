@@ -10,14 +10,14 @@ import { F } from '../fields';
 import Inventory, { groupStock, photo, titleOf, type StockRow } from './Inventory';
 import Dialog from '../../../components/Dialog';
 import { manilaToday } from '../../../lib/format';
-import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, PACK_VIEW, inView, jtCsv, stillProcessing } from '../../../lib/merch';
+import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, PACK_VIEW, inView, jtCsv, markReturned, stillProcessing } from '../../../lib/merch';
 
 const TABS = ['Orders', 'Inventory', 'Pre-orders', 'POS'];
 const OV = Object.keys(ORDER_VIEWS);
 // Old links (notifications, Finance dashboard) still land in the right place.
-const ALIAS: Alias = { Sales: ['Orders'], 'Payment proofs': ['Orders', 'To check'], 'To prepare': ['Orders', 'To pack'], 'Low stock': ['Inventory'], 'Stock history': ['Inventory'] };
+const ALIAS: Alias = { Sales: ['Orders'], 'Payment proofs': ['Orders', 'To check'], 'To prepare': ['Orders', 'To pack'], Ready: ['Orders', 'Packed'], Done: ['Orders', 'Completed'], 'Low stock': ['Inventory'], 'Stock history': ['Inventory'] };
 type Item = { sku: string; qty: number; price?: number; name?: string };
-const ACTIVE = ['Awaiting payment', 'Payment processing', 'For verification', 'Paid', 'Ready for pickup', 'Shipped'];
+const ACTIVE = ['Awaiting payment', 'Payment processing', 'For verification', 'Paid', 'Ready for pickup', 'Shipped', 'Returned'];
 
 // Stock left = received − sold − reserved (unpaid orders hold stock until they expire), same as the old shop.
 function useStock() {
@@ -63,8 +63,8 @@ export default function Merch() {
           q = PACK_VIEW[ov] ? q.not('packed_at', 'is', null) : q.is('packed_at', null);
           const { data, error } = await q; if (error) return alert(error.message); if (!data?.length) return alert('No delivery orders here.'); jtCsv(data, itemsText); }}>Download for J&T</button></div>}
       <Records key={ov} table="merch_orders" title="Orders" fields={F.merch_orders} noAdd cacheKey={'rec:orders:' + ov}
-        filter={q => { q = q.in('status', ORDER_VIEWS[ov]); return ov in PACK_VIEW ? (PACK_VIEW[ov] ? q.not('packed_at', 'is', null) : q.is('packed_at', null)) : q; }} order={[{ col: 'created_at', asc: ov !== 'Done' }]}
-        empty={{ 'To check': 'No payment screenshots to check.', 'To pack': 'Nothing to pack.', Packed: 'No packed orders waiting for the rider.', Ready: 'Nothing waiting for pickup or delivery.', Unpaid: 'No unpaid orders.', Done: 'No finished orders yet.' }[ov]}
+        filter={q => ov === 'Packed' ? q.or('status.eq."Ready for pickup",and(status.eq.Paid,packed_at.not.is.null)') : ov === 'To pack' ? q.eq('status', 'Paid').is('packed_at', null) : q.in('status', ORDER_VIEWS[ov])} order={[{ col: 'created_at', asc: !['Completed', 'Shipped', 'Returned'].includes(ov) }]}
+        empty={{ 'To check': 'No payment screenshots to check.', 'To pack': 'Nothing to pack.', Packed: 'No packed orders waiting for the rider.', Shipped: 'No parcels on the way.', Returned: 'No returned parcels.', Unpaid: 'No unpaid orders.', Completed: 'No finished orders yet.' }[ov]}
         afterSave={r => { done(); if (STATUS_MAIL.includes(r.status)) notify({ kind: 'order-status', id: r.id }); }} search={r => [r.name, r.email, r.status, r.legacy_id].join(' ')}
         actions={(r, reload) => { const n = nextStep(r); const go = async (f: () => Promise<unknown>) => { await f(); reload(); done(); };
           return <>
@@ -82,6 +82,7 @@ export default function Merch() {
               <button className="btn sm" onClick={() => setPaying(r)}>Mark paid</button>
               {!/\.local$/.test(r.email ?? '') && <button className="btn ghost sm" onClick={() => go(async () => { const x = await notify({ kind: 'order', id: r.id }); if (!x.ok) alert(x.reason); })}>Resend invoice</button>}</>}
             {n && <button className="btn sm" onClick={() => go(() => moveOrder(r, n.status))}>{n.label}</button>}
+            {r.status === 'Shipped' && <button className="btn ghost sm" title="J&T returned the parcel to SHERO" onClick={() => go(() => markReturned(r))}>Returned</button>}
             {['Paid', 'Ready for pickup', 'Shipped', 'Completed'].includes(r.status) && Number(r.total_php) > 0 && !['Posted', 'No charge'].includes(r.ledger_status) &&
               <button className="btn ghost sm" onClick={() => go(() => postMerch(r, r.status))}>Add to Finance</button>}
           </>; }}

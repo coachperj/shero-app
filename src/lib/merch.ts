@@ -63,14 +63,22 @@ export const ORDER_VIEWS: Record<string, string[]> = {
   'To check': ['For verification', 'Payment processing'],
   'To pack': ['Paid'],
   'Packed': ['Paid'],
-  'Ready': ['Ready for pickup', 'Shipped'],
+  'Shipped': ['Shipped'],
+  'Returned': ['Returned'],
   'Unpaid': ['Awaiting payment'],
-  'Done': ['Completed', 'Cancelled', 'Expired'],
+  'Completed': ['Completed', 'Cancelled', 'Expired'],
 };
-// Paid orders split into To pack / Packed by packed_at.
+// Paid orders split into To pack / Packed by packed_at (Packed also holds old "Ready for pickup" orders).
 export const PACK_VIEW: Record<string, boolean> = { 'To pack': false, 'Packed': true };
 export const inView = (v: string, r: { status: string; packed_at?: string | null }) =>
+  r.status === 'Ready for pickup' ? v === 'Packed' :
   ORDER_VIEWS[v].includes(r.status) && (!(v in PACK_VIEW) || !!r.packed_at === PACK_VIEW[v]);
+// A shipped parcel came back (J&T return to sender). No email; its stock counts as available again.
+export async function markReturned(r: Row) {
+  if (!confirm(`Mark ${r.name}'s parcel as returned? The items go back to available stock. No email is sent.`)) return;
+  const { error } = await supabase.from('merch_orders').update({ status: 'Returned' }).eq('id', r.id);
+  if (error) alert(error.message);
+}
 
 // CSV of orders for booking J&T (opens in Excel / Google Sheets).
 export function jtCsv(rows: Row[], itemsText: (items: any[]) => string) {
