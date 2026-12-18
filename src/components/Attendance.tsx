@@ -20,7 +20,10 @@ export default function Attendance() {
     const { data, error } = await supabase.rpc('att_roster');
     if (error) throw new Error(error.message); return (data ?? []) as Stu[];
   });
-  const day = useMemo(() => (slots.data ?? []).filter(s => s.day_of_week === wd), [slots.data, wd]);
+  // Classes cancelled or removed for this date (Schedule changes) are not shown.
+  const off = useLoad(`att-off:${date}`, async () => ((await supabase.from('schedule_overrides').select('slot_id,status').eq('date', date)).data ?? [])
+    .filter(o => /cancel|delete/i.test(String(o.status ?? ''))).map(o => o.slot_id as string));
+  const day = useMemo(() => (slots.data ?? []).filter(s => s.day_of_week === wd && !(off.data ?? []).includes(s.id)), [slots.data, wd, off.data]);
   const [cur, setCur] = useState('');
   useEffect(() => { if (!day.some(s => s.id === cur)) setCur(day[0]?.id ?? ''); }, [day, cur]);
   // Every class's marks for the day, so the left list shows how many came.
@@ -36,7 +39,7 @@ export default function Attendance() {
   const slot = day.find(s => s.id === cur);
   return <>
     <div className="toolbar"><input type="date" className="search" value={date} onChange={e => setDate(e.target.value)} aria-label="Date" /></div>
-    {day.length === 0 ? <div className="card"><div className="empty">No classes on this day.</div></div> :
+    {day.length === 0 ? <div className="card"><div className="empty">{off.data?.length ? 'All classes on this day are cancelled.' : 'No classes on this day.'}</div></div> :
       <div className="att2">
         <div className="att2-classes" role="tablist" aria-label="Classes">
           {day.map(s => { const n = (marks.data?.[s.id] ?? []).filter(m => attended(m.status)).length;
