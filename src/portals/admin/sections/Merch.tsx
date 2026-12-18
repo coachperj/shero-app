@@ -88,11 +88,11 @@ export default function Merch() {
               <button className="btn ghost sm" onClick={() => go(() => postMerch(r, r.status))}>Add to Finance</button>}
           </>; }}
         columns={[
-          { label: 'Date', render: r => String(r.created_at).slice(0, 10), className: 'nowrap' },
-          { label: 'Customer', render: r => <><b>{r.name}</b><div className="muted">{/\.local$/.test(r.email ?? '') ? 'Walk-in' : r.email}</div></> },
+          { label: 'Date', render: r => new Date(r.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' }), className: 'nowrap' },
+          { label: 'Customer', render: r => <div className="ocust"><b>{r.name}</b><div className="muted small">{/\.local$/.test(r.email ?? '') ? 'Walk-in' : r.email}</div>
+            <div className="muted small">{r.fulfillment}{r.status === 'Paid' && r.packed_at ? ' · Packed' : ''}</div></div> },
           { label: 'Items', render: r => <ItemLines items={r.items} avail={avail} /> },
           { label: 'Total', render: r => peso(r.total_php), className: 'num' },
-          { label: 'Fulfilment', render: r => <>{r.fulfillment}{r.status === 'Paid' && r.packed_at && <div><span className="pill ok">Packed</span></div>}</> },
           { label: 'Status', render: r => <><Status s={r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now() ? 'Expired hold' : r.status} />{r.payment_reference && <div className="muted">{r.payment_reference}</div>}</> },
         ]} />
       {paying && <OrderPaid r={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); done(); }} />}
@@ -108,7 +108,7 @@ function ItemLines({ items, avail }: { items: Item[]; avail: (sku: string) => St
   return <div className="ilines">{(items ?? []).map((i, k) => { const s = avail(i.sku);
     return <div className="iline" key={k}>
       {s?.photo_path ? <img className="ithumb" alt="" src={photo(s.photo_path)} /> : <div className="ithumb" />}
-      <div className="grow"><div><b className="iqty">{i.qty}×</b> {s ? [s.product, s.variant].filter(Boolean).join(' · ') : i.name ?? i.sku}</div>
+      <div className="grow iname"><div className="itext"><b className="iqty">{i.qty}×</b> {s ? [s.product, s.variant].filter(Boolean).join(' · ') : i.name ?? i.sku}</div>
         {s && <div className="ichips">{s.color && <span className="ichip">{s.color}</span>}{s.size && <span className="ichip size">{s.size}</span>}</div>}</div>
     </div>; })}</div>;
 }
@@ -124,11 +124,12 @@ function PickList({ stock }: { stock: StockRow[] }) {
   const total = rows.reduce((t, r) => t + r.n, 0);
   return <details className="card picklist" open>
     <summary><b>Pick list</b> <span className="muted small">{total} items for {data.length} orders</span></summary>
-    <div className="ilines">{rows.map(r => <div className="iline" key={r.sku}>
+    <div className="ilines">{rows.map(r => <div className="iline pktile" key={r.sku}>
+      <b className="iqty big">{r.n}×</b>
       {r.s?.photo_path ? <img className="ithumb" alt="" src={photo(r.s.photo_path)} /> : <div className="ithumb" />}
-      <div className="grow">{r.s ? [r.s.product, r.s.variant].filter(Boolean).join(' · ') : r.sku}
+      <div className="grow iname">{r.s ? [r.s.product, r.s.variant].filter(Boolean).join(' · ') : r.sku}
         {r.s && <div className="ichips">{r.s.color && <span className="ichip">{r.s.color}</span>}{r.s.size && <span className="ichip size">{r.s.size}</span>}</div>}</div>
-      <b className="iqty big">{r.n}×</b></div>)}</div>
+      </div>)}</div>
   </details>;
 }
 

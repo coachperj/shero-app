@@ -48,3 +48,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 42 | Dec 18, 10:43 PM | Shop orders: Mark packed step, To pack / Packed tabs, Download for J&T (CSV) |
 | 43 | Dec 18, 10:53 PM | Finance → Other → Screenshots (all payment screenshots, filters, ZIP download); shop order tabs To pack · Packed · Shipped · Returned · Completed |
 | 44 | Dec 18, 10:58 PM | Shop orders: items shown with photo, colour and size chips; Pick list on To pack |
+| 45 | Dec 18, 11:00 PM | Finance Proofs: To approve + All screenshots views; tidier order list and pick list layout |

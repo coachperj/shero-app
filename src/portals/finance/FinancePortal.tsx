@@ -7,7 +7,7 @@ import { addDays } from '../../lib/schedule';
 import { useLookups } from '../../lib/lookups';
 import Shell from '../../components/Shell';
 import Records, { studentName, Status, type Row } from '../../components/Records';
-import SubTabs, { useSubTab } from '../../components/SubTabs';
+import SubTabs, { useSubTab, useView, Views } from '../../components/SubTabs';
 import Dialog from '../../components/Dialog';
 import MarkPaid from '../../components/MarkPaid';
 import SendInvoice from '../../components/SendInvoice';
@@ -320,16 +320,21 @@ const pendingProofs = async () => ((await supabase.from('payment_proofs').select
 function Proofs() {
   const { data: charges } = useLoad('fin-proof-charges', async () => (await supabase.from('charge_balances').select('id,student_id,description,balance_php')).data ?? []);
   const ch = (id: string) => charges?.find(c => c.id === id);
+  const [v, setV] = useView(PROOF_VIEWS);
+  const pending = useLoad('fin-pending-proofs', pendingProofs);
   return <>
     <Head eyebrow="Finance" title="Payment proofs" />
-    <Records table="payment_proofs" title="Screenshots from families" noAdd order={[{ col: 'submitted_at', asc: false }]} cacheKey="fin-proofs"
+    <Views views={PROOF_VIEWS} cur={v} set={setV} counts={{ 'To approve': pending.data?.length ?? 0 }} />
+    {v === 'All screenshots' ? <Screenshots /> : <>
+    <Records table="payment_proofs" title="Invoice screenshots to approve" noAdd order={[{ col: 'submitted_at', asc: true }]} cacheKey="fin-proofs-pending"
+      filter={q => q.eq('status', 'Pending')}
       fields={[{ key: 'status', label: 'Status', type: 'select', options: ['Pending', 'Approved', 'Declined'] }, { key: 'reference', label: 'Reference' }]}
-      empty="No payment screenshots yet. Families upload them from the Member portal."
+      empty="Nothing to approve. Approved and declined screenshots are in All screenshots."
       actions={(r, reload) => <>
         <button className="btn ghost sm" onClick={() => openProof(r.file_path)}>View</button>
         {r.status === 'Pending' && <>
-          <button className="btn sm" onClick={() => approveProof(r, ch(r.charge_id)).then(ok => ok && reload())}>Approve</button>
-          <button className="btn ghost sm" onClick={() => declineProof(r).then(reload)}>Decline</button></>}</>}
+          <button className="btn sm" onClick={() => approveProof(r, ch(r.charge_id)).then(ok => { if (ok) { reload(); pending.refresh(); } })}>Approve</button>
+          <button className="btn ghost sm" onClick={() => declineProof(r).then(() => { reload(); pending.refresh(); })}>Decline</button></>}</>}
       columns={[
         { label: 'Sent', render: r => String(r.submitted_at).slice(0, 10), className: 'nowrap' },
         { label: 'Invoice', render: (r, L) => <><b>{studentName(L, ch(r.charge_id)?.student_id)}</b><div className="muted">{ch(r.charge_id)?.description}</div></> },
@@ -339,9 +344,10 @@ function Proofs() {
         { label: 'Reference', render: r => r.reference },
         { label: 'Status', render: r => <Status s={r.status} /> },
       ]} />
-    <div className="small">Approving records the payment in Transactions and lowers the invoice balance.</div>
+    <div className="small">Approving records the payment in Transactions and lowers the invoice balance.</div></>}
   </>;
 }
+const PROOF_VIEWS = ['To approve', 'All screenshots'];
 
 function Ledger() {
   const today = manilaToday();
@@ -410,14 +416,13 @@ function RecordEntry({ onClose, onSaved }: { onClose: () => void; onSaved: () =>
   </Dialog>;
 }
 
-const MORE = ['Billing plans', 'Screenshots', 'Change history', 'Merchandise', 'Studio rentals', 'Private classes', 'Payroll'];
+const MORE = ['Billing plans', 'Change history', 'Merchandise', 'Studio rentals', 'Private classes', 'Payroll'];
 function More() {
   const [t, setT] = useSubTab(MORE);
   return <>
     {t !== 'Billing plans' && <Head eyebrow="Finance" title={t} />}
     <SubTabs tabs={MORE} cur={t} set={setT} />
     {t === 'Billing plans' && <Plans />}
-    {t === 'Screenshots' && <Screenshots />}
     {t === 'Change history' && <ChangeHistory />}
     {t === 'Merchandise' && <MerchFinance />}
     {t === 'Studio rentals' && <Rentals />}
