@@ -164,9 +164,9 @@ function CoachAttendance() {
       <div className="card flush">{!data ? <Loading /> : data.classes.length === 0 ? <div className="empty">No classes this day.</div> :
         <div className="list">{data.classes.flatMap(c => [c.head, ...c.assistants].filter(Boolean).map(id => {
           const cur = find(c, id!)?.status;
-          return <div className="item" key={c.key + id} style={{ flexWrap: 'wrap' }}>
-            <div className="grow"><div className="title">{coachName(L.data!, id)}</div><div className="sub" style={{ whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip' }}>{time12(c.start)}–{time12(c.end)} · {c.name}{c.kind !== 'Class' ? ' · ' + c.kind : ''}{id === c.head ? ' · head' : ' · assistant'}</div></div>
-            <div className="chips">{['Present', 'Late', 'Absent', 'Substitute'].map(s => <button key={s} className="chip" aria-pressed={cur === s} onClick={() => mark(c, id!, s)}>{s}</button>)}</div>
+          return <div className="item" key={c.key + id} style={{ flexWrap: 'wrap', rowGap: 8 }}>
+            <div className="grow" style={{ flex: '1 1 100%' }}><div className="title">{coachName(L.data!, id)}</div><div className="sub" style={{ whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip' }}>{time12(c.start)}–{time12(c.end)} · {c.name}{c.kind !== 'Class' ? ' · ' + c.kind : ''}{id === c.head ? ' · head' : ' · assistant'}</div></div>
+            <div className="chips" style={{ flex: '1 1 100%' }}>{['Present', 'Late', 'Absent', 'Substitute'].map(s => <button key={s} className="chip" aria-pressed={cur === s} onClick={() => mark(c, id!, s)}>{s}</button>)}</div>
           </div>;
         }))}</div>}</div>
       <div className="card"><b>GPS time logs</b>{!data ? null : data.logs.length === 0 ? <div className="small">No time-ins recorded this day.</div> :
