@@ -29,7 +29,7 @@ async function build(today: string) {
     db.from('studio_rentals').select('client_name,start_time,status').eq('date', today),
     db.from('charge_balances').select('balance_php').gt('balance_php', 0).lt('due_date', today),
     db.from('class_slots').select('id,class_name,start_time').eq('active', true).eq('day_of_week', dow).order('start_time'),
-    db.from('merch_orders').select('total_php').gte('created_at', new Date(start - 864e5).toISOString()).lt('created_at', new Date(start).toISOString())
+    db.from('merch_orders').select('total_php,created_at').gte('created_at', new Date(start - 7 * 864e5).toISOString()).lt('created_at', new Date(start).toISOString())
       .not('status', 'in', '(Expired,Cancelled,Awaiting payment,Payment processing)'),
   ]);
   const { data: ov } = await db.from('schedule_overrides').select('slot_id,status').eq('date', today);
@@ -52,7 +52,12 @@ async function build(today: string) {
   const t = (trials.data ?? []).filter(x => live(x.status));
   const r = (rentals.data ?? []).filter(x => live(x.status));
   const od = (overdue.data ?? []) as { balance_php: number }[];
-  const sold = (sales.data ?? []) as { total_php: number }[];
+  const all = (sales.data ?? []) as { total_php: number; created_at: string }[];
+  const dayOf = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date(iso));
+  const week = Array.from({ length: 7 }, (_, i) => { const d = new Date(start - (7 - i) * 864e5 + 12 * 36e5); const k = dayOf(d.toISOString());
+    const rows = all.filter(o => dayOf(o.created_at) === k);
+    return { label: d.toLocaleDateString('en-PH', { weekday: 'short', timeZone: 'Asia/Manila' }), php: rows.reduce((a, b) => a + Number(b.total_php), 0), n: rows.length }; });
+  const sold = all.filter(o => dayOf(o.created_at) === dayOf(new Date(start - 12 * 36e5).toISOString()));
   const cls = ((slots.data ?? []) as { id: string; class_name: string; start_time: string }[]).filter(c => !off.has(c.id));
   const t12 = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; };
   const todo: [number, string, string][] = ([
@@ -66,30 +71,46 @@ async function build(today: string) {
     counts: { toCheck, toPack, packed, proofs, regs, trials: t.length, rentals: r.length, classes: cls.length, cancelled, overdue: od.length, low: low.length },
     todo, cls, cancelled, trials: t.map(x => x.student_name), rentals: r.map(x => `${x.client_name} at ${t12(x.start_time)}`), low,
     sales: [sold.length, sold.reduce((a, b) => a + Number(b.total_php), 0)] as [number, number],
-    overdue: [od.length, od.reduce((a, b) => a + Number(b.balance_php), 0)] as [number, number], t12,
+    overdue: [od.length, od.reduce((a, b) => a + Number(b.balance_php), 0)] as [number, number], t12, week,
+    tiles: { toCheck, toPack, packed, proofs, regs },
   };
 }
 
 function html(today: string, d: Awaited<ReturnType<typeof build>>) {
   const nice = new Date(today + 'T00:00:00Z').toLocaleDateString('en-PH', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' });
-  const h2 = (s: string) => `<div style="margin:22px 0 8px;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#8a7f8d">${s}</div>`;
-  const li = (s: string) => `<div style="padding:9px 0;border-bottom:1px solid #f1ebf2;font-size:14px;line-height:1.45">${s}</div>`;
-  const todo = d.todo.length ? d.todo.map(([n, w, u]) => li(`<a href="${u}" style="color:#3f2141;text-decoration:none"><b style="display:inline-block;min-width:28px;font-size:16px">${n}</b> ${esc(w)} <span style="color:#7b3f7a">→</span></a>`)).join('') : li('Nothing waiting. 🎉');
-  const day = [
-    d.cls.length || d.cancelled ? li(`<b>${d.cls.length} class${d.cls.length > 1 ? 'es' : ''}</b>: ${d.cls.map(c => `${d.t12(c.start_time)} ${esc(c.class_name)}`).join(' · ')}${d.cancelled ? ` <span style="color:#b4533e">(${d.cancelled} cancelled today)</span>` : ''}`) : li('No regular classes today'),
-    d.trials.length ? li(`<b>${d.trials.length} trial${d.trials.length > 1 ? 's' : ''}</b>: ${d.trials.map(esc).join(', ')}`) : '',
-    d.rentals.length ? li(`<b>Studio rental${d.rentals.length > 1 ? 's' : ''}</b>: ${d.rentals.map(esc).join(', ')}`) : '',
-  ].join('');
-  const money = li(`Yesterday's shop sales: <b>${peso(d.sales[1])}</b> (${d.sales[0]} order${d.sales[0] === 1 ? '' : 's'})`) + li(`Overdue invoices: <b>${d.overdue[0]}</b> · ${peso(d.overdue[1])}`);
-  const low = d.low.length ? d.low.map(x => li(esc(x))).join('') : li('No one');
+  const h2 = (s: string) => `<div style="margin:26px 0 10px;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#8a7f8d">${s}</div>`;
+  // Stat tiles: amber when something is waiting, soft grey when clear.
+  const tile = (n: number, label: string, path: string) => `<td width="33%" valign="top" style="padding:5px"><a href="${APP}${path}" style="display:block;height:100px;box-sizing:border-box;text-decoration:none;border-radius:14px;padding:14px 12px;background:${n ? '#fff3dc' : '#f5f1f6'};border:1px solid ${n ? '#f3d9a4' : '#ece4ee'}">
+<div style="font-size:30px;line-height:1;font-weight:800;color:${n ? '#8a4b00' : '#b7aeba'}">${n}</div><div style="margin-top:6px;font-size:12px;line-height:1.3;color:${n ? '#5a3a10' : '#8a7f8d'};font-weight:600">${label}</div></a></td>`;
+  const T = d.tiles;
+  const tiles = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 -5px"><tr>${tile(T.toCheck, 'Shop payments to check', '/admin/merch?t=Orders&v=To+check')}${tile(T.toPack, 'Orders to pack', '/admin/merch?t=Orders&v=To+pack')}${tile(T.packed, 'Packed, waiting for J&T', '/admin/merch?t=Orders&v=Packed')}</tr>
+<tr>${tile(T.proofs, 'Invoice screenshots to approve', '/finance/proofs')}${tile(T.regs, 'Registrations to review', '/admin/members?t=Registrations')}${tile(d.low.length, 'Low on sessions', '/admin/members')}</tr></table>`;
+  // 7-day shop sales bar chart (plain table cells, so every mail app shows it).
+  const max = Math.max(1, ...d.week.map(w => w.php)); const H = 90;
+  const bars = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr>${d.week.map((w, i) => { const h = w.php ? Math.max(4, Math.round(w.php / max * H)) : 2; const last = i === 6;
+    return `<td valign="bottom" align="center" style="padding:0 4px;height:${H + 18}px"><div style="font-size:10px;color:#6b6170;margin-bottom:3px">${w.php ? '₱' + (w.php >= 1000 ? (w.php / 1000).toFixed(w.php >= 10000 ? 0 : 1) + 'k' : w.php) : ''}</div><div style="height:${h}px;background:${last ? '#d0727e' : '#3f2141'};border-radius:6px 6px 2px 2px;${w.php ? '' : 'opacity:.25'}"></div></td>`; }).join('')}</tr>
+<tr>${d.week.map((w, i) => `<td align="center" style="padding-top:6px;font-size:11px;color:${i === 6 ? '#d0727e' : '#8a7f8d'};font-weight:${i === 6 ? 700 : 400}">${w.label}</td>`).join('')}</tr></table>`;
+  const wk = d.week.reduce((a, w) => a + w.php, 0), wkN = d.week.reduce((a, w) => a + w.n, 0);
+  const money = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 -5px"><tr>
+<td width="50%" style="padding:5px"><div style="border-radius:14px;padding:14px;background:#f5f1f6"><div style="font-size:12px;color:#8a7f8d;font-weight:600">Shop sales, last 7 days</div><div style="font-size:22px;font-weight:800;color:#3f2141;margin-top:4px">${peso(wk)}</div><div style="font-size:12px;color:#6b6170">${wkN} order${wkN === 1 ? '' : 's'} · yesterday ${peso(d.sales[1])}</div></div></td>
+<td width="50%" style="padding:5px"><a href="${APP}/finance/charges" style="display:block;text-decoration:none;border-radius:14px;padding:14px;background:${d.overdue[0] ? '#fdeaea' : '#f5f1f6'}"><div style="font-size:12px;color:${d.overdue[0] ? '#9b2c2c' : '#8a7f8d'};font-weight:600">Overdue invoices</div><div style="font-size:22px;font-weight:800;color:${d.overdue[0] ? '#9b2c2c' : '#3f2141'};margin-top:4px">${peso(d.overdue[1])}</div><div style="font-size:12px;color:#6b6170">${d.overdue[0]} invoice${d.overdue[0] === 1 ? '' : 's'}</div></a></td></tr></table>`;
+  // Today's classes as a simple timeline.
+  const cls = d.cls.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${d.cls.map(c => `<tr><td width="74" style="padding:7px 0;font-size:13px;font-weight:700;color:#3f2141;white-space:nowrap">${d.t12(c.start_time)}</td><td style="padding:7px 0"><div style="border-left:3px solid #d0727e;padding-left:10px;font-size:14px">${esc(c.class_name)}</div></td></tr>`).join('')}</table>`
+    : `<div style="font-size:14px;color:#6b6170">${d.cancelled ? `All ${d.cancelled} classes are cancelled today.` : 'No regular classes today.'}</div>`;
+  const extra = [d.cls.length && d.cancelled ? `<span style="color:#b4533e">${d.cancelled} cancelled</span>` : '', d.trials.length ? `<b>Trials:</b> ${d.trials.map(esc).join(', ')}` : '', d.rentals.length ? `<b>Studio rental:</b> ${d.rentals.map(esc).join(', ')}` : ''].filter(Boolean);
+  const low = d.low.length ? `<div style="font-size:13px;line-height:1.9">${d.low.map(x => `<span style="display:inline-block;background:#f5f1f6;border-radius:999px;padding:1px 10px;margin:0 4px 4px 0">${esc(x)}</span>`).join('')}</div>` : `<div style="font-size:14px;color:#6b6170">No one is running low.</div>`;
   return `<!doctype html><html><body style="margin:0;background:#f3eff4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#231c25">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3eff4;padding:24px 12px"><tr><td align="center">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;background:#fff;border-radius:18px;overflow:hidden">
 <tr><td style="background:#3f2141;padding:22px 28px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr><td><img src="${APP}/logo-white.png" alt="SHERO" height="26" style="display:block;height:26px"></td>
 <td align="right" style="color:#d9c3da;font-size:11px;font-weight:700;letter-spacing:2px;text-transform:uppercase">Daily summary</td></tr></table></td></tr>
 <tr><td style="padding:26px 28px 28px"><h1 style="margin:0;font-size:22px;color:#3f2141">Good morning! ☀️</h1><div style="color:#6b6170;font-size:14px;margin-top:4px">${esc(nice)}</div>
-${h2('To do')}${todo}${h2('Today')}${day}${h2('Money')}${money}${h2('Low on sessions (1 or 0 left)')}${low}
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:24px 0 0"><tr><td style="background:#3f2141;border-radius:10px"><a href="${APP}/admin" style="display:inline-block;padding:12px 22px;color:#fff;text-decoration:none;font-weight:700;font-size:14px">Open the admin portal →</a></td></tr></table>
+${h2('Needs you')}${tiles}
+${h2('Today')}${cls}${extra.length ? `<div style="margin-top:8px;font-size:13px;color:#3a3140;line-height:1.6">${extra.join(' · ')}</div>` : ''}
+${h2('Shop sales')}${bars}
+${h2('Money')}${money}
+${h2('Low on sessions (1 or 0 left)')}${low}
+<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0 0"><tr><td style="background:#3f2141;border-radius:10px"><a href="${APP}/admin" style="display:inline-block;padding:12px 22px;color:#fff;text-decoration:none;font-weight:700;font-size:14px">Open the admin portal →</a></td></tr></table>
 </td></tr></table></td></tr></table></body></html>`;
 }
 

@@ -51,3 +51,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 45 | Dec 18, 11:00 PM | Finance Proofs: To approve + All screenshots views; tidier order list and pick list layout |
 | 46 | Dec 19, 6:54 AM | J&T tracking number on Mark shipped (email + order page); 8 AM daily summary email to info@ (digest function) |
 | 47 | Dec 19, 7:15 AM | Coach portal: Attendance tab removed (admins mark it); Attendance hides cancelled classes |
+| 48 | Dec 19, 8:08 AM | Daily summary email redesigned as a dashboard (tiles, 7-day sales chart, class timeline) |
