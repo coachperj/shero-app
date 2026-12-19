@@ -893,3 +893,16 @@ a.home-tile:hover{background:var(--plum-tint)}
 .iline.pktile{border:1px solid var(--line);border-radius:12px;padding:8px 12px}
 .iqty.big{font-size:1.25rem;min-width:2.2ch;text-align:right}
 .tbl td .btn{white-space:nowrap}
+/* Member Home: shop strip (v50) */
+.home-strip{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 8px;margin:0 -2px;-webkit-overflow-scrolling:touch}
+.home-prod{flex:0 0 132px;scroll-snap-align:start;display:flex;flex-direction:column;gap:2px;color:inherit;text-decoration:none;background:var(--card);border-radius:14px;padding:8px;box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.home-prod .ph{position:relative;display:block;aspect-ratio:1;border-radius:10px;overflow:hidden;background:#fff;margin-bottom:4px}
+.home-prod .ph img{width:100%;height:100%;object-fit:cover}
+.home-prod .ph i{position:absolute;top:6px;left:6px;font-style:normal;font-size:.62rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;background:var(--plum);color:#fff;border-radius:999px;padding:2px 7px}
+.home-prod b{font-size:.85rem;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.home-hero{flex-direction:row;align-items:center;gap:14px;color:inherit;text-decoration:none;background:linear-gradient(120deg,var(--plum-tint),var(--card));margin-bottom:10px}
+.home-hero img{width:120px;height:120px;border-radius:14px;object-fit:cover;background:#fff;flex:none}
+.home-hero .grow{display:flex;flex-direction:column;gap:3px;align-items:flex-start}
+.home-hero .l{font-size:.7rem;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--plum)}
+.home-hero b{font-size:1.1rem;line-height:1.2}
+.home-hero .btn{margin-top:6px}

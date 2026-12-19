@@ -53,3 +53,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 47 | Dec 19, 7:15 AM | Coach portal: Attendance tab removed (admins mark it); Attendance hides cancelled classes |
 | 48 | Dec 19, 8:08 AM | Daily summary email redesigned as a dashboard (tiles, 7-day sales chart, class timeline) |
 | 49 | Dec 19, 8:11 AM | Admin → Settings → Emails: "Send today's summary now" button |
+| 50 | Dec 19, 3:43 PM | Members' Home shows the SHERO Shop under the student cards: big card for the featured item plus a swipe row when there are more products |

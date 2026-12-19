@@ -16,7 +16,7 @@ type Slot = { id: string; day_of_week: number; class_name: string; start_time: s
 type Override = { date: string; slot_id: string; status: string; reason: string | null; edit_name: string | null; edit_start: string | null; edit_end: string | null };
 type Att = { id: string; student_id: string; date: string; status: string; class_label: string | null; slot_id: string | null };
 type Event = { id: string; title: string; start_date: string; start_time: string | null; venue: string | null; all_day: boolean | null };
-type Product = { product: string; variant: string | null; price_php: number; photo_path: string | null; photo_paths: string[] | null; free_shipping: boolean | null };
+type Product = { product: string; variant: string | null; price_php: number; photo_path: string | null; photo_paths: string[] | null; free_shipping: boolean | null; featured: boolean | null; featured_until: string | null };
 
 // Instagram post links become an embedded post.
 const igEmbed = (u: string | null) => { const m = u?.match(/instagram\.com\/(?:[\w.]+\/)?(p|reel|tv)\/([\w-]+)/); return m ? `https://www.instagram.com/${m[1]}/${m[2]}/embed/` : ''; };
@@ -65,10 +65,24 @@ function weekStreak(dates: string[], today: string) {
   return n;
 }
 
+// One card per design (product + variant), featured first, lowest price shown. Up to 8.
+function shopStrip(rows: Product[], today: string) {
+  const m = new Map<string, Product & { from: number; hot: boolean; ph: string }>();
+  for (const r of rows) {
+    const k = r.product + '|' + (r.variant ?? '');
+    const ph = r.photo_paths?.[0] ?? r.photo_path ?? '';
+    const hot = !!r.featured && (!r.featured_until || r.featured_until >= today);
+    const x = m.get(k);
+    if (!x) m.set(k, { ...r, from: Number(r.price_php), hot, ph });
+    else { x.from = Math.min(x.from, Number(r.price_php)); x.hot ||= hot; x.ph ||= ph; x.free_shipping ||= r.free_shipping; }
+  }
+  return [...m.values()].filter(p => p.ph).sort((a, b) => Number(b.hot) - Number(a.hot)).slice(0, 8);
+}
+
 export default function MemberHome() {
   const { session } = useAuth();
   const email = session?.user.email?.toLowerCase() ?? '';
-  const { data, error } = useLoad('member-home-v2:' + email, async () => {
+  const { data, error } = useLoad('member-home-v3:' + email, async () => {
     const today = manilaToday();
     const { data: students, error: e1 } = await supabase.from('students')
       .select('id,name,belt,next_grading,guardian_emails,student_emails').or('active.eq.true,demo.eq.true').order('name');
@@ -85,12 +99,12 @@ export default function MemberHome() {
       supabase.from('schedule_overrides').select('date,slot_id,status,reason,edit_name,edit_start,edit_end').gte('date', today).lte('date', addDays(today, 14)),
       supabase.from('packages').select('id,name,sessions_included'),
       supabase.from('special_events').select('id,title,start_date,start_time,venue,all_day').eq('family_visible', true).eq('status', 'Scheduled').gte('start_date', today).order('start_date').limit(4),
-      supabase.from('merch_inventory').select('product,variant,price_php,photo_path,photo_paths,free_shipping').eq('active', true).eq('featured', true).limit(1),
+      supabase.from('merch_inventory').select('product,variant,price_php,photo_path,photo_paths,free_shipping,featured,featured_until').eq('active', true).limit(300),
     ]);
     const all = ((notices.data ?? []) as Notice[]).filter(n => !n.end_date || n.end_date >= today);
     return { today, students: mine, charges: (charges.data ?? []) as Charge[], pinned: all.filter(n => n.pinned), latest: all.filter(n => !n.pinned).slice(0, 3),
       roster: roster.data ?? [], att: (att.data ?? []) as Att[], slots: (slots.data ?? []) as Slot[], ov: (ov.data ?? []) as Override[],
-      pkgs: pkgs.data ?? [], events: (events.data ?? []) as Event[], featured: ((feat.data ?? []) as Product[])[0] };
+      pkgs: pkgs.data ?? [], events: (events.data ?? []) as Event[], shop: shopStrip((feat.data ?? []) as Product[], today) };
   });
 
   if (!data || !data.pinned) return <Loading error={error} />;
@@ -141,6 +155,19 @@ export default function MemberHome() {
       </div>;
     })}
 
+    {data.shop.length > 0 && <><h3 className="sec">SHERO Shop <Link to="../shop" className="small" style={{ fontWeight: 500 }}>See all</Link></h3>
+      {(() => { const p = data.shop[0]; return <Link to="../shop" className="card home-hero">
+        <img src={merchPhoto(p.ph)} alt="" />
+        <div className="grow"><span className="l">{p.hot ? 'New · Limited time' : 'SHERO merch'}</span><b>{p.variant ?? p.product}</b>
+          <span className="small">{p.variant ? p.product + ' · ' : ''}{peso(p.from)}{p.free_shipping ? ' · FREE shipping' : ''}</span>
+          <span className="btn sm">Shop now</span></div>
+      </Link>; })()}
+      {data.shop.length > 1 && <div className="home-strip">{data.shop.slice(1).map(p => <Link to="../shop" className="home-prod" key={p.product + p.variant}>
+        <span className="ph"><img src={merchPhoto(p.ph)} alt="" loading="lazy" />{p.hot && <i>New</i>}</span>
+        <b>{p.variant ?? p.product}</b>
+        <span className="small">{peso(p.from)}{p.free_shipping ? ' · Free ship' : ''}</span>
+      </Link>)}</div>}</>}
+
     {(data.events.length > 0 || gradings.length > 0) && <><h3 className="sec">Coming up</h3>
       <div className="card flush"><div className="list">
         {gradings.map(s => <div className="item" key={'g' + s.id}><div className="home-date"><b>{new Date(s.next_grading! + 'T00:00:00').getDate()}</b><small>{new Date(s.next_grading! + 'T00:00:00').toLocaleDateString('en-PH', { month: 'short' })}</small></div>
@@ -154,11 +181,5 @@ export default function MemberHome() {
         {n.photo_path && <img src={merchPhoto(n.photo_path)} alt="" className="home-thumb" loading="lazy" />}
         <div className="grow"><div className="title">{n.title}</div><div className="small home-clip">{stripMarks(n.message)}</div></div></Link>)}</div></div></>}
 
-    {data.featured && <Link to="../shop" className="card home-shop">
-      {merchPhoto(data.featured.photo_paths?.[0] ?? data.featured.photo_path) && <img src={merchPhoto(data.featured.photo_paths?.[0] ?? data.featured.photo_path)} alt="" />}
-      <div className="grow"><span className="l">New in the SHERO shop</span><b>{data.featured.variant ?? data.featured.product}</b>
-        <span className="small">{data.featured.product} · {peso(data.featured.price_php)}{data.featured.free_shipping ? ' · FREE shipping' : ''}</span></div>
-      <span className="btn">Shop now</span>
-    </Link>}
   </>;
 }
