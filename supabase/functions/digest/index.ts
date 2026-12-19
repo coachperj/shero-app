@@ -9,7 +9,7 @@ const GMAIL_PASS = Deno.env.get('GMAIL_APP_PASSWORD');
 const FROM = Deno.env.get('EMAIL_FROM') ?? `SHERO <${GMAIL_USER ?? 'no-reply@shero.com.ph'}>`;
 const TO = (Deno.env.get('EMAIL_ARCHIVE') ?? 'info@shero.com.ph').toLowerCase();
 const APP = Deno.env.get('APP_URL') ?? 'https://app.shero.com.ph';
-const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Content-Type': 'application/json' } });
+const json = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' } });
 const manila = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
 const peso = (n: number) => '₱' + Number(n).toLocaleString('en-PH', { maximumFractionDigits: 2 });
 const esc = (s: string) => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]!));
@@ -114,14 +114,24 @@ ${h2('Low on sessions (1 or 0 left)')}${low}
 </td></tr></table></td></tr></table></body></html>`;
 }
 
+const cors = { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type, x-cron-key' };
 Deno.serve(async req => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   const b = await req.json().catch(() => ({}));
   const today = manila();
   if (b.dry) { const d = await build(today); return json({ ok: true, today, counts: d.counts }); }
-  const { data: k } = await db.from('server_secrets').select('value').eq('key', 'cron').maybeSingle();
-  if (!k || req.headers.get('x-cron-key') !== k.value) return json({ ok: false }, 403);
-  const { error: dup } = await db.from('notification_log').insert({ key: `digest:${today}` });
-  if (dup) return json({ ok: true, already: true });
+  if (b.now) { // an admin pressed "Send today's summary now" (Admin → Settings → Emails): send again, any time
+    const token = req.headers.get('Authorization')?.replace('Bearer ', '') ?? '';
+    const { data: u } = token.split('.').length === 3 ? await db.auth.getUser(token) : { data: { user: null } };
+    const email = u.user?.email?.toLowerCase() ?? '';
+    const { data: acc } = email ? await db.from('portal_access').select('role').eq('email', email).eq('role', 'admin').eq('active', true) : { data: [] };
+    if (!acc?.length) return json({ ok: false, reason: 'admins only' }, 403);
+  } else {
+    const { data: k } = await db.from('server_secrets').select('value').eq('key', 'cron').maybeSingle();
+    if (!k || req.headers.get('x-cron-key') !== k.value) return json({ ok: false }, 403);
+    const { error: dup } = await db.from('notification_log').insert({ key: `digest:${today}` });
+    if (dup) return json({ ok: true, already: true });
+  }
   if (!GMAIL_USER || !GMAIL_PASS) return json({ ok: false, reason: 'no-email-sender' });
   const d = await build(today);
   const n = d.todo.reduce((a, x) => a + x[0], 0);

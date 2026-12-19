@@ -47,7 +47,14 @@ export default function Settings({ section }: { section: string }) {
         setMsg('Sending a test email to you…');
         const r = await notify({ kind: 'test' });
         setMsg(r.ok ? 'Test email sent. Check your inbox.' : r.reason === 'no-email-sender' ? 'The email sender is not set up yet.' : 'Email failed: ' + r.reason);
-      }}>Send me a test email</button></div>{note}
+      }}>Send me a test email</button></div>
+    <b style={{ marginTop: 14 }}>Daily summary to info@</b>
+    <div className="small">Every day at 8 AM the studio gets one dashboard email: what needs checking, packing and approving, today's classes, shop sales and who is low on sessions.</div>
+    <div className="btns"><button className="btn ghost sm" onClick={async () => {
+        setMsg('Sending today\'s summary to info@…');
+        const { data, error } = await supabase.functions.invoke('digest', { body: { now: true } });
+        setMsg(!error && data?.ok ? 'Summary sent to info@. Check the inbox.' : 'Could not send: ' + (error?.message ?? data?.reason ?? 'unknown error'));
+      }}>Send today's summary now</button></div>{note}
   </div>;
   if (section === 'Prices & hours') return <><div className="card">
     <b>Prices and studio hours</b>
