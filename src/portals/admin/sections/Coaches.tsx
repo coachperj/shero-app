@@ -316,12 +316,14 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   const sum = rows.reduce((n, r) => n + (r.total ?? 0), 0);
   const open = rows.find(r => r.c.id === detail);
   const [paying, setPaying] = useState(false);
+  const [previewing, setPreviewing] = useState(false);
   const approved = rows.filter(r => r.saved?.status === 'Approved' || r.saved?.status === 'Paid');
   return <>
     <div className="toolbar">
       <input type="date" className="search" value={start} onChange={e => setStart(e.target.value)} aria-label="From" />
       <input type="date" className="search" value={end} onChange={e => setEnd(e.target.value)} aria-label="To" />
       <span className="grow" /><b className="num">{peso(sum)}</b>
+      <button className="btn ghost sm" onClick={() => setPreviewing(true)}>Preview payslips</button>
       {!readOnly && <><button className="btn ghost sm" onClick={save}>Save as draft</button>
       <button className="btn sm" disabled={!data.runs.length} onClick={approve}>Approve</button>
       <button className="btn sm" disabled={!approved.length} title="Approve payroll first" onClick={() => setPaying(true)}>Mark paid and send payslips</button></>}
@@ -331,6 +333,7 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
         <td className="num">{r.regular}</td><td className="num">{r.special}</td><td className="num">{r.specialPay ? peso(r.specialPay) : ''}</td><td className="num">{r.priv}</td><td className="num">{r.extra}</td><td className="num">{r.adj.length ? signed(r.adjSum) : ''}</td>
         <td className="num"><b>{r.total == null ? 'Full month only' : peso(r.total)}</b></td><td><Status s={r.saved?.status} />{r.saved?.payslip_sent_at && <div className="muted small">Payslip sent</div>}</td></tr>)}</tbody></table></div>
     {open && <PayDetail r={open} start={start} end={end} onClose={() => setDetail('')} onAdjust={readOnly ? undefined : list => adjust(open, list)} />}
+    {previewing && <PayslipPreview rows={rows.filter(r => r.total != null)} onClose={() => setPreviewing(false)} />}
     {paying && <Payslips rows={approved} onClose={() => setPaying(false)} onDone={() => { setPaying(false); refresh(); }} />}
     <div className="small">Tap a coach to see each class, the hours and the pay, and to add a manual adjustment (bonus, allowance or deduction). Classes count when the coach is marked Present, Late or Substitute in Coach attendance, or timed in by GPS that day. Privates and extra training count when marked Completed. Special classes (like Pebble Brook) are paid at their own head and assistant rates, on top of a monthly coach's pay.</div>
   </>;
@@ -338,16 +341,35 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
 
 // Mark approved payroll as paid and email each coach a payslip with their class-by-class breakdown.
 type PayRow = { c: { id: string; name: string; email?: string | null; pay_basis?: string | null; monthly_rate_php?: number | null }; total: number | null; lines: Line[]; adj: Adj[]; saved?: Row };
+const payLines = (r: PayRow) => {
+  const out = r.lines.map(l => ({ label: `${fmtD(l.date)} · ${titleCase(l.name)}${l.role === 'Assistant' ? ' (assistant)' : ''} · ${time12(l.start)}–${time12(l.end)}`, amount: l.amount == null ? 'Monthly' : peso(l.amount) }));
+  if (r.c.pay_basis === 'monthly' || r.c.pay_basis === 'monthly_fixed') out.unshift({ label: 'Monthly rate', amount: peso(Number(r.c.monthly_rate_php ?? 0)) });
+  for (const a of r.adj) out.push({ label: 'Adjustment: ' + a.label, amount: signed(Number(a.amount)) });
+  return out;
+};
+// The payslip each coach will get by email, shown in the app.
+function PayslipCards({ rows, paid }: { rows: PayRow[]; paid?: string }) {
+  return <>{rows.map(r => <div className="card full" key={r.c.id}>
+    <div className="small muted">To: {r.c.email || 'no email on file (will not be sent)'}</div>
+    <div className="eyebrow">Payslip</div><b style={{ fontSize: '1.1rem' }}>You have been paid!</b>
+    <div className="small">Hi Coach {r.c.name.replace(/^Coach\s+/i, '')}, your pay for this period has been sent.{paid ? ' ' + paid : ''}</div>
+    <div className="list">{payLines(r).map((l, i) => <div className="item" key={i}><div className="grow small">{l.label}</div><span className="num small">{l.amount}</span></div>)}
+      <div className="item"><div className="grow"><b>Total paid</b></div><b className="num">{r.total == null ? '—' : peso(r.total)}</b></div></div>
+  </div>)}</>;
+}
+// Before approving: look at every payslip (nothing is saved or sent).
+function PayslipPreview({ rows, onClose }: { rows: PayRow[]; onClose: () => void }) {
+  return <Dialog title="Preview payslips" onClose={onClose} footer={<button className="btn sm" onClick={onClose}>Done</button>}>
+    <div className="form"><div className="small full">This is what each coach will get by email when you mark payroll paid. Nothing is saved or sent from here. To change an amount, tap the coach's name and add a manual adjustment.</div>
+      {rows.length ? <PayslipCards rows={rows} /> : <div className="empty full">No coaches with pay in this period.</div>}</div>
+  </Dialog>;
+}
+
 function Payslips({ rows, onClose, onDone }: { rows: PayRow[]; onClose: () => void; onDone: () => void }) {
   const [paidOn, setPaidOn] = useState(manilaToday()); const [method, setMethod] = useState('GCash');
   const [pick, setPick] = useState<string[]>(() => rows.filter(r => !r.saved?.payslip_sent_at).map(r => r.c.id));
   const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
-  const lineItems = (r: PayRow) => {
-    const out = r.lines.map(l => ({ label: `${fmtD(l.date)} · ${titleCase(l.name)}${l.role === 'Assistant' ? ' (assistant)' : ''} · ${time12(l.start)}–${time12(l.end)}`, amount: l.amount == null ? 'Monthly' : peso(l.amount) }));
-    if (r.c.pay_basis === 'monthly' || r.c.pay_basis === 'monthly_fixed') out.unshift({ label: 'Monthly rate', amount: peso(Number(r.c.monthly_rate_php ?? 0)) });
-    for (const a of r.adj) out.push({ label: 'Adjustment: ' + a.label, amount: signed(Number(a.amount)) });
-    return out;
-  };
+  const lineItems = payLines;
   const [preview, setPreview] = useState(false);
   const chosen = rows.filter(x => pick.includes(x.c.id));
   async function go() {
@@ -368,13 +390,7 @@ function Payslips({ rows, onClose, onDone }: { rows: PayRow[]; onClose: () => vo
       : <><button className="btn ghost sm" onClick={onClose}>Cancel</button><button className="btn sm" disabled={!pick.length} onClick={() => setPreview(true)}>Preview {pick.length} payslip{pick.length === 1 ? '' : 's'}</button></>}>
     {preview ? <div className="form">
       <div className="small full">This is what each coach will get by email. Nothing is sent or marked paid until you press the button below.</div>
-      {chosen.map(r => <div className="card full payslip-pv" key={r.c.id}>
-        <div className="small muted">To: {r.c.email || 'no email on file (will not be sent)'}</div>
-        <div className="eyebrow">Payslip</div><b style={{ fontSize: '1.1rem' }}>You have been paid!</b>
-        <div className="small">Hi Coach {r.c.name.replace(/^Coach\s+/i, '')}, your pay for this period has been sent. Paid on {fmtD(paidOn)} by {method}.</div>
-        <div className="list">{lineItems(r).map((l, i) => <div className="item" key={i}><div className="grow small">{l.label}</div><span className="num small">{l.amount}</span></div>)}
-          <div className="item"><div className="grow"><b>Total paid</b></div><b className="num">{r.total == null ? '—' : peso(r.total)}</b></div></div>
-      </div>)}
+      <PayslipCards rows={chosen} paid={`Paid on ${fmtD(paidOn)} by ${method}.`} />
       {msg && <div className="notice change full" role="alert"><p>{msg}</p></div>}
     </div> : <div className="form">
       <div className="field"><label htmlFor="ps-d">Paid on</label><input id="ps-d" type="date" value={paidOn} onChange={e => setPaidOn(e.target.value)} /></div>

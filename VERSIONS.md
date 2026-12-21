@@ -59,3 +59,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 53 | Dec 21, 12:11 PM | Phones: no more swiping sideways. Every table (orders, inventory, finance, members, schedule, coaches) shows one card per row with labels, and tab/chip rows wrap onto a second line |
 | 54 | Dec 21, 3:16 PM | Shop → Orders → Shipped: "Check on J&T" copies all tracking numbers, opens J&T Track & Trace, and lets you tick the delivered parcels to mark them Completed at once. Track links now go straight to J&T Track & Trace |
 | 55 | Dec 22, 7:34 AM | Coach payroll: manual adjustments per coach (add a bonus/allowance or a deduction, with a reason shown on the payslip), and "Mark paid and send payslips" now shows a preview of every payslip before anything is sent (DB: payroll_runs.adjustments) |
+| 56 | Dec 22, 7:50 AM | Coach payroll: "Preview payslips" button shows every coach's payslip before saving or approving (nothing is sent) |
