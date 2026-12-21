@@ -56,3 +56,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 50 | Dec 19, 3:43 PM | Members' Home shows the SHERO Shop under the student cards: big card for the featured item plus a swipe row when there are more products |
 | 51 | Dec 19, 8:55 PM | Admin → Coaches → Attendance: coach name and class on one full line, buttons on the line below (fixes squashed text on phones) |
 | 52 | Dec 21, 12:09 PM | Payment screenshots (shop orders, Finance proofs, trials, rentals, registrations) and waivers open in a full-screen viewer inside the app, so they work on phones |
+| 53 | Dec 21, 12:11 PM | Phones: no more swiping sideways. Every table (orders, inventory, finance, members, schedule, coaches) shows one card per row with labels, and tab/chip rows wrap onto a second line |

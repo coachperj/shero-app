@@ -913,3 +913,21 @@ a.home-tile:hover{background:var(--plum-tint)}
 .proofview-body iframe{width:100%;height:100%;min-height:80vh;border:0;background:#fff;border-radius:8px;flex:none}
 .proofview-bar{position:absolute;top:0;left:0;right:0;display:flex;justify-content:space-between;align-items:center;padding:10px 14px;padding-top:max(10px,env(safe-area-inset-top))}
 .proofview-bar a,.proofview-bar button{color:#fff;background:rgba(255,255,255,.14);border:0;border-radius:10px;padding:9px 14px;font-weight:600;text-decoration:none;font-size:.9rem}
+/* Phones: no sideways swiping (v53). Tables become one card per row; chip and tab rows wrap. */
+@media (max-width:640px){
+  .tblwrap{overflow-x:visible}
+  .tbl,.tbl tbody,.tbl tr,.tbl td{display:block;width:100%}
+  .tbl thead{display:none}
+  .tbl tr{padding:10px 12px;border-bottom:1px solid var(--line)}
+  .tbl tr:last-child{border-bottom:0}
+  .tbl td,.tbl td.act,.tbl td.wide,.tbl td.nowrap,.tbl .nowrap{border:0;padding:3px 0;white-space:normal;min-width:0;width:100%;overflow-wrap:anywhere}
+  .tbl td[data-label]:not([data-label=""]){text-align:right}
+  .tbl td[data-label]:not([data-label=""])::before{content:attr(data-label);float:left;margin-right:12px;max-width:40%;text-align:left;font-size:.74rem;font-weight:600;color:var(--muted);line-height:1.6}
+  .tbl td::after{content:"";display:block;clear:both}
+  .tbl td:empty{display:none}
+  .tbl td.act{text-align:left;padding-top:8px}
+  .tbl td.act .btn{margin:0 6px 6px 0}
+  .tbl td:first-child{font-weight:600}
+  .chips,.seg{flex-wrap:wrap;overflow-x:visible}
+  .seg{display:flex}
+}
