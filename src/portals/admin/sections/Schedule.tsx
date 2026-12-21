@@ -16,6 +16,7 @@ import { titleCase } from '../ClassList';
 import { Roster } from './Members';
 import SendInvoice from '../../../components/SendInvoice';
 import PrivateBilling from '../../../components/PrivateBilling';
+import { viewProof } from '../../../lib/viewProof';
 
 const fmtDay = (d: string) => new Date(d + 'T00:00:00').toLocaleDateString('en-PH', { weekday: 'short', month: 'short', day: 'numeric', year: d.slice(0, 4) === manilaToday().slice(0, 4) ? undefined : 'numeric' });
 const TABS = ['Calendar', 'Classes', 'Bookings', 'Training'];
@@ -348,8 +349,7 @@ async function markRentalPaid(r: Row) {
 function RentalCheck({ r, done }: { r: Row; done: () => void }) {
   const [busy, setBusy] = useState(false);
   async function view() {
-    const { data, error } = await supabase.storage.from('proofs').createSignedUrl(r.proof_path, 300);
-    if (error) return alert(error.message); window.open(data.signedUrl, '_blank', 'noopener');
+    return viewProof(r.proof_path);
   }
   async function decide(ok: boolean) {
     if (!ok && !confirm('Send this back to the renter? They will need to pay and upload again.')) return;

@@ -12,6 +12,7 @@ import { F } from '../fields';
 import { readZip } from '../../../lib/unzip';
 import Attendance from '../../../components/Attendance';
 import MemberProfile from '../MemberProfile';
+import { viewProof } from '../../../lib/viewProof';
 
 const TABS = ['Members', 'Requests', 'Attendance', 'Notes', 'Packages'];
 const RVIEWS = ['Waiting', 'Registrations', 'Trials', 'Family requests', 'Messages'];
@@ -75,7 +76,7 @@ export default function Members() {
     {t === 'Requests' && rv === 'Registrations' && <Records table="registration_requests" title="Registrations" fields={F.registration_requests} noAdd
       order={[{ col: 'submitted_at', asc: false }]} empty="No registrations yet. New sign-ups from the registration form land here."
       search={r => [r.first_name, r.last_name, r.email, r.package, r.status].join(' ')}
-      actions={(r, reload) => <>{r.proof_path && <button className="btn ghost sm" onClick={async () => { const { data, error } = await supabase.storage.from('proofs').createSignedUrl(r.proof_path, 300); if (error) return alert(error.message); window.open(data.signedUrl, '_blank', 'noopener'); }}>Screenshot</button>}
+      actions={(r, reload) => <>{r.proof_path && <button className="btn ghost sm" onClick={() => viewProof(r.proof_path)}>Screenshot</button>}
       {r.status === 'Pending' || r.status === 'Processing' ? <>
         <button className="btn sm" onClick={() => confirm(r.proof_path ? `Confirm the ${peso(r.price_php ?? 0)} payment${r.payment_reference ? ' (ref ' + r.payment_reference + ')' : ''} and enroll? Check the screenshot first.` : r.package_id && Number(r.price_php) !== 0 ? `Enroll and email the first invoice${r.package ? ' for ' + r.package : ''}${r.price_php ? ' (' + peso(r.price_php) + ')' : ''} to ${r.email}?` : `Enroll ${r.email}'s student? No package was picked, so no invoice goes out.`) && approveRegistration(r).then(reload)}>Approve</button>
         <button className="btn ghost sm" onClick={() => setStatus('registration_requests', r.id, 'Declined').then(reload)}>Decline</button></> : null}</>}
@@ -119,11 +120,7 @@ export default function Members() {
 }
 
 async function openDocs(paths: string[]) {
-  for (const path of paths) {
-    const { data, error } = await supabase.storage.from('documents').createSignedUrl(path, 300);
-    if (error) { alert(error.message); return; }
-    window.open(data.signedUrl, '_blank');
-  }
+  await viewProof(paths, 'documents');
 }
 
 // One-time import of the Gymdesk documents export (documents.zip): each folder is a Gymdesk member ID.
@@ -348,8 +345,7 @@ export function Roster() {
 function TrialActions({ r, done }: { r: Row; done: () => void }) {
   const [busy, setBusy] = useState(false);
   async function view() {
-    const { data, error } = await supabase.storage.from('proofs').createSignedUrl(r.proof_path, 300);
-    if (error) return alert(error.message); window.open(data.signedUrl, '_blank', 'noopener');
+    return viewProof(r.proof_path);
   }
   async function to(status: string) {
     setBusy(true);

@@ -36,6 +36,7 @@ import { postMerch, openShopProof, stillProcessing, bankCheck } from '../../lib/
 import { useAuth } from '../../lib/auth';
 import { useSearchParams } from 'react-router-dom';
 import Screenshots from './Screenshots';
+import { viewProof } from '../../lib/viewProof';
 
 // Same sections as the old Finance portal.
 export default function FinancePortal() {
@@ -298,12 +299,7 @@ function Plans() {
   </>;
 }
 
-async function openProof(path?: string | null) {
-  if (!path) return alert('No screenshot attached.');
-  const { data, error } = await supabase.storage.from('proofs').createSignedUrl(path, 300);
-  if (error) return alert(error.message);
-  window.open(data.signedUrl, '_blank', 'noopener');
-}
+const openProof = (path?: string | null) => viewProof(path);
 
 // A family's payment screenshot: approving records the payment on the invoice and emails the family.
 async function approveProof(r: Row, c?: Row) {

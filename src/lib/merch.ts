@@ -1,6 +1,7 @@
 import { supabase } from './supabase';
 import { manilaToday } from './format';
 import { notify } from './notify';
+import { viewProof } from './viewProof';
 
 type Row = Record<string, any>;
 
@@ -17,12 +18,7 @@ export async function postMerch(r: Row, status?: string) {
   return true;
 }
 
-export async function openShopProof(path?: string | null) {
-  if (!path) return alert('No screenshot attached.');
-  const { data, error } = await supabase.storage.from('proofs').createSignedUrl(path, 300);
-  if (error) return alert(error.message);
-  window.open(data.signedUrl, '_blank', 'noopener');
-}
+export const openShopProof = (path?: string | null) => viewProof(path);
 
 const delivery = (r: Row) => String(r.fulfillment ?? '').startsWith('Delivery');
 // The one next step for an order, shown as its main button.
