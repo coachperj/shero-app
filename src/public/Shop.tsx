@@ -304,7 +304,7 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
   return framed ? <PublicFrame title="Order"><Link to="/shop" className="small">← Back to the shop</Link>{body}{!session && <AccountOffer />}</PublicFrame> : body;
 }
 
-const JT_TRACK = 'https://www.jtexpress.ph/';
+const JT_TRACK = 'https://www.jtexpress.ph/track-and-trace';
 export default function PublicShop() {
   const { session, roles, loading } = useAuth();
   // Signed-in families shop inside the app, where their details are filled in and My orders shows.

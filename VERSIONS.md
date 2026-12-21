@@ -57,3 +57,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 51 | Dec 19, 8:55 PM | Admin → Coaches → Attendance: coach name and class on one full line, buttons on the line below (fixes squashed text on phones) |
 | 52 | Dec 21, 12:09 PM | Payment screenshots (shop orders, Finance proofs, trials, rentals, registrations) and waivers open in a full-screen viewer inside the app, so they work on phones |
 | 53 | Dec 21, 12:11 PM | Phones: no more swiping sideways. Every table (orders, inventory, finance, members, schedule, coaches) shows one card per row with labels, and tab/chip rows wrap onto a second line |
+| 54 | Dec 21, 3:16 PM | Shop → Orders → Shipped: "Check on J&T" copies all tracking numbers, opens J&T Track & Trace, and lets you tick the delivered parcels to mark them Completed at once. Track links now go straight to J&T Track & Trace |
