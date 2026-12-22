@@ -942,3 +942,8 @@ a.home-tile:hover{background:var(--plum-tint)}
 .gsearch-hit .pill{flex:none;font-size:.68rem}
 @media (max-width:430px){.appbar{gap:6px}.appbar .iconbtn{width:30px;height:30px}.appbar img{height:16px}}
 @media (max-width:370px){.screen.wide .appbar .tourbtn{display:none}}
+/* Bulk actions (v59) */
+.bulkbar{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:8px;align-items:center;background:var(--plum-tint);border:1px solid var(--line);border-radius:12px;padding:8px 12px}
+.tbl th.pick,.tbl td.pick{width:1%;padding-right:0}
+.tbl td.pick input,.tbl th.pick input{width:18px;height:18px}
+@media (max-width:640px){.tbl td.pick{position:relative;float:right;width:auto;padding:0}.tbl td.pick:empty{display:none}}

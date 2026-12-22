@@ -26,6 +26,8 @@ type Props = {
   only?: (r: Row) => boolean; // client-side filter, e.g. a status tab
   beforeSave?: (r: Row, isNew: boolean) => Row | Promise<Row>;
   afterSave?: (r: Row, isNew: boolean) => Promise<void> | void;
+  // Tick several rows and act on them at once. `when` limits which rows can be ticked.
+  bulk?: { label: string; run: (rows: Row[]) => Promise<unknown> | unknown; when?: (r: Row) => boolean; primary?: boolean }[];
 };
 
 // One reusable screen: a searchable table, plus an add/edit form, for any operations table.
@@ -42,6 +44,8 @@ export default function Records(p: Props) {
   });
   const [edit, setEdit] = useState<Row | null>(null);
   const [q, setQ] = useState('');
+  const [sel, setSel] = useState<string[]>([]);
+  const [busy, setBusy] = useState(false);
   const rows = useMemo(() => {
     if (!data || !L.data) return [];
     const s = q.trim().toLowerCase();
@@ -52,6 +56,11 @@ export default function Records(p: Props) {
 
   if (!data || !L.data) return <Loading error={error || L.error} />;
   const reload = () => { refresh(); L.refresh(); };
+  const can = (r: Row) => !!p.bulk?.some(b => !b.when || b.when(r));
+  const pickable = p.bulk ? rows.filter(can) : [];
+  const picked = rows.filter(r => sel.includes(r[idKey]));
+  const all = pickable.length > 0 && pickable.every(r => sel.includes(r[idKey]));
+  const toggle = (id: string, on: boolean) => setSel(x => on ? [...x, id] : x.filter(y => y !== id));
   return <>
     <div className="toolbar">
       {p.title && <h3 className="h3 grow">{p.title}</h3>}
@@ -59,10 +68,16 @@ export default function Records(p: Props) {
       {p.toolbar}
       {!p.noAdd && <button className="btn sm" onClick={() => setEdit({ ...(p.defaults ?? {}) })}><Icon name="plus" size={16} />{p.addLabel ?? 'Add'}</button>}
     </div>
+    {p.bulk && picked.length > 0 && <div className="bulkbar" role="toolbar" aria-label="Selected rows">
+      <b>{picked.length} selected</b><span className="grow" />
+      {p.bulk.map(b => { const ok = picked.filter(r => !b.when || b.when(r)); return <button key={b.label} className={'btn sm' + (b.primary ? '' : ' ghost')} disabled={busy || !ok.length}
+        onClick={async () => { setBusy(true); try { await b.run(ok); } finally { setBusy(false); setSel([]); reload(); } }}>{b.label}{ok.length !== picked.length ? ` (${ok.length})` : ''}</button>; })}
+      <button className="btn ghost sm" disabled={busy} onClick={() => setSel([])}>Clear</button></div>}
     <div className="card flush tblwrap">
       {rows.length === 0 ? <div className="empty">{p.empty ?? 'Nothing here yet.'}</div> :
-        <table className="tbl"><thead><tr>{p.columns.map(c => <th key={c.label}>{c.label}</th>)}<th aria-label="Actions" /></tr></thead>
+        <table className="tbl"><thead><tr>{p.bulk && <th className="pick"><input type="checkbox" aria-label="Select all" checked={all} disabled={!pickable.length} onChange={e => setSel(e.target.checked ? pickable.map(r => r[idKey]) : [])} /></th>}{p.columns.map(c => <th key={c.label}>{c.label}</th>)}<th aria-label="Actions" /></tr></thead>
           <tbody>{rows.map(r => <tr key={r[idKey]}>
+            {p.bulk && <td className="pick">{can(r) && <input type="checkbox" aria-label="Select" checked={sel.includes(r[idKey])} onChange={e => toggle(r[idKey], e.target.checked)} />}</td>}
             {p.columns.map(c => <td key={c.label} className={c.className}>{c.render(r, L.data!)}</td>)}
             <td className="act">{p.actions?.(r, reload)}{!p.noEdit && <button className="btn ghost sm" onClick={() => setEdit(r)}>Edit</button>}</td>
           </tr>)}</tbody></table>}

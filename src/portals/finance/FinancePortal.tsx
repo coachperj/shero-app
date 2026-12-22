@@ -195,6 +195,8 @@ function Charges() {
   const [pay, setPay] = useState<{ r: Row; reload: () => void } | null>(null);
   const L = useLookups();
   const [check, setCheck] = useState(false);
+  const [bulkPay, setBulkPay] = useState<Row[] | null>(null);
+  const [rk, setRk] = useState(0);
   const proofs = useLoad('fin-pending-proofs', pendingProofs);
   const byCharge = new Map((proofs.data ?? []).map(p => [p.charge_id, p]));
   const ids = [...byCharge.keys()];
@@ -204,10 +206,14 @@ function Charges() {
       <button className="chip" role="tab" aria-selected={!check} aria-pressed={!check} onClick={() => setCheck(false)}>{monthLabel(m)}</button>
       <button className="chip" role="tab" aria-selected={check} aria-pressed={check} onClick={() => setCheck(true)}>To check{ids.length ? <span className="cnt">{ids.length}</span> : null}</button>
     </div>
-    <Records key={check ? 'check:' + ids.join() : 'm'} table="student_charges" readTable="charge_balances" title={check ? 'Payment screenshots to check' : 'Invoices · ' + monthLabel(m)} cacheKey={check ? 'fin-charges-check:' + ids.join() : 'fin-charges:' + m} addLabel="Charge"
+    <Records key={(check ? 'check:' + ids.join() : 'm') + rk} table="student_charges" readTable="charge_balances" title={check ? 'Payment screenshots to check' : 'Invoices · ' + monthLabel(m)} cacheKey={check ? 'fin-charges-check:' + ids.join() : 'fin-charges:' + m} addLabel="Charge"
       filter={q => check ? q.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']) : q.gte('due_date', m + '-01').lte('due_date', monthEnd(m))} order={[{ col: 'due_date' }]}
       empty={check ? 'No payment screenshots waiting. All checked.' : undefined}
       defaults={{ due_date: today, discount_pct: 0 }} search={(r, L) => studentName(L, r.student_id) + r.description}
+      bulk={check ? undefined : [
+        { label: 'Send invoice / reminder', primary: true, when: r => Number(r.balance_php) > 0, run: rs => sendMany(rs) },
+        { label: 'Mark as paid', when: r => Number(r.balance_php) > 0, run: rs => setBulkPay(rs) },
+      ]}
       beforeSave={o => ({ ...o, discount_pct: Math.min(100, Math.max(0, Number(o.discount_pct) || 0)) })}
       fields={[
         { key: 'student_id', label: 'Student', type: 'student', required: true, full: true },
@@ -233,8 +239,49 @@ function Charges() {
         { label: 'Invoice sent', render: r => r.invoice_sent_at ? <span className="muted">{String(r.invoice_sent_at).slice(0, 10)} · {r.invoice_sent_to}</span> : <span className="muted">Not sent</span> },
       ]} />
     {send && <SendInvoice c={send.r as any} reminder={send.reminder} onClose={() => setSend(null)} onSent={send.reload} />}
+    {bulkPay && <BulkPaid rows={bulkPay} onClose={() => setBulkPay(null)} onDone={() => { setBulkPay(null); setRk(k => k + 1); }} />}
     {pay && <MarkPaid c={pay.r as any} label={L.data ? studentName(L.data, pay.r.student_id) : ''} onClose={() => setPay(null)} onDone={pay.reload} />}
   </>;
+}
+
+// Bulk: email each family their invoice (or a reminder if the invoice was already sent), to the first email on file.
+async function sendMany(rs: Row[]) {
+  const inv = rs.filter(r => !r.invoice_sent_at).length, rem = rs.length - inv;
+  if (!confirm(`Email ${[inv && `${inv} invoice${inv === 1 ? '' : 's'}`, rem && `${rem} reminder${rem === 1 ? '' : 's'}`].filter(Boolean).join(' and ')} to each family's email on file?`)) return;
+  const { data: st } = await supabase.from('students').select('id,name,guardian_emails,student_emails').in('id', [...new Set(rs.map(r => r.student_id))]);
+  const sent: string[] = [], failed: string[] = [];
+  for (const r of rs) {
+    const s = (st ?? []).find(x => x.id === r.student_id);
+    const to = [...(s?.guardian_emails ?? []), ...(s?.student_emails ?? [])].map((e: string) => e.toLowerCase()).find((e: string) => /@/.test(e) && !e.endsWith('.local'));
+    if (!to) { failed.push(`${s?.name ?? r.student_id} (no email)`); continue; }
+    const x = await notify({ kind: 'invoice', id: r.id, to, reminder: !!r.invoice_sent_at }) as { ok?: boolean; reason?: string };
+    (x.ok ? sent : failed).push(s?.name ?? r.student_id);
+  }
+  alert(`Sent ${sent.length}.${failed.length ? `\nNot sent: ${failed.join(', ')}` : ''}`);
+}
+
+// Bulk: record full payment for several invoices at once (same date and method).
+function BulkPaid({ rows, onClose, onDone }: { rows: Row[]; onClose: () => void; onDone: () => void }) {
+  const [date, setDate] = useState(manilaToday()); const [method, setMethod] = useState('Cash'); const [mail, setMail] = useState(true); const [busy, setBusy] = useState(false);
+  const total = rows.reduce((n, r) => n + Number(r.balance_php), 0);
+  async function save() {
+    setBusy(true);
+    for (const r of rows) {
+      const { error } = await supabase.from('finance_ledger').insert({ type: 'Student payment', charge_id: r.id, date, category: 'Tuition', description: r.description ?? 'Student payment', amount_php: Number(r.balance_php), reference: method });
+      if (error) { setBusy(false); return alert(error.message); }
+      if (mail) await notify({ kind: 'paid-receipt', id: r.id, amount: Number(r.balance_php), method, date }).catch(() => null);
+    }
+    onDone();
+  }
+  return <Dialog title={`Mark ${rows.length} invoice${rows.length === 1 ? '' : 's'} as paid`} onClose={onClose}
+    footer={<><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy} onClick={save}>{busy ? 'Saving…' : `Mark paid · ${peso(total)}`}</button></>}>
+    <div className="small">Each invoice is recorded as fully paid ({peso(total)} in total). For a part payment, use Mark as paid on that invoice instead.</div>
+    <div className="form">
+      <div className="field"><label htmlFor="bp-d">Date paid</label><input id="bp-d" type="date" value={date} onChange={e => setDate(e.target.value)} /></div>
+      <div className="field"><label htmlFor="bp-m">Method</label><select id="bp-m" value={method} onChange={e => setMethod(e.target.value)}>{['Cash', 'GCash', 'Bank transfer', 'Card', 'Other'].map(m => <option key={m}>{m}</option>)}</select></div>
+    </div>
+    <label className="row" style={{ gap: 8, marginTop: 10 }}><input type="checkbox" checked={mail} onChange={e => setMail(e.target.checked)} /> Email each family a payment receipt</label>
+  </Dialog>;
 }
 
 function Plans() {

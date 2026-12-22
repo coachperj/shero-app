@@ -72,6 +72,10 @@ export default function Merch() {
       <Records key={ov + rk} table="merch_orders" title="Orders" fields={F.merch_orders} noAdd cacheKey={'rec:orders:' + ov}
         filter={q => ov === 'Packed' ? q.or('status.eq."Ready for pickup",and(status.eq.Paid,packed_at.not.is.null)') : ov === 'To pack' ? q.eq('status', 'Paid').is('packed_at', null) : q.in('status', ORDER_VIEWS[ov])} order={[{ col: 'created_at', asc: !['Completed', 'Shipped', 'Returned'].includes(ov) }]}
         empty={{ 'To check': 'No payment screenshots to check.', 'To pack': 'Nothing to pack.', Packed: 'No packed orders waiting for the rider.', Shipped: 'No parcels on the way.', Returned: 'No returned parcels.', Unpaid: 'No unpaid orders.', Completed: 'No finished orders yet.' }[ov]}
+        bulk={ov === 'To pack' ? [{ label: 'Mark packed', primary: true, when: r => r.status === 'Paid' && !r.packed_at, run: async rs => { for (const r of rs) await moveOrder(r, 'Packed'); done(); } }]
+          : ov === 'Shipped' ? [{ label: 'Mark delivered', primary: true, when: r => r.status === 'Shipped', run: async rs => { if (!confirm(`Mark ${rs.length} parcel${rs.length === 1 ? '' : 's'} delivered? Each customer gets the "completed" email.`)) return; for (const r of rs) await moveOrder(r, 'Completed'); done(); } }]
+          : ov === 'Unpaid' ? [{ label: 'Cancel orders', when: r => r.status === 'Awaiting payment', run: async rs => { if (!confirm(`Cancel ${rs.length} unpaid order${rs.length === 1 ? '' : 's'}? Each customer gets the "cancelled" email and the items go back to stock.`)) return; for (const r of rs) await moveOrder(r, 'Cancelled'); done(); } }]
+          : undefined}
         afterSave={r => { done(); if (STATUS_MAIL.includes(r.status)) notify({ kind: 'order-status', id: r.id }); }} search={r => [r.name, r.email, r.status, r.legacy_id].join(' ')}
         actions={(r, reload) => { const n = nextStep(r); const go = async (f: () => Promise<unknown>) => { await f(); reload(); done(); };
           return <>
