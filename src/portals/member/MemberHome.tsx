@@ -1,6 +1,7 @@
 import RichText from '../../components/RichText';
 import { stripMarks } from '../../components/FormatBar';
 import { Link } from 'react-router-dom';
+import { titleCase } from '../admin/ClassList';
 import { JoinCard } from './MemberPages';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -79,6 +80,13 @@ function shopStrip(rows: Product[], today: string) {
   return [...m.values()].filter(p => p.ph).sort((a, b) => Number(b.hot) - Number(a.hot)).slice(0, 8);
 }
 
+// Cancelled classes grouped by class and reason: "Sparring class · Class break" with one chip per day.
+function offGroups(list: { date: string; name: string; reason: string | null }[], today: string) {
+  const m = new Map<string, { key: string; name: string; reason: string | null; days: string[] }>();
+  for (const c of list) { const k = c.name + '|' + (c.reason ?? ''); if (!m.has(k)) m.set(k, { key: k, name: c.name, reason: c.reason, days: [] }); m.get(k)!.days.push(dayLabel(c.date, today)); }
+  return [...m.values()];
+}
+
 export default function MemberHome() {
   const { session } = useAuth();
   const email = session?.user.email?.toLowerCase() ?? '';
@@ -114,9 +122,14 @@ export default function MemberHome() {
   return <>
     <h2 className="h">Home</h2>
     {data.students.length === 0 && <JoinCard />}
-    {data.students.length > 0 && data.pinned.length > 0 && <div className="small">Pinned from the <Link to="../feed">Feed</Link></div>}
+    {data.students.length > 0 && (data.pinned.length > 0 || data.latest.length > 0) && <><h3 className="sec" style={{ marginTop: 0 }}>Latest from the Feed <Link to="../feed" className="small" style={{ fontWeight: 500 }}>See all</Link></h3>
     {data.students.length > 0 && data.pinned.map(n => <div key={n.id} className="notice"><b>📌 {n.title}</b><RichText text={n.message} />
       {igEmbed(n.instagram_url) && <iframe className="igframe" src={igEmbed(n.instagram_url)} title={'Instagram post: ' + n.title} loading="lazy" style={{ marginTop: 10 }} />}</div>)}
+    {data.students.length > 0 && data.latest.length > 0 && <div className="card flush"><div className="list">{data.latest.map(n => <Link to="../feed" className="item" key={n.id} style={{ textDecoration: 'none', color: 'inherit' }}>
+        {n.photo_path && <img src={merchPhoto(n.photo_path)} alt="" className="home-thumb" loading="lazy" />}
+        <div className="grow"><div className="title">{n.title}</div><div className="small home-clip">{stripMarks(n.message)}</div></div></Link>)}</div></div>}
+</>}
+
 
     {data.students.map(s => {
       const open = data.charges.filter(c => c.student_id === s.id && Number(c.balance_php) > 0);
@@ -151,7 +164,9 @@ export default function MemberHome() {
             <span className="s">{streak >= 2 ? `🔥 ${streak}-week streak` : streak === 1 ? 'Trained this week. Keep it up!' : 'Come train this week!'}</span>
           </div>
         </div>
-        {nc?.cancelled.length ? <div className="notice change"><p>{nc.cancelled.map(c => `No ${c.name} on ${dayLabel(c.date, today)}${c.reason ? ` (${c.reason})` : ''}.`).join(' ')}</p></div> : null}
+        {nc?.cancelled.length ? <div className="home-off">{offGroups(nc.cancelled, today).map(g => <div key={g.key}>
+          <span className="l">No class{g.reason ? ' · ' + titleCase(g.reason) : ''}</span>
+          <b>{titleCase(g.name)}</b><div className="home-off-days">{g.days.map(d => <span key={d} className="ichip">{d}</span>)}</div></div>)}</div> : null}
       </div>;
     })}
 
@@ -176,10 +191,6 @@ export default function MemberHome() {
           <div className="grow"><div className="title">{e.title}</div><div className="small">{dayLabel(e.start_date, today)}{!e.all_day && e.start_time ? ' · ' + time12(e.start_time) : ''}{e.venue ? ' · ' + e.venue : ''}</div></div></div>)}
       </div></div></>}
 
-    {data.students.length > 0 && data.latest.length > 0 && <><h3 className="sec">Latest from the Feed <Link to="../feed" className="small" style={{ fontWeight: 500 }}>See all</Link></h3>
-      <div className="card flush"><div className="list">{data.latest.map(n => <Link to="../feed" className="item" key={n.id} style={{ textDecoration: 'none', color: 'inherit' }}>
-        {n.photo_path && <img src={merchPhoto(n.photo_path)} alt="" className="home-thumb" loading="lazy" />}
-        <div className="grow"><div className="title">{n.title}</div><div className="small home-clip">{stripMarks(n.message)}</div></div></Link>)}</div></div></>}
 
   </>;
 }

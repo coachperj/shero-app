@@ -1014,3 +1014,9 @@ a.home-tile:hover{background:var(--plum-tint)}
 @media (max-width:640px){.appbar picture img{height:26px}.searchbar{height:34px;margin-left:2px}}
 .sb-short{display:none}
 @media (max-width:420px){.sb-long{display:none}.sb-short{display:inline}}
+/* Member Home: cancelled classes as a tidy box (v71) */
+.home-off{margin-top:10px;border-radius:12px;background:var(--soft);border-left:3px solid #d4a73a;padding:10px 12px;display:flex;flex-direction:column;gap:10px}
+.home-off .l{display:block;font-size:.7rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:#a87a14}
+.home-off b{display:block;font-size:.92rem;margin:2px 0 6px}
+.home-off-days{display:flex;flex-wrap:wrap;gap:6px}
+.home-off-days .ichip{background:var(--card);border:1px solid var(--line);font-size:.78rem;padding:2px 10px}
