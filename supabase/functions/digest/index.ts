@@ -25,14 +25,22 @@ async function build(today: string) {
     cnt('merch_orders', q => q.eq('status', 'Paid').not('packed_at', 'is', null)),
     cnt('payment_proofs', q => q.eq('status', 'Pending')),
     cnt('registration_requests', q => q.in('status', ['Pending', 'Processing'])),
-    db.from('trial_bookings').select('student_name,status').eq('class_date', today),
-    db.from('studio_rentals').select('client_name,start_time,status').eq('date', today),
+    db.from('trial_bookings').select('student_name,status,slot_id').eq('class_date', today),
+    db.from('studio_rentals').select('client_name,start_time,end_time,activity,status').eq('date', today),
     db.from('charge_balances').select('balance_php').gt('balance_php', 0).lt('due_date', today),
-    db.from('class_slots').select('id,class_name,start_time').eq('active', true).eq('day_of_week', dow).order('start_time'),
+    db.from('class_slots').select('id,class_name,start_time,end_time,head_coach_id').eq('active', true).eq('day_of_week', dow).order('start_time'),
     db.from('merch_orders').select('total_php,created_at').gte('created_at', new Date(start - 7 * 864e5).toISOString()).lt('created_at', new Date(start).toISOString())
       .not('status', 'in', '(Expired,Cancelled,Awaiting payment,Payment processing)'),
   ]);
-  const { data: ov } = await db.from('schedule_overrides').select('slot_id,status').eq('date', today);
+  const [{ data: ov }, { data: privs }, { data: events }, { data: leave }, { data: coaches }, { data: bdays }] = await Promise.all([
+    db.from('schedule_overrides').select('slot_id,status,head_coach_id,edit_name,edit_start,edit_end').eq('date', today),
+    db.from('private_classes').select('start_time,end_time,class_name,student_name,session_type,status,head_coach_id').eq('date', today),
+    db.from('special_events').select('title,start_time,end_time,venue,all_day,status').lte('start_date', today).or(`end_date.gte.${today},and(end_date.is.null,start_date.eq.${today})`),
+    db.from('leave_requests').select('coach_id,status').lte('start_date', today).gte('end_date', today).in('status', ['Approved', 'Pending']),
+    db.from('coaches').select('id,name'),
+    db.from('students').select('name,birth_date').eq('active', true).not('birth_date', 'is', null),
+  ]);
+  const coach = (id?: string | null) => String((coaches ?? []).find(c => c.id === id)?.name ?? '').replace(/^Coach\s+/i, '');
   const off = new Set((ov ?? []).filter(o => /cancel|delete/i.test(String(o.status ?? ''))).map(o => o.slot_id));
   const cancelled = off.size;
   // Students with 1 or 0 sessions left in their package this period.
@@ -59,6 +67,27 @@ async function build(today: string) {
     return { label: d.toLocaleDateString('en-PH', { weekday: 'short', timeZone: 'Asia/Manila' }), php: rows.reduce((a, b) => a + Number(b.total_php), 0), n: rows.length }; });
   const sold = all.filter(o => dayOf(o.created_at) === dayOf(new Date(start - 12 * 36e5).toISOString()));
   const cls = ((slots.data ?? []) as { id: string; class_name: string; start_time: string }[]).filter(c => !off.has(c.id));
+  // One timeline for the day: classes (with coach, substitutes and trial students), privates, studio rentals and events.
+  type Item = { start: string; end: string; kind: string; title: string; sub: string; color: string };
+  const items: Item[] = [];
+  for (const c of (slots.data ?? []) as { id: string; class_name: string; start_time: string; end_time: string; head_coach_id: string | null }[]) {
+    if (off.has(c.id)) continue;
+    const o = (ov ?? []).find(x => x.slot_id === c.id);
+    const head = o?.head_coach_id ?? c.head_coach_id, sub = !!o?.head_coach_id && o.head_coach_id !== c.head_coach_id;
+    const tr = t.filter(x => x.slot_id === c.id).map(x => x.student_name);
+    items.push({ start: o?.edit_start ?? c.start_time, end: o?.edit_end ?? c.end_time, kind: 'Class', title: o?.edit_name || c.class_name, color: '#d0727e',
+      sub: [head ? `Coach ${coach(head)}${sub ? ' (substitute)' : ''}` : '', tr.length ? `Trial: ${tr.join(', ')}` : ''].filter(Boolean).join(' · ') });
+  }
+  for (const p of privs ?? []) if (!/cancel|declin|pending|reject/i.test(String(p.status ?? '')))
+    items.push({ start: p.start_time ?? '', end: p.end_time ?? '', kind: /extra/i.test(String(p.session_type)) ? 'Extra training' : 'Private', title: p.student_name || p.class_name || 'Private class', color: '#7a4b8c', sub: p.head_coach_id ? `Coach ${coach(p.head_coach_id)}` : '' });
+  for (const x of r) items.push({ start: x.start_time ?? '', end: x.end_time ?? '', kind: 'Studio rental', title: x.client_name, color: '#c8962e', sub: x.activity ?? '' });
+  for (const e of events ?? []) if (!/cancel/i.test(String(e.status ?? '')))
+    items.push({ start: e.all_day ? '' : e.start_time ?? '', end: e.all_day ? '' : e.end_time ?? '', kind: 'Event', title: e.title, color: '#2f7a5b', sub: e.venue ?? '' });
+  items.sort((a, b) => (a.start || '00:00').localeCompare(b.start || '00:00'));
+  const away = [...new Set((leave ?? []).map(l => coach(l.coach_id) + (l.status === 'Pending' ? ' (leave not yet approved)' : '')))].filter(Boolean);
+  const md = today.slice(5);
+  const birthdays = (bdays ?? []).filter(b => String(b.birth_date).slice(5) === md).map(b => String(b.name));
+  const stray = t.filter(x => !items.some(i => i.sub.includes(x.student_name))).map(x => x.student_name);
   const t12 = (x: string) => { const [h, m] = String(x).slice(0, 5).split(':').map(Number); return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, '0')}${h < 12 ? 'am' : 'pm'}`; };
   const todo: [number, string, string][] = ([
     [toCheck, 'shop payment', 'to check', '/admin/merch?t=Orders&v=To+check'],
@@ -68,8 +97,8 @@ async function build(today: string) {
     [regs, 'registration', 'to review', '/admin/members?t=Registrations'],
   ] as [number, string, string, string][]).filter(x => x[0] > 0).map(([n, w, s, p]) => [n, `${w}${n > 1 ? 's' : ''} ${s}`, APP + p]);
   return {
-    counts: { toCheck, toPack, packed, proofs, regs, trials: t.length, rentals: r.length, classes: cls.length, cancelled, overdue: od.length, low: low.length },
-    todo, cls, cancelled, trials: t.map(x => x.student_name), rentals: r.map(x => `${x.client_name} at ${t12(x.start_time)}`), low,
+    counts: { toCheck, toPack, packed, proofs, regs, trials: t.length, rentals: r.length, classes: cls.length, privates: items.filter(i => i.kind !== 'Class' && i.kind !== 'Studio rental' && i.kind !== 'Event').length, events: items.filter(i => i.kind === 'Event').length, away: away.length, birthdays: birthdays.length, cancelled, overdue: od.length, low: low.length },
+    todo, cls, items, away, birthdays, stray, cancelled, trials: t.map(x => x.student_name), rentals: r.map(x => `${x.client_name} at ${t12(x.start_time)}`), low,
     sales: [sold.length, sold.reduce((a, b) => a + Number(b.total_php), 0)] as [number, number],
     overdue: [od.length, od.reduce((a, b) => a + Number(b.balance_php), 0)] as [number, number], t12, week,
     tiles: { toCheck, toPack, packed, proofs, regs },
@@ -94,10 +123,12 @@ function html(today: string, d: Awaited<ReturnType<typeof build>>) {
   const money = `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 -5px"><tr>
 <td width="50%" style="padding:5px"><div style="border-radius:14px;padding:14px;background:#f5f1f6"><div style="font-size:12px;color:#8a7f8d;font-weight:600">Shop sales, last 7 days</div><div style="font-size:22px;font-weight:800;color:#3f2141;margin-top:4px">${peso(wk)}</div><div style="font-size:12px;color:#6b6170">${wkN} order${wkN === 1 ? '' : 's'} · yesterday ${peso(d.sales[1])}</div></div></td>
 <td width="50%" style="padding:5px"><a href="${APP}/finance/charges" style="display:block;text-decoration:none;border-radius:14px;padding:14px;background:${d.overdue[0] ? '#fdeaea' : '#f5f1f6'}"><div style="font-size:12px;color:${d.overdue[0] ? '#9b2c2c' : '#8a7f8d'};font-weight:600">Overdue invoices</div><div style="font-size:22px;font-weight:800;color:${d.overdue[0] ? '#9b2c2c' : '#3f2141'};margin-top:4px">${peso(d.overdue[1])}</div><div style="font-size:12px;color:#6b6170">${d.overdue[0]} invoice${d.overdue[0] === 1 ? '' : 's'}</div></a></td></tr></table>`;
-  // Today's classes as a simple timeline.
-  const cls = d.cls.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${d.cls.map(c => `<tr><td width="74" style="padding:7px 0;font-size:13px;font-weight:700;color:#3f2141;white-space:nowrap">${d.t12(c.start_time)}</td><td style="padding:7px 0"><div style="border-left:3px solid #d0727e;padding-left:10px;font-size:14px">${esc(c.class_name)}</div></td></tr>`).join('')}</table>`
-    : `<div style="font-size:14px;color:#6b6170">${d.cancelled ? `All ${d.cancelled} classes are cancelled today.` : 'No regular classes today.'}</div>`;
-  const extra = [d.cls.length && d.cancelled ? `<span style="color:#b4533e">${d.cancelled} cancelled</span>` : '', d.trials.length ? `<b>Trials:</b> ${d.trials.map(esc).join(', ')}` : '', d.rentals.length ? `<b>Studio rental:</b> ${d.rentals.map(esc).join(', ')}` : ''].filter(Boolean);
+  // Today: classes, privates, studio rentals and events on one timeline.
+  const span = (i: { start: string; end: string }) => i.start ? d.t12(i.start) + (i.end ? `<div style="font-weight:400;color:#8a7f8d;font-size:11px">to ${d.t12(i.end)}</div>` : '') : 'All day';
+  const cls = d.items.length ? `<table role="presentation" width="100%" cellpadding="0" cellspacing="0">${d.items.map(i => `<tr><td width="74" valign="top" style="padding:7px 0;font-size:13px;font-weight:700;color:#3f2141;white-space:nowrap">${span(i)}</td><td style="padding:7px 0"><div style="border-left:3px solid ${i.color};padding-left:10px"><div style="font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:${i.color}">${esc(i.kind)}</div><div style="font-size:14px;font-weight:600">${esc(i.title)}</div>${i.sub ? `<div style="font-size:12px;color:#6b6170">${esc(i.sub)}</div>` : ''}</div></td></tr>`).join('')}</table>`
+    : `<div style="font-size:14px;color:#6b6170">${d.cancelled ? `All ${d.cancelled} classes are cancelled today, and nothing else is booked.` : 'Nothing is booked today.'}</div>`;
+  const extra = [d.cls.length && d.cancelled ? `<span style="color:#b4533e">${d.cancelled} class${d.cancelled === 1 ? '' : 'es'} cancelled</span>` : '', d.stray.length ? `<b>Trials:</b> ${d.stray.map(esc).join(', ')}` : '',
+    d.away.length ? `<b>Coaches away:</b> ${d.away.map(esc).join(', ')}` : '', d.birthdays.length ? `🎂 <b>Birthday:</b> ${d.birthdays.map(esc).join(', ')}` : ''].filter(Boolean);
   const low = d.low.length ? `<div style="font-size:13px;line-height:1.9">${d.low.map(x => `<span style="display:inline-block;background:#f5f1f6;border-radius:999px;padding:1px 10px;margin:0 4px 4px 0">${esc(x)}</span>`).join('')}</div>` : `<div style="font-size:14px;color:#6b6170">No one is running low.</div>`;
   return `<!doctype html><html><body style="margin:0;background:#f3eff4;font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;color:#231c25">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f3eff4;padding:24px 12px"><tr><td align="center">
@@ -137,7 +168,8 @@ Deno.serve(async req => {
   const n = d.todo.reduce((a, x) => a + x[0], 0);
   const mail = nodemailer.createTransport({ host: 'smtp.gmail.com', port: 465, secure: true, auth: { user: GMAIL_USER, pass: GMAIL_PASS.replace(/\s/g, '') } });
   const text = [`SHERO today (${today})`, '', 'To do:', ...(d.todo.length ? d.todo.map(([c, w, u]) => `- ${c} ${w}: ${u}`) : ['- Nothing waiting']),
-    '', `Classes: ${d.cls.length}`, `Trials: ${d.trials.join(', ') || 'none'}`, `Yesterday's shop sales: ${peso(d.sales[1])}`, `Overdue invoices: ${d.overdue[0]} (${peso(d.overdue[1])})`,
+    '', 'Today:', ...(d.items.length ? d.items.map(i => `- ${i.start ? d.t12(i.start) : 'All day'} ${i.kind}: ${i.title}${i.sub ? ' (' + i.sub + ')' : ''}`) : ['- Nothing booked']),
+    ...(d.away.length ? [`Coaches away: ${d.away.join(', ')}`] : []), ...(d.birthdays.length ? [`Birthday: ${d.birthdays.join(', ')}`] : []), `Yesterday's shop sales: ${peso(d.sales[1])}`, `Overdue invoices: ${d.overdue[0]} (${peso(d.overdue[1])})`,
     '', 'Low on sessions:', ...(d.low.length ? d.low.map(x => '- ' + x) : ['- No one'])].join('\n');
   await mail.sendMail({ from: FROM, to: TO, subject: `SHERO today · ${n ? `${n} to do` : 'all clear'} · ${today}`, text, html: html(today, d) });
   return json({ ok: true, counts: d.counts });
