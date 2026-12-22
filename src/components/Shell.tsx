@@ -1,5 +1,6 @@
 import InstallBanner from './Install';
-import { useState, type ReactNode } from 'react';
+import { lazy, Suspense, useState, type ReactNode } from 'react';
+const GlobalSearch = lazy(() => import('./GlobalSearch'));
 import { isDarkNow, setTheme } from '../lib/theme';
 import Tour, { tourSeen } from './Tour';
 import { NavLink, Route, Routes, Navigate, useNavigate, useLocation } from 'react-router-dom';
@@ -88,6 +89,7 @@ export default function Shell({ label, tabs, wide }: { who?: string; label: stri
         <img src="/logo-white.png" alt="SHERO" />
         <PortalSwitch label={label} />
         <div className="who">{session?.user.email}</div>
+        {wide && <Suspense fallback={null}><GlobalSearch admin={label === 'Admin'} /></Suspense>}
         <Bell />
         <button className="iconbtn tourbtn" aria-label="Guided tour" title="Guided tour" onClick={() => setTour(true)}>?</button>
         <ThemeButton />
