@@ -86,7 +86,7 @@ function Bell() {
 }
 
 // wide: Admin and Finance get a website layout (sidebar, wide content) on computers.
-export default function Shell({ label, tabs, wide }: { who?: string; label: string; tabs: Tab[]; wide?: boolean }) {
+export default function Shell({ label, tabs, wide, fab }: { who?: string; label: string; tabs: Tab[]; wide?: boolean; fab?: ReactNode }) {
   const [tour, setTour] = useState(false);
   useEffect(() => { const t = setTimeout(async () => { if (!await tourSeen(label)) setTour(true); }, 1200); return () => clearTimeout(t); }, [label]);
   return (
@@ -104,6 +104,7 @@ export default function Shell({ label, tabs, wide }: { who?: string; label: stri
           <Route path="*" element={<Navigate to={tabs[0].path} replace />} />
         </Routes>
       </main>
+      {fab}
       <Tabs tabs={tabs.filter(t => !t.hidden)} />
       <Tour label={label} open={tour} onClose={() => setTour(false)} paths={tabs.filter(t => !t.hidden).map(t => ({ path: t.path.replace('/*', ''), label: t.label }))} />
     </div>
