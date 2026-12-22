@@ -35,7 +35,7 @@ import { Payroll } from '../admin/sections/Coaches';
 import { notify } from '../../lib/notify';
 import { postMerch, openShopProof, stillProcessing, bankCheck } from '../../lib/merch';
 import { useAuth } from '../../lib/auth';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Screenshots from './Screenshots';
 import { viewProof } from '../../lib/viewProof';
 
@@ -124,6 +124,52 @@ function Attention({ today }: { today: string }) {
   </div>;
 }
 
+// Owner's monthly report: this month against last month.
+const PAID = ['Paid', 'Ready for pickup', 'Shipped', 'Completed'];
+function MonthReport({ m }: { m: string }) {
+  const prev = (() => { const d = new Date(m + '-01T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() - 1); return d.toISOString().slice(0, 7); })();
+  const { data } = useLoad('fin-report:' + m, async () => {
+    const a = prev + '-01', z = monthEnd(m);
+    const [led, att, ord] = await Promise.all([
+      supabase.from('finance_ledger').select('date,type,amount_php').gte('date', a).lte('date', z).limit(5000),
+      supabase.from('student_attendance').select('student_id,date,status').gte('date', a).lte('date', z).in('status', ['Present', 'Late']).limit(5000),
+      supabase.from('merch_orders').select('created_at,status,items,total_php').gte('created_at', a).lte('created_at', z + 'T23:59:59+08:00').in('status', PAID),
+    ]);
+    return { led: led.data ?? [], att: att.data ?? [], ord: ord.data ?? [] };
+  });
+  if (!data) return null;
+  const inM = (d: string, mm: string) => String(d).slice(0, 7) === mm;
+  const income = (mm: string) => data.led.filter(x => inM(x.date, mm) && /student payment|^payment$|other income/i.test(x.type)).reduce((n, x) => n + Number(x.amount_php), 0);
+  const visits = (mm: string) => data.att.filter(x => inM(x.date, mm));
+  const who = (mm: string) => new Set(visits(mm).map(x => x.student_id));
+  const sales = (mm: string) => data.ord.filter(x => inM(x.created_at, mm)).reduce((n, x) => n + Number(x.total_php), 0);
+  const now = who(m), before = who(prev);
+  const stopped = [...before].filter(id => !now.has(id)).length;
+  const items = new Map<string, number>();
+  for (const o of data.ord.filter(x => inM(x.created_at, m))) for (const i of (o.items ?? []) as { qty: number; name?: string; sku?: string }[]) { const k = String(i.name ?? i.sku ?? 'Item').replace(/\s+(Kids|Adult)\s+\S+$/i, '').replace(/\s+\d{2,3}\s*cm$/i, ''); items.set(k, (items.get(k) ?? 0) + Number(i.qty || 0)); }
+  const top = [...items.entries()].sort((a, b) => b[1] - a[1]).slice(0, 3);
+  const tile = (label: string, v: number, p: number, fmt: (n: number) => string = String) => {
+    const d = v - p, pct = p ? Math.round(d / p * 100) : null;
+    return <div className="card"><span className="v">{fmt(v)}</span><span className="l">{label}</span>
+      <span className="small" style={{ color: d > 0 ? 'var(--ok)' : d < 0 ? 'var(--bad)' : 'var(--muted)' }}>{d === 0 ? 'Same as' : (d > 0 ? '▲ ' : '▼ ') + (pct != null ? Math.abs(pct) + '%' : fmt(Math.abs(d)))} {d === 0 ? '' : 'vs'} {monthLabel(prev).split(' ')[0]}</span></div>;
+  };
+  return <>
+    <h3 className="sec">Monthly report · {monthLabel(m)}</h3>
+    <div className="stat4">
+      {tile('Income', income(m), income(prev), peso)}
+      {tile('Classes attended', visits(m).length, visits(prev).length)}
+      {tile('Students who trained', now.size, before.size)}
+      {tile('Shop sales', sales(m), sales(prev), peso)}
+    </div>
+    <div className="grid2">
+      <div className="card"><b>Who stopped coming</b><span className="small">{stopped ? `${stopped} student${stopped === 1 ? '' : 's'} trained in ${monthLabel(prev)} but not in ${monthLabel(m)} yet.` : `Everyone who trained in ${monthLabel(prev)} came back this month.`}</span>
+        {stopped > 0 && <Link className="small" to="/finance/members">Open Members</Link>}</div>
+      <div className="card"><b>Shop best sellers</b><span className="small">{top.length ? top.map(([n, q]) => `${titleCaseName(n)} (${q} sold)`).join(', ') : 'No paid shop orders this month.'}</span></div>
+    </div>
+  </>;
+}
+const titleCaseName = (s: string) => s.toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+
 function Summary() {
   const [m, setM] = useState(thisMonth());
   const today = manilaToday();
@@ -146,6 +192,7 @@ function Summary() {
       <div className="card"><span className="v">{peso(other)}</span><span className="l">Other income</span></div>
       <div className="card"><span className="v" style={allOpen ? { color: 'var(--bad)' } : undefined}>{peso(allOpen)}</span><span className="l">Outstanding, all months</span></div>
     </div>
+    <MonthReport m={m} />
     <Attention today={today} />
     <MemberChart />
     <div className="grid2">
