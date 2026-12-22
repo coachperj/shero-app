@@ -39,8 +39,9 @@ export default function GlobalSearch({ admin }: { admin: boolean }) {
     return () => clearTimeout(id);
   }, [q, admin, nav]);
   return <>
-    <button className="iconbtn" aria-label="Search" title="Search (Ctrl+K)" onClick={() => setOpen(true)}>
-      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3" /></svg></button>
+    <button className="searchbar" aria-label="Search" title="Search (Ctrl+K)" onClick={() => setOpen(true)}>
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M11 19a8 8 0 1 0 0-16 8 8 0 0 0 0 16M21 21l-4.3-4.3" /></svg>
+      <span className="searchbar-t"><span className="sb-long">{admin ? 'Search students, orders, coaches…' : 'Search students…'}</span><span className="sb-short">Search</span></span></button>
     {open && <div className="gsearch-scrim" onClick={() => setOpen(false)}>
       <div className="gsearch" role="dialog" aria-label="Search" onClick={e => e.stopPropagation()}>
         <input ref={box} type="search" value={q} onChange={e => setQ(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setOpen(false); if (e.key === 'Enter' && hits?.[0]) hits[0].go(); }}

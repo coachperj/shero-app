@@ -15,24 +15,31 @@ export type Tab = { path: string; label: string; icon: string; element: ReactNod
 const NAMES: Record<Role, string> = { admin: 'Admin', finance: 'Finance', coach: 'Coach', member: 'Member' };
 const SHOW: Role[] = ['admin', 'finance', 'coach', 'member'];
 
-function PortalSwitch({ label }: { label: string }) {
-  const { roles } = useAuth();
+// One menu for everything that isn't used every minute: portal switch, tour, dark mode, sign out.
+function AppMenu({ label, onTour }: { label: string; onTour: () => void }) {
+  const { roles, session } = useAuth();
   const nav = useNavigate();
   const here = useLocation().pathname.split('/')[1] as Role;
   const mine = SHOW.filter(r => roles.includes(r));
-  if (mine.length < 2) return <span className="switch" style={{ backgroundImage: 'none', paddingRight: 11 }}>{label}</span>;
-  return (
-    <select className="switch" aria-label="Switch portal" value={here} onChange={e => nav('/' + e.target.value)}>
-      {mine.map(r => <option key={r} value={r}>{NAMES[r]}</option>)}
-    </select>
-  );
-}
-
-function ThemeButton() {
+  const [open, setOpen] = useState(false);
   const [dark, setDark] = useState(isDarkNow);
-  const flip = () => { setTheme(dark ? 'light' : 'dark'); setDark(!dark); };
-  return <button className="iconbtn" aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} title={dark ? 'Light mode' : 'Dark mode'} onClick={flip}>
-    <Icon name={dark ? 'sun' : 'moon'} size={17} /></button>;
+  useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [open]);
+  const run = (f: () => void) => () => { setOpen(false); f(); };
+  return <div className="menuwrap">
+    <button className="iconbtn menubtn" aria-label="Menu" aria-expanded={open} title="Menu" onClick={() => setOpen(o => !o)}>
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16" /></svg></button>
+    {open && <><div className="bellscrim" onClick={() => setOpen(false)} />
+      <div className="menupop" role="menu" aria-label="Menu">
+        <div className="menuwho"><b>{NAMES[here] ?? label} portal</b><span>{session?.user.email}</span></div>
+        {mine.length > 1 && <div className="menugroup">{mine.map(r => <button key={r} role="menuitemradio" aria-checked={r === here} className={'menuitem' + (r === here ? ' on' : '')} onClick={run(() => nav('/' + r))}>
+          <span className="grow">{NAMES[r]}</span>{r === here && <Icon name="check" size={16} />}</button>)}</div>}
+        <div className="menugroup">
+          <button role="menuitem" className="menuitem" onClick={run(onTour)}><span className="menuico">?</span><span className="grow">Guided tour</span></button>
+          <button role="menuitem" className="menuitem" onClick={() => { setTheme(dark ? 'light' : 'dark'); setDark(!dark); }}><Icon name={dark ? 'sun' : 'moon'} size={17} /><span className="grow">{dark ? 'Light mode' : 'Dark mode'}</span></button>
+          <button role="menuitem" className="menuitem" onClick={run(() => supabase.auth.signOut())}><Icon name="logout" size={17} /><span className="grow">Sign out</span></button>
+        </div>
+      </div></>}
+  </div>;
 }
 
 type Note = { id: string; title: string; body: string | null; url: string | null; created_at: string; read_at: string | null };
@@ -80,20 +87,15 @@ function Bell() {
 
 // wide: Admin and Finance get a website layout (sidebar, wide content) on computers.
 export default function Shell({ label, tabs, wide }: { who?: string; label: string; tabs: Tab[]; wide?: boolean }) {
-  const { session } = useAuth();
   const [tour, setTour] = useState(false);
   useEffect(() => { const t = setTimeout(async () => { if (!await tourSeen(label)) setTour(true); }, 1200); return () => clearTimeout(t); }, [label]);
   return (
     <div className={'screen' + (wide ? ' wide' : '')}>
       <header className="appbar">
-        <img src="/logo-white.png" alt="SHERO" />
-        <PortalSwitch label={label} />
-        <div className="who">{session?.user.email}</div>
-        {wide && <Suspense fallback={null}><GlobalSearch admin={label === 'Admin'} /></Suspense>}
+        <picture><source media="(max-width:640px)" srcSet="/logo-mark-white.png" /><img src="/logo-white.png" alt="SHERO" /></picture>
+        {wide ? <Suspense fallback={<span className="grow" />}><GlobalSearch admin={label === 'Admin'} /></Suspense> : <span className="grow" />}
         <Bell />
-        <button className="iconbtn tourbtn" aria-label="Guided tour" title="Guided tour" onClick={() => setTour(true)}>?</button>
-        <ThemeButton />
-        <button className="iconbtn" aria-label="Sign out" title="Sign out" onClick={() => supabase.auth.signOut()}><Icon name="logout" size={17} /></button>
+        <AppMenu label={label} onTour={() => setTour(true)} />
       </header>
       <main className="view">
         <InstallBanner />

@@ -77,7 +77,7 @@ export default function Tour({ label, paths, open, onClose }: { label: string; p
     { title: `Welcome to SHERO`, text: cfg.intro },
     ...paths.filter(p => cfg.tabs[p.path]).map(p => ({ at: `nav.tabs a[href$="/${p.path}"]`, title: p.label, text: cfg.tabs[p.path] })),
     { at: '.appbar .bellwrap', title: 'Notifications', text: 'New messages land here. Tap "Turn on" to also get them on your phone.' },
-    { at: '.appbar .tourbtn', title: 'That is it!', text: 'Tap this ? anytime to see the tour again.' },
+    { at: '.appbar .menubtn', title: 'That is it!', text: 'This menu has the tour, dark mode, sign out and (if you have more than one) your other portals.' },
   ] : [];
   const [i, setI] = useState(0);
   const [box, setBox] = useState<DOMRect | null>(null);

@@ -992,3 +992,25 @@ a.home-tile:hover{background:var(--plum-tint)}
   .tbl td.stackcell .itext{max-width:none}
   .tbl td.stackcell .ithumb{width:44px;height:44px;background:var(--card)}
 }
+/* Top bar (v70): logo, search bar, bell, menu. Phones show the logo mark only. */
+.appbar picture{flex:none;display:block}
+.appbar picture img{height:20px}
+.searchbar{flex:1;min-width:0;max-width:440px;margin-left:6px;height:36px;display:flex;align-items:center;gap:8px;padding:0 14px;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:var(--onplum);font:inherit;font-size:.88rem;cursor:pointer;text-align:left}
+.searchbar:hover{background:rgba(255,255,255,.2)}
+.searchbar svg{flex:none;opacity:.85}
+.searchbar-t{opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.appbar > .grow{flex:1}
+.screen.wide .appbar .searchbar{margin-right:auto}
+.menuwrap{position:relative;flex:none}
+.menupop{position:absolute;right:0;top:calc(100% + 8px);z-index:61;width:240px;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:14px;box-shadow:0 12px 30px rgba(0,0,0,.22);padding:6px;display:flex;flex-direction:column;gap:4px}
+.menuwho{padding:8px 10px;display:flex;flex-direction:column;gap:2px;border-bottom:1px solid var(--line)}
+.menuwho span{font-size:.75rem;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menugroup{display:flex;flex-direction:column;padding:2px 0}
+.menugroup + .menugroup{border-top:1px solid var(--line);padding-top:4px}
+.menuitem{display:flex;align-items:center;gap:10px;border:0;background:none;color:var(--ink);font:inherit;font-size:.9rem;padding:9px 10px;border-radius:9px;cursor:pointer;text-align:left}
+.menuitem:hover{background:var(--soft)}
+.menuitem.on{color:var(--plum-2);font-weight:600}
+.menuico{width:17px;text-align:center;font-weight:800}
+@media (max-width:640px){.appbar picture img{height:26px}.searchbar{height:34px;margin-left:2px}}
+.sb-short{display:none}
+@media (max-width:420px){.sb-long{display:none}.sb-short{display:inline}}
