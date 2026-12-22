@@ -4,6 +4,7 @@ import { supabase } from '../../lib/supabase';
 import { useLoad } from '../../lib/useQuery';
 import { manilaToday, peso, time12 } from '../../lib/format';
 import { addDays } from '../../lib/schedule';
+import { sessionsLeft } from '../../lib/sessions';
 import { useLookups } from '../../lib/lookups';
 import Shell from '../../components/Shell';
 import Records, { studentName, Status, type Row } from '../../components/Records';
@@ -195,6 +196,7 @@ function Charges() {
   const [pay, setPay] = useState<{ r: Row; reload: () => void } | null>(null);
   const L = useLookups();
   const [check, setCheck] = useState(false);
+  const [renew, setRenew] = useState(false);
   const [bulkPay, setBulkPay] = useState<Row[] | null>(null);
   const [rk, setRk] = useState(0);
   const proofs = useLoad('fin-pending-proofs', pendingProofs);
@@ -203,9 +205,11 @@ function Charges() {
   return <>
     <Head eyebrow="Finance" title="Student charges"><MonthPick m={m} set={setM} /></Head>
     <div className="chips" role="tablist">
-      <button className="chip" role="tab" aria-selected={!check} aria-pressed={!check} onClick={() => setCheck(false)}>{monthLabel(m)}</button>
-      <button className="chip" role="tab" aria-selected={check} aria-pressed={check} onClick={() => setCheck(true)}>To check{ids.length ? <span className="cnt">{ids.length}</span> : null}</button>
+      <button className="chip" role="tab" aria-selected={!check && !renew} aria-pressed={!check && !renew} onClick={() => { setCheck(false); setRenew(false); }}>{monthLabel(m)}</button>
+      <button className="chip" role="tab" aria-selected={check} aria-pressed={check} onClick={() => { setCheck(true); setRenew(false); }}>To check{ids.length ? <span className="cnt">{ids.length}</span> : null}</button>
+      <button className="chip" role="tab" aria-selected={renew} aria-pressed={renew} onClick={() => { setRenew(true); setCheck(false); }}>Renewals</button>
     </div>
+    {renew ? <Renewals /> : <>
     <Records key={(check ? 'check:' + ids.join() : 'm') + rk} table="student_charges" readTable="charge_balances" title={check ? 'Payment screenshots to check' : 'Invoices · ' + monthLabel(m)} cacheKey={check ? 'fin-charges-check:' + ids.join() : 'fin-charges:' + m} addLabel="Charge"
       filter={q => check ? q.in('id', ids.length ? ids : ['00000000-0000-0000-0000-000000000000']) : q.gte('due_date', m + '-01').lte('due_date', monthEnd(m))} order={[{ col: 'due_date' }]}
       empty={check ? 'No payment screenshots waiting. All checked.' : undefined}
@@ -239,8 +243,53 @@ function Charges() {
         { label: 'Invoice sent', render: r => r.invoice_sent_at ? <span className="muted">{String(r.invoice_sent_at).slice(0, 10)} · {r.invoice_sent_to}</span> : <span className="muted">Not sent</span> },
       ]} />
     {send && <SendInvoice c={send.r as any} reminder={send.reminder} onClose={() => setSend(null)} onSent={send.reload} />}
+    </>}
     {bulkPay && <BulkPaid rows={bulkPay} onClose={() => setBulkPay(null)} onDone={() => { setBulkPay(null); setRk(k => k + 1); }} />}
     {pay && <MarkPaid c={pay.r as any} label={L.data ? studentName(L.data, pay.r.student_id) : ''} onClose={() => setPay(null)} onDone={pay.reload} />}
+  </>;
+}
+
+// Packages that ran out (all sessions used) or end within 3 days, with no newer package invoice yet.
+// "Draft renewal" copies the last package invoice (same description, price and discount, due today), then opens the invoice preview to send.
+function Renewals() {
+  const today = manilaToday();
+  const [send, setSend] = useState<Row | null>(null);
+  const { data, error, refresh } = useLoad('fin-renewals:' + today, async () => {
+    const since = addDays(today, -75);
+    const [st, ch, att, pk] = await Promise.all([
+      supabase.from('students').select('id,name,gymdesk_package').eq('active', true).is('merged_into', null).or('demo.is.null,demo.eq.false'),
+      supabase.from('charge_balances').select('id,student_id,description,due_date,amount_php,discount_pct,balance_php,notes').gte('due_date', since),
+      supabase.from('student_attendance').select('student_id,date,status').gte('date', addDays(today, -40)).neq('status', 'Removed').limit(5000),
+      supabase.from('packages').select('id,name,sessions_included'),
+    ]);
+    const out: { s: Row; last: Row; name: string; used: number; included: number | null; end: string; why: string }[] = [];
+    for (const s of st.data ?? []) {
+      const inv = (ch.data ?? []).filter(c => c.student_id === s.id);
+      const sl = sessionsLeft(inv as any, (att.data ?? []).filter(a => a.student_id === s.id), (pk.data ?? []) as any, s.gymdesk_package, today);
+      if (!sl.start || !sl.end) continue;
+      const last = inv.filter(i => i.due_date === sl.start).sort((a, b) => Number(b.amount_php) - Number(a.amount_php))[0];
+      if (!last || inv.some(i => i.due_date > sl.start! && i.id !== last.id && /pack|champion|essential|unlimited|class/i.test(i.description))) continue;
+      const out1 = sl.included != null && sl.used >= sl.included, ending = sl.end <= addDays(today, 3);
+      if (!out1 && !ending) continue;
+      out.push({ s, last, name: sl.name ?? '', used: sl.used, included: sl.included, end: sl.end, why: out1 ? `All ${sl.included} sessions used` : sl.end <= today ? `Ended ${sl.end}` : `Ends ${sl.end}` });
+    }
+    return out.sort((a, b) => a.end.localeCompare(b.end));
+  });
+  async function draft(x: { s: Row; last: Row }) {
+    const { data: c, error } = await supabase.from('student_charges').insert({ student_id: x.s.id, description: x.last.description, amount_php: x.last.amount_php, discount_pct: x.last.discount_pct ?? 0, due_date: today, notes: x.last.notes ?? null }).select('*').single();
+    if (error) return alert(error.message);
+    const { data: b } = await supabase.from('charge_balances').select('*').eq('id', c.id).single();
+    setSend((b ?? c) as Row);
+  }
+  if (!data) return <Loading error={error} />;
+  return <>
+    <div className="small">Students whose package ran out or ends within 3 days, with no new package invoice yet. Draft renewal copies their last package invoice (due today) and shows it before you send.</div>
+    <div className="card flush">{!data.length ? <div className="empty">No renewals due. Everyone's package is still running.</div> :
+      <div className="list">{data.map(x => <div className="item" key={x.s.id} style={{ flexWrap: 'wrap', rowGap: 6 }}>
+        <div className="grow" style={{ minWidth: 200 }}><div className="title"><StudentLink id={x.s.id} name={x.s.name} /></div>
+          <div className="sub" style={{ whiteSpace: 'normal' }}>{x.name} · {x.why}{x.included != null ? ` · ${x.used} of ${x.included} used` : ''} · last {peso(x.last.amount_php)}</div></div>
+        <button className="btn sm" onClick={() => draft(x)}>Draft renewal</button></div>)}</div>}</div>
+    {send && <SendInvoice c={send as any} onClose={() => { setSend(null); refresh(); }} onSent={refresh} />}
   </>;
 }
 
