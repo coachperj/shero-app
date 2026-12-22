@@ -398,7 +398,7 @@ export function MemberList({ readOnly }: { readOnly?: boolean } = {}) {
       afterSave={() => counts.refresh()}
       columns={[
         { label: 'Member', render: r => <div className="mrow"><span className="mavatar" style={{ background: hue(r.id) }}>{initials(r.name)}</span>
-          <div className="mname"><button className="linkbtn" style={{ fontWeight: 700, textAlign: 'left' }} onClick={() => setOpen(r)}>{r.name}</button><div><span className={'mbadge ' + String(r.member_status ?? 'Member').toLowerCase()}>{r.member_status ?? 'Member'}</span>{r.last_visit && <span className="muted small"> Last visit {r.last_visit}</span>}</div></div></div> },
+          <div className="mname"><button className="linkbtn" style={{ fontWeight: 700, textAlign: 'left' }} onClick={() => setOpen(r)}>{r.name}</button><div><span className={'mbadge ' + String(r.member_status ?? 'Member').toLowerCase()}>{r.member_status ?? 'Member'}</span>{r.last_visit && <span className="muted small lastvisit"> Last visit {r.last_visit}</span>}</div></div></div> },
         { label: 'Contact', render: r => <div className="small">{[...(r.guardian_emails ?? []), ...(r.student_emails ?? [])][0] ?? <span className="muted">No email</span>}<div className="muted">{r.contact_mobile ?? ''}</div></div> },
         { label: 'Age', render: r => { const a = ageOf(r.birth_date); return a == null ? <span className="muted">—</span> : <><b>{a}</b><div className="muted small">{r.birth_date}</div></>; }, className: 'nowrap' },
         { label: 'Belt', render: r => r.belt ? <span className={'belt ' + beltColor(r.belt)}>{r.belt}</span> : <span className="muted small">No ranking</span> },

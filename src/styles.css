@@ -703,7 +703,7 @@ input.signature{font-family:"Brush Script MT","Segoe Script","Snell Roundhand",c
 }
 
 /* Members list (Admin → Members): status tabs with counts, avatar initials, status badges. */
-.mtabs{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line);margin-bottom:4px}
+.mtabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;border-bottom:1px solid var(--line);margin-bottom:4px}
 .mtab{appearance:none;border:0;background:none;padding:8px 12px;font:inherit;font-size:.88rem;font-weight:600;color:var(--muted);border-bottom:3px solid transparent;white-space:nowrap;cursor:pointer}
 .mtab.on{color:var(--plum-2);border-bottom-color:var(--plum-2);background:var(--plum-tint)}
 .mcount{display:inline-block;min-width:22px;padding:1px 6px;margin-left:4px;border-radius:6px;background:var(--plum-2);color:#fff;font-size:.72rem;font-variant-numeric:tabular-nums}
@@ -736,7 +736,8 @@ input.signature{font-family:"Brush Script MT","Segoe Script","Snell Roundhand",c
 .offer .offer-b:hover{filter:brightness(1.08)}
 @media (max-width:560px){.offer-btns{width:100%}.offer .offer-b{flex:1}}
 /* Attendance: classes on the left, student checklist on the right */
-.att2{display:grid;gap:12px;align-items:start}
+.att2{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.mtabs::-webkit-scrollbar,.att2-classes::-webkit-scrollbar{display:none}
 .att2-classes{display:flex;gap:8px;overflow-x:auto;padding-bottom:2px}
 .att2-class{position:relative;flex:none;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;min-width:150px;padding:10px 40px 10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font:inherit;color:var(--ink);cursor:pointer}
 .att2-class.on{border-color:var(--plum-2);background:var(--plum-tint);box-shadow:inset 3px 0 0 var(--plum-2)}
@@ -930,6 +931,19 @@ a.home-tile:hover{background:var(--plum-tint)}
   .tbl td:first-child{font-weight:600}
   .chips,.seg{flex-wrap:wrap;overflow-x:visible}
   .seg{display:flex}
+}
+/* Phone layout fixes (v67): help text above its buttons, full-width search, no page wider than the screen. */
+@media (max-width:640px){
+  .row:has(> span.small.grow){flex-wrap:wrap;gap:8px}
+  .row > span.small.grow{flex-basis:100%}
+  .row:has(> span.small.grow) > .btn{flex:1 1 auto}
+  .toolbar > .search{flex:1 1 100%;min-width:0}
+  .tbl td[data-label] .ocust{max-width:none;min-width:0}
+  .tbl td[data-label] .mrow{min-width:0;justify-content:flex-end}
+  .lastvisit{white-space:nowrap}
+  .att2-classes{flex-wrap:wrap;overflow:visible}
+  .att2-class{flex:1 1 150px;min-width:0}
+  .mtabs{flex-wrap:wrap}
 }
 /* Top-bar search (v58) */
 .gsearch-scrim{position:fixed;inset:0;z-index:70;background:rgba(20,6,16,.45);display:flex;justify-content:center;align-items:flex-start;padding:70px 12px 12px}
