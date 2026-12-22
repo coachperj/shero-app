@@ -16,7 +16,7 @@ export default function Overview() {
   const end = (() => { const d = new Date(start + 'T00:00:00Z'); d.setUTCMonth(d.getUTCMonth() + 1); return addDays(d.toISOString().slice(0, 10), -1); })();
   const { data, error } = useLoad('overview:' + today, async () => {
     const cnt = (t: string, col: string, v: string[]) => supabase.from(t).select('*', { count: 'exact', head: true }).in(col, v);
-    const [sched, priv, rent, logs, leave, avail, privReq, regs, links, cls, pkgs, proofs, shop, overdue] = await Promise.all([
+    const [sched, priv, rent, logs, leave, avail, privReq, regs, links, cls, pkgs, proofs, shop, overdue, pack, ship, trials, rentals, msgs] = await Promise.all([
       loadSchedule(start, end),
       supabase.from('private_classes').select('date,session_type,status,head_coach_id,assistant_coach_ids').gte('date', start).lte('date', end).in('status', ['Scheduled', 'Completed']),
       supabase.from('studio_rentals').select('client_name,date,status,total_php,paid_php').gte('date', start).lte('date', end).in('status', ['Confirmed', 'Completed']),
@@ -26,9 +26,12 @@ export default function Overview() {
       cnt('family_class_requests', 'status', ['Pending']), cnt('family_package_requests', 'status', ['Pending']),
       cnt('payment_proofs', 'status', ['Pending']), cnt('merch_orders', 'status', ['For verification']),
       supabase.from('charge_balances').select('balance_php').lt('due_date', today).gt('balance_php', 0),
+      supabase.from('merch_orders').select('*', { count: 'exact', head: true }).eq('status', 'Paid').is('packed_at', null),
+      supabase.from('merch_orders').select('*', { count: 'exact', head: true }).eq('status', 'Paid').not('packed_at', 'is', null),
+      cnt('trial_bookings', 'status', ['For verification']), cnt('studio_rentals', 'status', ['Pending', 'For verification']), cnt('contact_messages', 'status', ['New']),
     ]);
     return { sched, priv: priv.data ?? [], rent: rent.data ?? [], logs: logs.data ?? [],
-      n: { leave: leave.count ?? 0, avail: avail.count ?? 0, privReq: privReq.count ?? 0, regs: regs.count ?? 0, links: links.count ?? 0, cls: cls.count ?? 0, pkgs: pkgs.count ?? 0, proofs: proofs.count ?? 0, shop: shop.count ?? 0 },
+      n: { leave: leave.count ?? 0, avail: avail.count ?? 0, privReq: privReq.count ?? 0, regs: regs.count ?? 0, links: links.count ?? 0, cls: cls.count ?? 0, pkgs: pkgs.count ?? 0, proofs: proofs.count ?? 0, shop: shop.count ?? 0, pack: pack.count ?? 0, ship: ship.count ?? 0, trials: trials.count ?? 0, rentals: rentals.count ?? 0, msgs: msgs.count ?? 0 },
       overdue: (overdue.data ?? []).reduce((s, r) => s + Number(r.balance_php), 0) };
   });
   const cover = useLoad('cover2:' + today, () => findCoverage(today, addDays(today, COVER_DAYS)));
@@ -52,11 +55,25 @@ export default function Overview() {
     { n: data.n.links + data.n.cls + data.n.pkgs, label: 'family requests', to: '../members?t=Requests&v=Family+requests' },
     { n: data.n.privReq, label: 'private class requests', to: '../schedule?t=Bookings&v=Private+classes' },
     { n: data.n.leave + data.n.avail, label: 'coach leave and availability requests', to: '../coaches?t=Requests' },
+    { n: data.n.trials, label: 'trial classes to confirm', to: '../members?t=Requests&v=Trials' },
+    { n: data.n.rentals, label: 'studio rentals to confirm', to: '../schedule?t=Bookings&v=Studio+rentals' },
+    { n: data.n.msgs, label: 'new messages', to: '../members?t=Requests&v=Messages' },
     { n: data.n.shop, label: 'shop payments to check', to: '../merch?t=Orders&v=To+check' },
-    { n: data.n.proofs, label: 'tuition proofs (Finance)', to: '/finance' },
-  ];
+    { n: data.n.pack, label: 'shop orders to pack', to: '../merch?t=Orders&v=To+pack' },
+    { n: data.n.ship, label: 'packed orders waiting for J&T', to: '../merch?t=Orders&v=Packed' },
+    { n: data.n.proofs, label: 'tuition screenshots to approve (Finance)', to: '/finance/proofs' },
+  ].filter(a => a.n > 0);
+  const todo = attention.reduce((n, a) => n + a.n, 0);
   return <>
     <div className="section-h"><div className="grow"><div className="eyebrow">{monthLabel}</div><h2 className="h">Operations dashboard</h2></div></div>
+    <div className="card">
+      <div className="row"><b className="grow">To do</b>{todo > 0 && <span className="pill warn">{todo}</span>}</div>
+      {attention.length === 0 && <div className="small">All caught up. Nothing is waiting on you right now ✓</div>}
+      <div className="list">{attention.map(a => <Link key={a.label} to={a.to} className="item">
+        <span className="badge num" style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, color: 'var(--gold-ink)' }}>{a.n}</span>
+        <span className="grow">{a.label}</span><span className="chev">›</span></Link>)}</div>
+      {data.overdue > 0 && <div className="small"><Link to="/finance/charges">Overdue tuition: <b style={{ color: 'var(--bad)' }}>{peso(data.overdue)}</b> (Finance)</Link></div>}
+    </div>
     <div className="stat4">
       <div className="card"><span className="v">{total}</span><span className="l">Scheduled sessions this month</span></div>
       <div className="card"><span className="v">{data.rent.length}</span><span className="l">Studio rentals</span></div>
@@ -64,13 +81,6 @@ export default function Overview() {
       <div className="card"><span className="v">{data.logs.length}</span><span className="l">Clocked in today</span></div>
     </div>
     <MemberChart link="/admin/members?t=Students" />
-    <div className="card">
-      <b>Needs attention</b>
-      <div className="list">{attention.map(a => <Link key={a.label} to={a.to} className="item">
-        <span className="badge num" style={{ minWidth: 28, textAlign: 'center', fontWeight: 700, color: a.n ? 'var(--gold-ink)' : 'var(--faint)' }}>{a.n}</span>
-        <span className="grow">{a.label}</span><span className="chev">›</span></Link>)}</div>
-      {data.overdue > 0 && <div className="small">Overdue tuition: <b style={{ color: 'var(--bad)' }}>{peso(data.overdue)}</b> (Finance)</div>}
-    </div>
     <div className="grid2">
       <div className="card">
         <b>Session mix</b><span className="small">Active sessions this month</span>

@@ -6,14 +6,17 @@ import { useLoad } from '../../../lib/useQuery';
 import { manilaToday } from '../../../lib/format';
 import { useLookups, slotLabel } from '../../../lib/lookups';
 import Records, { Status, type Row } from '../../../components/Records';
-import SubTabs, { useSubTab } from '../../../components/SubTabs';
+import SubTabs, { useSubTab, useView, Views, type Alias } from '../../../components/SubTabs';
 import Loading from '../../../components/Loading';
 import Dialog from '../../../components/Dialog';
 import Feed, { PostCard, photoUrl, type Post } from '../../../components/Feed';
 import { F } from '../fields';
 import FormatText, { stripMarks } from '../../../components/FormatBar';
 
-const TABS = ['Feed', 'Manage posts', 'Email blast', 'Sent emails'];
+const TABS = ['Posts', 'Emails'];
+const PV = ['Manage posts', 'How the feed looks'], EV = ['New email', 'Sent emails'];
+// Old tab names still open the right place.
+const ALIAS: Alias = { Feed: ['Posts', 'How the feed looks'], 'Manage posts': ['Posts', 'Manage posts'], Announcements: ['Posts', 'Manage posts'], 'Email blast': ['Emails', 'New email'], 'Email blasts': ['Emails', 'New email'], 'Sent emails': ['Emails', 'Sent emails'] };
 // New posts go to the bell (and phones) of whoever the post is for.
 const notifyPost = (r: Row) => notify({ kind: 'push', roles: r.audience === 'Coaches' ? ['coach'] : r.audience === 'Members' ? ['member'] : ['member', 'coach'],
   title: r.title, body: String(r.message).slice(0, 140), url: r.audience === 'Coaches' ? '/coach/feed' : '/member/feed' });
@@ -24,13 +27,17 @@ let wantEmail = false;
 
 // One place for news: posts show in the Feed of the members, coaches or everyone; email blasts go to the families you tick.
 export default function FeedAdmin() {
-  const [t, setT] = useSubTab(TABS, { Posts: ['Manage posts'], Announcements: ['Manage posts'], 'Email blasts': ['Email blast'] });
+  const [t, setT] = useSubTab(TABS, ALIAS);
+  const [pv, setPv] = useView(PV, ALIAS);
+  const [ev, setEv] = useView(EV, ALIAS);
   const [preview, setPreview] = useState<Post | null>(null);
   return <>
-    <div><div className="eyebrow">Feed</div><h2 className="h">{t}</h2></div>
+    <div><div className="eyebrow">Feed</div><h2 className="h">{t === "Posts" ? pv : ev}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} />
-    {t === 'Feed' && <><div className="small">How everyone sees the feed. You can react, reply and remove any comment. Add or edit posts in Manage posts.</div><Feed audience="All" moderator /></>}
-    {t === 'Manage posts' && <>
+    {t === 'Posts' && <Views views={PV} cur={pv} set={setPv} />}
+    {t === 'Emails' && <Views views={EV} cur={ev} set={setEv} />}
+    {t === 'Posts' && pv === 'How the feed looks' && <><div className="small">How everyone sees the feed. You can react, reply and remove any comment. Add or edit posts in Manage posts.</div><Feed audience="All" moderator /></>}
+    {t === 'Posts' && pv === 'Manage posts' && <>
       <Records table="family_announcements" title="Posts" fields={F.family_announcements} addLabel="New post" cacheKey="rec:posts"
         defaults={{ active: true, pinned: false, comments_enabled: true, audience: 'Everyone', start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }, { col: 'created_at', asc: false }]}
         search={r => [r.title, r.message, r.audience].join(' ')}
@@ -43,7 +50,7 @@ export default function FeedAdmin() {
           <button className="btn ghost sm" onClick={() => setPreview(r as Post)}>Preview</button>
           <button className="btn ghost sm" onClick={async () => { const x = await notifyPost(r); alert(x.pushed != null ? `Sent. It's in everyone's notifications, and ${x.pushed} phones got an alert.` : (x.reason ?? 'Could not send.')); }}>Notify again</button>
           <button className="btn ghost sm" onClick={async () => { if (!confirm(`Email "${r.title}" to everyone it is for (${r.audience})?`)) return; const x = await emailPost(r); alert(x.ok ? `Emailed to ${x.sent} people.` : (x.reason ?? 'Could not send.')); }}>Email everyone</button>
-          {r.audience !== 'Coaches' && <Link className="btn ghost sm" to={`?t=Email+blast&subject=${encodeURIComponent(r.title)}&body=${encodeURIComponent(r.message)}`}>Email some families</Link>}</> : null}
+          {r.audience !== 'Coaches' && <Link className="btn ghost sm" to={`?t=Emails&v=New+email&subject=${encodeURIComponent(r.title)}&body=${encodeURIComponent(r.message)}`}>Email some families</Link>}</> : null}
         columns={[
           { label: 'Date', render: r => r.start_date, className: 'nowrap' },
           { label: 'Post', render: r => <div style={{ minWidth: 220 }}><b>{r.pinned ? '📌 ' : ''}{r.title}</b><div className="muted">{String(r.message).slice(0, 90)}</div></div> },
@@ -53,8 +60,8 @@ export default function FeedAdmin() {
         ]} />
       {preview && <Dialog title="How it looks in the Feed" onClose={() => setPreview(null)}><PostCard n={preview} showAudience /></Dialog>}
     </>}
-    {t === 'Email blast' && <EmailBlasts />}
-    {t === 'Sent emails' && <SentBlasts />}
+    {t === 'Emails' && ev === 'New email' && <EmailBlasts />}
+    {t === 'Emails' && ev === 'Sent emails' && <SentBlasts />}
   </>;
 }
 

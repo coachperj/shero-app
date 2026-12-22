@@ -14,10 +14,11 @@ import Attendance from '../../../components/Attendance';
 import MemberProfile from '../MemberProfile';
 import { viewProof } from '../../../lib/viewProof';
 
-const TABS = ['Members', 'Requests', 'Attendance', 'Notes', 'Packages'];
+const TABS = ['Members', 'Requests', 'Attendance'];
+const MV = ['Students', 'Notes', 'Packages'];
 const RVIEWS = ['Waiting', 'Registrations', 'Trials', 'Family requests', 'Messages'];
 // Old tab names still open the right place (links in notifications and the overview).
-const ALIAS: Alias = { Students: ['Members'], Registrations: ['Requests', 'Registrations'], 'Family requests': ['Requests', 'Family requests'], Trials: ['Requests', 'Trials'], Messages: ['Requests', 'Messages'] };
+const ALIAS: Alias = { Students: ['Members', 'Students'], Notes: ['Members', 'Notes'], Packages: ['Members', 'Packages'], Registrations: ['Requests', 'Registrations'], 'Family requests': ['Requests', 'Family requests'], Trials: ['Requests', 'Trials'], Messages: ['Requests', 'Messages'] };
 
 // Everything waiting on SHERO, from every kind of request, with a count for the menu.
 export async function waitingCounts() {
@@ -43,14 +44,16 @@ function Waiting({ counts, open }: { counts?: Record<string, number>; open: (v: 
 export default function Members() {
   const [t, setT] = useSubTab(TABS, ALIAS);
   const [rv, setRv] = useView(RVIEWS, ALIAS);
+  const [mv, setMv] = useView(MV, ALIAS);
   const pend = useLoad('mem-pending', waitingCounts);
   const waiting = pend.data ? Object.values(pend.data).reduce((a, b) => a + b, 0) : 0;
   return <>
-    <div><div className="eyebrow">Members</div><h2 className="h">{t === 'Requests' ? rv === 'Waiting' ? 'Requests' : rv : t}</h2></div>
+    <div><div className="eyebrow">Members</div><h2 className="h">{t === 'Requests' ? rv === 'Waiting' ? 'Requests' : rv : t === 'Members' && mv !== 'Students' ? mv : t}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} counts={{ Requests: waiting }} />
     {t === 'Requests' && <Views views={RVIEWS} cur={rv} set={setRv} counts={pend.data ? { ...pend.data, Waiting: waiting } : undefined} />}
     {t === 'Requests' && rv === 'Waiting' && <Waiting counts={pend.data ?? undefined} open={setRv} />}
-    {t === 'Members' && <MemberList />}
+    {t === 'Members' && <Views views={MV} cur={mv} set={setMv} />}
+    {t === 'Members' && mv === 'Students' && <MemberList />}
     {t === 'Requests' && rv === 'Messages' && <Records table="contact_messages" title="Messages" fields={F.contact_messages} noAdd
       order={[{ col: 'created_at', asc: false }]} empty="No messages yet. People write in at app.shero.com.ph/contact."
       search={r => [r.name, r.email, r.mobile, r.topic, r.message, r.status].join(' ')}
@@ -89,7 +92,7 @@ export default function Members() {
       ]} />}
     {t === 'Requests' && rv === 'Family requests' && <FamilyRequests />}
     {t === 'Attendance' && <Attendance />}
-    {t === 'Notes' && <Records table="student_notes" title="Student and class notes" fields={F.student_notes} addLabel="Note"
+    {t === 'Members' && mv === 'Notes' && <Records table="student_notes" title="Student and class notes" fields={F.student_notes} addLabel="Note"
       defaults={{ target_type: 'Student', date: manilaToday() }} order={[{ col: 'date', asc: false }]}
       search={(r, L) => r.note + studentName(L, r.target_id)}
       columns={[
@@ -98,7 +101,7 @@ export default function Members() {
         { label: 'Note', render: r => r.note },
         { label: 'By', render: r => <span className="muted">{r.author}</span> },
       ]} beforeSave={async (r, isNew) => isNew ? { ...r, author: (await supabase.auth.getUser()).data.user?.email } : r} />}
-    {t === 'Packages' && <Records table="packages" idKey="id" title="Packages" addLabel="Package" cacheKey="rec:packages" defaults={{ active: true }}
+    {t === 'Members' && mv === 'Packages' && <Records table="packages" idKey="id" title="Packages" addLabel="Package" cacheKey="rec:packages" defaults={{ active: true }}
       order={[{ col: 'name' }]} search={r => [r.id, r.name, r.cadence].join(' ')}
       fields={[
         { key: 'id', label: 'Short code (no spaces, cannot change later)', required: true },

@@ -14,17 +14,19 @@ import { F } from '../fields';
 import { titleCase } from '../ClassList';
 import SubConflicts from '../SubConflicts';
 
-const TABS = ['Coaches', 'Requests', 'Substitutes', 'To-dos', 'Attendance & payroll'];
-const AV = ['Attendance', 'Payroll'];
-const ALIAS: Alias = { 'Coach attendance': ['Attendance & payroll', 'Attendance'], Payroll: ['Attendance & payroll', 'Payroll'] };
+const TABS = ['Coaches', 'Requests', 'Attendance & payroll'];
+const AV = ['Attendance', 'Payroll'], RV = ['Leave & availability', 'Substitutes', 'To-dos'];
+const ALIAS: Alias = { 'Coach attendance': ['Attendance & payroll', 'Attendance'], Payroll: ['Attendance & payroll', 'Payroll'], Substitutes: ['Requests', 'Substitutes'], 'To-dos': ['Requests', 'To-dos'] };
 
 export default function Coaches() {
   const [t, setT] = useSubTab(TABS, ALIAS);
   const [av, setAv] = useView(AV, ALIAS);
+  const [rv, setRv] = useView(RV, ALIAS);
   return <>
-    <div><div className="eyebrow">Coaches</div><h2 className="h">{t === 'Coaches' ? 'Coaches & scheduling' : t === 'Attendance & payroll' ? av : t}</h2></div>
+    <div><div className="eyebrow">Coaches</div><h2 className="h">{t === 'Coaches' ? 'Coaches & scheduling' : t === 'Attendance & payroll' ? av : t === 'Requests' ? rv : t}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} />
     {t === 'Attendance & payroll' && <Views views={AV} cur={av} set={setAv} />}
+    {t === 'Requests' && <Views views={RV} cur={rv} set={setRv} />}
     {t === 'Coaches' && <Records table="coaches" title="Coach profiles" fields={F.coaches} addLabel="Coach" cacheKey="rec:coaches"
       defaults={{ active: true, pay_basis: 'per_session', qualifications: ['Sparring', 'Beginners', 'Poomsae'] }} order={[{ col: 'name' }]}
       columns={[
@@ -34,9 +36,9 @@ export default function Coaches() {
         { label: 'Qualifications', render: r => <span className="muted">{(r.qualifications ?? []).join(', ')}</span> },
         { label: 'Active', render: r => r.active ? <Status s="Yes" /> : <Status s="No" /> },
       ]} />}
-    {t === 'Requests' && <CoachRequests />}
-    {t === 'Substitutes' && <SubConflicts />}
-    {t === 'Substitutes' && <Records table="schedule_overrides" title="Subs and one-day changes" noAdd cacheKey="rec:subs"
+    {t === 'Requests' && rv === 'Leave & availability' && <CoachRequests />}
+    {t === 'Requests' && rv === 'Substitutes' && <SubConflicts />}
+    {t === 'Requests' && rv === 'Substitutes' && <Records table="schedule_overrides" title="Subs and one-day changes" noAdd cacheKey="rec:subs"
       fields={[{ key: 'reason', label: 'Reason', full: true }]}
       filter={q => q.gte('date', addDays(manilaToday(), -30))} order={[{ col: 'date' }]}
       search={(r, L) => coachName(L, r.head_coach_id) + r.status + r.reason}
@@ -48,7 +50,7 @@ export default function Coaches() {
         { label: 'Status', render: r => <Status s={r.status} /> },
         { label: 'Reason', render: r => <span className="muted">{r.reason}</span> },
       ]} />}
-    {t === 'To-dos' && <Records table="coach_todos" title="Coach to-dos" addLabel="To-do" cacheKey="rec:todos" order={[{ col: 'created_at', asc: false }]} filter={q => q.neq('coach_ids', '{}')}
+    {t === 'Requests' && rv === 'To-dos' && <Records table="coach_todos" title="Coach to-dos" addLabel="To-do" cacheKey="rec:todos" order={[{ col: 'created_at', asc: false }]} filter={q => q.neq('coach_ids', '{}')}
       fields={[
         { key: 'title', label: 'To-do', required: true, full: true },
         { key: 'notes', label: 'Details', type: 'textarea' },
