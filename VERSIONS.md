@@ -76,3 +76,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 70 | Dec 23, 1:23 AM | Top bar: logo, a real search bar (Admin/Finance), bell and one ☰ menu. The menu holds switching portals, Guided tour, Dark/Light mode and Sign out (with your email). Phones show only the SHERO swoosh, so the bar isn't cramped |
 | 71 | Dec 23, 1:26 AM | Member Home: "Latest from the Feed" (pinned + latest posts) is now the first section. Cancelled classes show as a tidy "No class · reason" box with one chip per day instead of a long sentence |
 | 72 | Dec 23, 1:31 AM | Member portal: floating "🛍 Shop" button in the bottom-right corner on every page (hidden while in the shop) |
+| 73 | Dec 23, 1:34 AM | Member Schedule on phones: the class dots sit inside each calendar day again (they had slipped to the bottom of the screen, over the Feed tab) |
