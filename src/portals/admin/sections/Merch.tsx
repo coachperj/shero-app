@@ -52,6 +52,19 @@ export default function Merch() {
   const [shipping, setShipping] = useState<Row | null>(null);
   const [delivering, setDelivering] = useState(false);
   const [bulkShip, setBulkShip] = useState(false);
+  // Reference numbers already used on another shop order or a tuition screenshot (possible reused screenshot).
+  const refs = useLoad('merch-refs', async () => {
+    const [o, p] = await Promise.all([
+      supabase.from('merch_orders').select('id,name,payment_reference,status,created_at').not('payment_reference', 'is', null).neq('status', 'Cancelled').limit(2000),
+      supabase.from('payment_proofs').select('id,reference,submitted_at').not('reference', 'is', null).neq('status', 'Declined').limit(2000),
+    ]);
+    const norm = (x?: string | null) => String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const m = new Map<string, { id: string; what: string }[]>();
+    for (const x of o.data ?? []) { const k = norm(x.payment_reference); if (k.length >= 6) m.set(k, [...(m.get(k) ?? []), { id: x.id, what: `${x.name}'s order (${new Date(x.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })})` }]); }
+    for (const x of p.data ?? []) { const k = norm(x.reference); if (k.length >= 6) m.set(k, [...(m.get(k) ?? []), { id: x.id, what: `a tuition payment (${String(x.submitted_at ?? '').slice(0, 10)})` }]); }
+    return { m, norm };
+  });
+  const dupOf = (r: Row) => { if (!refs.data || !r.payment_reference) return ''; const k = refs.data.norm(r.payment_reference); const other = (refs.data.m.get(k) ?? []).filter(x => x.id !== r.id); return other.length ? other.map(x => x.what).join(', ') : ''; };
   const [rk, setRk] = useState(0);
   const done = () => { stock.refresh(); counts.refresh(); };
   const avail = (sku: string) => stock.data?.find(s => s.sku === sku);
@@ -68,14 +81,17 @@ export default function Merch() {
           const { data, error } = await q; if (error) return alert(error.message); if (!data?.length) return alert('No delivery orders here.'); jtCsv(data, itemsText); }}>Download for J&T</button>
         {ov === 'Packed' && <button className="btn sm" onClick={() => setBulkShip(true)}>Mark shipped (paste numbers)</button>}</div>}
       {bulkShip && <BulkShip onClose={() => setBulkShip(false)} onDone={() => { setBulkShip(false); done(); setRk(k => k + 1); }} />}
-      {ov === 'Shipped' && <div className="row"><span className="small grow">Parcels turn Completed by themselves 10 days after shipping (no email). To close them sooner, use Check on J&T. Mark Returned if one comes back.</span>
+      {ov === 'Shipped' && <div className="row"><span className="small grow">Check every parcel at once: copy the tracking numbers, paste them on J&T Track & Trace, then tick the delivered ones here.</span>
         <button className="btn sm" onClick={() => setDelivering(true)}>Check on J&T</button></div>}
       {delivering && <DeliverDialog onClose={() => setDelivering(false)} onDone={() => { setDelivering(false); done(); setRk(k => k + 1); }} />}
       {ov === 'To pack' && stock.data && <PickList key={counts.data?.['To pack'] ?? 0} stock={stock.data as StockRow[]} />}
       <Records key={ov + rk} table="merch_orders" title="Orders" fields={F.merch_orders} noAdd cacheKey={'rec:orders:' + ov}
         filter={q => ov === 'Packed' ? q.or('status.eq."Ready for pickup",and(status.eq.Paid,packed_at.not.is.null)') : ov === 'To pack' ? q.eq('status', 'Paid').is('packed_at', null) : q.in('status', ORDER_VIEWS[ov])} order={[{ col: 'created_at', asc: !['Completed', 'Shipped', 'Returned'].includes(ov) }]}
         empty={{ 'To check': 'No payment screenshots to check.', 'To pack': 'Nothing to pack.', Packed: 'No packed orders waiting for the rider.', Shipped: 'No parcels on the way.', Returned: 'No returned parcels.', Unpaid: 'No unpaid orders.', Completed: 'No finished orders yet.' }[ov]}
-        bulk={ov === 'To pack' ? [{ label: 'Mark packed', primary: true, when: r => r.status === 'Paid' && !r.packed_at, run: async rs => { for (const r of rs) await moveOrder(r, 'Packed'); done(); } }]
+        bulk={ov === 'To check' ? [{ label: 'Confirm paid', primary: true, when: r => r.status === 'For verification' && !dupOf(r), run: async rs => {
+            if (!confirm(`Confirm payment for ${rs.length} order${rs.length === 1 ? '' : 's'}? Each customer gets the "paid" email and the sale is added to Finance. Orders with a duplicate reference are skipped.`)) return;
+            for (const r of rs) await postMerch(r); done(); } }]
+          : ov === 'To pack' ? [{ label: 'Mark packed', primary: true, when: r => r.status === 'Paid' && !r.packed_at, run: async rs => { for (const r of rs) await moveOrder(r, 'Packed'); done(); } }]
           : ov === 'Shipped' ? [{ label: 'Mark delivered', primary: true, when: r => r.status === 'Shipped', run: async rs => { if (!confirm(`Mark ${rs.length} parcel${rs.length === 1 ? '' : 's'} delivered? Each customer gets the "completed" email.`)) return; for (const r of rs) await moveOrder(r, 'Completed'); done(); } }]
           : ov === 'Unpaid' ? [{ label: 'Cancel orders', when: r => r.status === 'Awaiting payment', run: async rs => { if (!confirm(`Cancel ${rs.length} unpaid order${rs.length === 1 ? '' : 's'}? Each customer gets the "cancelled" email and the items go back to stock.`)) return; for (const r of rs) await moveOrder(r, 'Cancelled'); done(); } }]
           : undefined}
@@ -101,6 +117,7 @@ export default function Merch() {
               <button className="btn ghost sm" onClick={() => go(() => postMerch(r, r.status))}>Add to Finance</button>}
           </>; }}
         columns={[
+          ...(ov === 'To check' ? [{ label: 'Screenshot', render: (r: Row) => <ProofThumb r={r} dup={dupOf(r)} /> }] : []),
           { label: 'Date', render: r => new Date(r.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' }), className: 'nowrap' },
           { label: 'Customer', render: r => <div className="ocust"><b>{r.name}</b><div className="muted small">{/\.local$/.test(r.email ?? '') ? 'Walk-in' : r.email}</div>
             <div className="muted small">{r.fulfillment}{r.status === 'Paid' && r.packed_at ? ' · Packed' : ''}</div></div> },
@@ -178,6 +195,17 @@ function DeliverDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
       <div className="small muted">Delivered orders move to Completed and the customer gets the usual "completed" email.</div>
     </div>}
   </Dialog>;
+}
+
+// To check: the payment screenshot right in the row (tap to see it full size), plus a warning
+// when its reference number was already used elsewhere.
+function ProofThumb({ r, dup }: { r: Row; dup: string }) {
+  const { data: url } = useLoad('proof-thumb:' + (r.proof_path ?? ''), async () => r.proof_path ? (await supabase.storage.from('proofs').createSignedUrl(r.proof_path, 3600)).data?.signedUrl ?? '' : '');
+  return <div className="pthumb">
+    {r.proof_path ? <button type="button" className="pthumb-btn" onClick={() => openShopProof(r.proof_path)} aria-label={'Open ' + r.name + "'s screenshot"}>{url ? <img src={url} alt="" loading="lazy" /> : <span className="small muted">Loading…</span>}</button> : <span className="small muted">No screenshot</span>}
+    <div className="small">{r.payment_reference ? <>Ref <b>{r.payment_reference}</b></> : <span className="muted">No reference</span>}{r.payment_date ? <span className="muted"> · {r.payment_date}</span> : null}</div>
+    {dup && <div className="pill bad" role="alert" title={'Also used on ' + dup}>⚠ Reference already used on {dup}</div>}
+  </div>;
 }
 
 // Save the J&T tracking number (also in the note, which the "on the way" email prints), then mark shipped.

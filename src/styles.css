@@ -955,3 +955,9 @@ a.home-tile:hover{background:var(--plum-tint)}
 .actpop .btn:hover{background:var(--soft)}
 .tbl td.act .actmenu .btn{margin:0}
 @media (max-width:640px){.actmenu{justify-content:flex-start}}
+/* To check: inline screenshots (v64) */
+.pthumb{display:flex;flex-direction:column;gap:4px;align-items:flex-start;max-width:200px}
+.pthumb-btn{padding:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#fff;cursor:zoom-in;width:120px;height:160px;display:grid;place-items:center}
+.pthumb-btn img{width:100%;height:100%;object-fit:cover;object-position:top}
+.pthumb .pill.bad{white-space:normal;text-align:left;line-height:1.3}
+@media (max-width:640px){.pthumb{max-width:none;align-items:flex-end;text-align:right}.pthumb-btn{width:100%;height:220px}}
