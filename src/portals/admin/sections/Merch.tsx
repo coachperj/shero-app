@@ -121,7 +121,7 @@ export default function Merch() {
           { label: 'Date', render: r => new Date(r.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' }), className: 'nowrap' },
           { label: 'Customer', render: r => <div className="ocust"><b>{r.name}</b><div className="muted small">{/\.local$/.test(r.email ?? '') ? 'Walk-in' : r.email}</div>
             <div className="muted small">{r.fulfillment}{r.status === 'Paid' && r.packed_at ? ' · Packed' : ''}</div></div> },
-          { label: 'Items', render: r => <ItemLines items={r.items} avail={avail} /> },
+          { label: 'Items', render: r => <ItemLines items={r.items} avail={avail} />, className: 'stackcell' },
           { label: 'Total', render: r => peso(r.total_php), className: 'num' },
           { label: 'Status', render: r => <><Status s={r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now() ? 'Expired hold' : r.status} />{r.payment_reference && <div className="muted">{r.payment_reference}</div>}{r.tracking_no && <div className="muted small">J&T {r.tracking_no}</div>}</> },
         ]} />

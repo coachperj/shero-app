@@ -984,3 +984,11 @@ a.home-tile:hover{background:var(--plum-tint)}
 .profcard{display:flex;flex-direction:column;gap:10px}
 .profcard-h{display:flex;align-items:center;gap:14px}
 .profcard .btns{margin-top:auto}
+/* Phones: order items get their own full-width box under the label (v69) */
+@media (max-width:640px){
+  .tbl td.stackcell[data-label]{text-align:left;padding:6px 0}
+  .tbl td.stackcell[data-label]::before{float:none;display:block;max-width:none;margin:0 0 6px}
+  .tbl td.stackcell .ilines{background:var(--soft);border-radius:12px;padding:10px 12px;gap:10px}
+  .tbl td.stackcell .itext{max-width:none}
+  .tbl td.stackcell .ithumb{width:44px;height:44px;background:var(--card)}
+}
