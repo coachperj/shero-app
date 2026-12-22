@@ -51,6 +51,7 @@ export default function Merch() {
   const [paying, setPaying] = useState<Row | null>(null);
   const [shipping, setShipping] = useState<Row | null>(null);
   const [delivering, setDelivering] = useState(false);
+  const [bulkShip, setBulkShip] = useState(false);
   const [rk, setRk] = useState(0);
   const done = () => { stock.refresh(); counts.refresh(); };
   const avail = (sku: string) => stock.data?.find(s => s.sku === sku);
@@ -64,8 +65,10 @@ export default function Merch() {
       {ov in PACK_VIEW && <div className="row"><span className="small grow">{ov === 'To pack' ? 'Paid orders to pack. Tap Mark packed when the parcel is ready (no email is sent).' : 'Packed and waiting for the J&T rider. Tap Mark shipped when it leaves, so the customer gets the "on the way" email.'}</span>
         <button className="btn ghost sm" onClick={async () => { let q = supabase.from('merch_orders').select('*').eq('status', 'Paid').like('fulfillment', 'Delivery%').order('created_at');
           q = PACK_VIEW[ov] ? q.not('packed_at', 'is', null) : q.is('packed_at', null);
-          const { data, error } = await q; if (error) return alert(error.message); if (!data?.length) return alert('No delivery orders here.'); jtCsv(data, itemsText); }}>Download for J&T</button></div>}
-      {ov === 'Shipped' && <div className="row"><span className="small grow">Check every parcel at once: copy the tracking numbers, paste them on J&T Track & Trace, then tick the delivered ones here.</span>
+          const { data, error } = await q; if (error) return alert(error.message); if (!data?.length) return alert('No delivery orders here.'); jtCsv(data, itemsText); }}>Download for J&T</button>
+        {ov === 'Packed' && <button className="btn sm" onClick={() => setBulkShip(true)}>Mark shipped (paste numbers)</button>}</div>}
+      {bulkShip && <BulkShip onClose={() => setBulkShip(false)} onDone={() => { setBulkShip(false); done(); setRk(k => k + 1); }} />}
+      {ov === 'Shipped' && <div className="row"><span className="small grow">Parcels turn Completed by themselves 10 days after shipping (no email). To close them sooner, use Check on J&T. Mark Returned if one comes back.</span>
         <button className="btn sm" onClick={() => setDelivering(true)}>Check on J&T</button></div>}
       {delivering && <DeliverDialog onClose={() => setDelivering(false)} onDone={() => { setDelivering(false); done(); setRk(k => k + 1); }} />}
       {ov === 'To pack' && stock.data && <PickList key={counts.data?.['To pack'] ?? 0} stock={stock.data as StockRow[]} />}
@@ -177,6 +180,47 @@ function DeliverDialog({ onClose, onDone }: { onClose: () => void; onDone: () =>
   </Dialog>;
 }
 
+// Save the J&T tracking number (also in the note, which the "on the way" email prints), then mark shipped.
+async function shipWith(r: Row, no: string) {
+  const t = no.replace(/\s+/g, '');
+  const line = `J&T tracking number: ${t}. Track it at https://www.jtexpress.ph/track-and-trace`;
+  const notes = [String(r.notes ?? '').replace(/J&T tracking number:[^\n]*\n?/g, '').trim(), line].filter(Boolean).join('\n');
+  const { error } = await supabase.from('merch_orders').update({ tracking_no: t, notes }).eq('id', r.id);
+  if (error) { alert(error.message); return false; }
+  await moveOrder(r, 'Shipped'); return true;
+}
+
+// Packed tab: paste every J&T tracking number at once (one per line, in the same order as the J&T download),
+// check the matches, then mark them all shipped. Each customer gets the "on the way" email.
+function BulkShip({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
+  const { data, error } = useLoad('bulk-ship', async () => {
+    const r = await supabase.from('merch_orders').select('*').eq('status', 'Paid').not('packed_at', 'is', null).like('fulfillment', 'Delivery%').order('created_at');
+    if (r.error) throw r.error; return r.data as Row[];
+  });
+  const [nos, setNos] = useState<Record<string, string>>({}); const [paste, setPaste] = useState(''); const [busy, setBusy] = useState(false);
+  const ok = (v?: string) => /^[A-Za-z0-9-]{6,}$/.test((v ?? '').replace(/\s+/g, ''));
+  function fill(text: string) {
+    setPaste(text);
+    const list = text.split(/[\s,;]+/).map(x => x.trim()).filter(x => ok(x));
+    setNos(Object.fromEntries((data ?? []).map((r, i) => [r.id, list[i] ?? ''])));
+  }
+  const ready = (data ?? []).filter(r => ok(nos[r.id]));
+  return <Dialog title="Mark packed orders shipped" onClose={onClose}
+    footer={<><button className="btn ghost" onClick={onClose}>Cancel</button><button className="btn" disabled={busy || !ready.length} onClick={async () => {
+      if (!confirm(`Mark ${ready.length} order${ready.length === 1 ? '' : 's'} shipped? Each customer gets the "on the way" email with their tracking number.`)) return;
+      setBusy(true); for (const r of ready) await shipWith(r, nos[r.id]); onDone(); }}>{busy ? 'Saving…' : `Mark ${ready.length} shipped`}</button></>}>
+    {!data ? <Loading error={error} /> : !data.length ? <div className="empty">No packed delivery orders.</div> : <div className="form">
+      <div className="field full"><label htmlFor="bs-p">Paste all tracking numbers (one per line, same order as the J&T download)</label>
+        <textarea id="bs-p" rows={4} value={paste} onChange={e => fill(e.target.value)} placeholder={'JT0029775907384\nJT0029776455535\n…'} /></div>
+      <div className="small full">Check each match below. You can also type or fix a number by hand. Orders left empty stay in Packed.</div>
+      <div className="list full">{data.map(r => <div className="item" key={r.id} style={{ flexWrap: 'wrap', rowGap: 6 }}>
+        <div className="grow" style={{ minWidth: 160 }}><div className="title">{r.name}</div><div className="sub">{String(r.address ?? '').slice(0, 60)}</div></div>
+        <input aria-label={'Tracking number for ' + r.name} value={nos[r.id] ?? ''} onChange={e => setNos(n => ({ ...n, [r.id]: e.target.value }))} placeholder="Tracking no." style={{ maxWidth: 200 }} />
+        {ok(nos[r.id]) && <span className="pill ok">✓</span>}</div>)}</div>
+    </div>}
+  </Dialog>;
+}
+
 // Mark shipped: save the J&T tracking number first, so the "on the way" email and the order page show it.
 function ShipDialog({ r, onClose, onDone }: { r: Row; onClose: () => void; onDone: () => void }) {
   const [no, setNo] = useState(r.tracking_no ?? ''); const [busy, setBusy] = useState(false);
@@ -189,13 +233,7 @@ function ShipDialog({ r, onClose, onDone }: { r: Row; onClose: () => void; onDon
       <div className="row"><span className="grow" /><button className="btn ghost" onClick={onClose}>Cancel</button>
         <button className="btn ghost" disabled={busy} onClick={async () => { setBusy(true); await moveOrder(r, 'Shipped'); onDone(); }}>Ship without number</button>
         <button className="btn" disabled={busy || !ok} onClick={async () => { setBusy(true);
-          const t = no.replace(/\s+/g, '');
-          // The "on the way" email shows the order's note, so the number and tracking link go there too.
-          const line = `J&T tracking number: ${t}. Track it at https://www.jtexpress.ph/track-and-trace`;
-          const notes = [String(r.notes ?? '').replace(/J&T tracking number:[^\n]*\n?/g, '').trim(), line].filter(Boolean).join('\n');
-          const { error } = await supabase.from('merch_orders').update({ tracking_no: t, notes }).eq('id', r.id);
-          if (error) { setBusy(false); return alert(error.message); }
-          await moveOrder(r, 'Shipped'); onDone(); }}>{busy ? 'Saving…' : 'Mark shipped'}</button></div>
+          if (await shipWith(r, no)) onDone(); else setBusy(false); }}>{busy ? 'Saving…' : 'Mark shipped'}</button></div>
     </div>
   </Dialog>;
 }
