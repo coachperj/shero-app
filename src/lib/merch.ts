@@ -77,10 +77,19 @@ export async function markReturned(r: Row) {
 }
 
 // CSV of orders for booking J&T (opens in Excel / Google Sheets).
+const JT_HEAD = ['Order', 'Receiver', 'Mobile', 'Address', 'Items', 'Qty', 'Declared value (PHP)', 'COD (PHP)', 'Email'];
+const jtRow = (r: Row, itemsText: (items: any[]) => string) => [r.legacy_id || String(r.id).slice(0, 8), r.name, r.mobile, r.address, itemsText(r.items), (r.items ?? []).reduce((n: number, i: any) => n + Number(i.qty || 0), 0), Number(r.total_php) || 0, 0, r.email];
+// Same rows as the J&T download, copied as a table: paste into Google Sheets (or Excel) and the columns fill in.
+export async function jtCopy(rows: Row[], itemsText: (items: any[]) => string) {
+  const cell = (v: unknown) => String(v ?? '').replace(/[\t\r\n]+/g, ' ');
+  const text = [JT_HEAD, ...rows.map(r => jtRow(r, itemsText))].map(x => x.map(cell).join('\t')).join('\n');
+  try { await navigator.clipboard.writeText(text); alert(`Copied ${rows.length} order${rows.length === 1 ? '' : 's'}. Open your Google Sheet, click cell A1 and paste (Ctrl+V or ⌘V).`); }
+  catch { prompt('Copy this, then paste it into Google Sheets:', text); }
+}
 export function jtCsv(rows: Row[], itemsText: (items: any[]) => string) {
   const cell = (v: unknown) => { const t = String(v ?? '').replace(/\r?\n/g, ', '); return /[",]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
-  const head = ['Order', 'Receiver', 'Mobile', 'Address', 'Items', 'Qty', 'Declared value (PHP)', 'COD (PHP)', 'Email'];
-  const lines = rows.map(r => [r.legacy_id || String(r.id).slice(0, 8), r.name, r.mobile, r.address, itemsText(r.items), (r.items ?? []).reduce((n: number, i: any) => n + Number(i.qty || 0), 0), Number(r.total_php) || 0, 0, r.email].map(cell).join(','));
+  const head = JT_HEAD;
+  const lines = rows.map(r => jtRow(r, itemsText).map(cell).join(','));
   const blob = new Blob(['\ufeff' + [head.join(','), ...lines].join('\r\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `jnt-orders-${new Date().toISOString().slice(0, 10)}.csv`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }

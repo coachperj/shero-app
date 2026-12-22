@@ -10,7 +10,7 @@ import { F } from '../fields';
 import Inventory, { groupStock, photo, titleOf, rank, type StockRow } from './Inventory';
 import Dialog from '../../../components/Dialog';
 import { manilaToday } from '../../../lib/format';
-import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, PACK_VIEW, inView, jtCsv, markReturned, stillProcessing } from '../../../lib/merch';
+import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, PACK_VIEW, inView, jtCsv, jtCopy, markReturned, stillProcessing } from '../../../lib/merch';
 
 const TABS = ['Orders', 'Inventory', 'Pre-orders', 'POS'];
 const OV = Object.keys(ORDER_VIEWS);
@@ -76,9 +76,9 @@ export default function Merch() {
     {t === 'Orders' && <>
       <Views views={OV} cur={ov} set={setOv} counts={counts.data ?? {}} />
       {ov in PACK_VIEW && <div className="row"><span className="small grow">{ov === 'To pack' ? 'Paid orders to pack. Tap Mark packed when the parcel is ready (no email is sent).' : 'Packed and waiting for the J&T rider. Tap Mark shipped when it leaves, so the customer gets the "on the way" email.'}</span>
-        <button className="btn ghost sm" onClick={async () => { let q = supabase.from('merch_orders').select('*').eq('status', 'Paid').like('fulfillment', 'Delivery%').order('created_at');
+        {(['copy', 'csv'] as const).map(how => <button key={how} className="btn ghost sm" onClick={async () => { let q = supabase.from('merch_orders').select('*').eq('status', 'Paid').like('fulfillment', 'Delivery%').order('created_at');
           q = PACK_VIEW[ov] ? q.not('packed_at', 'is', null) : q.is('packed_at', null);
-          const { data, error } = await q; if (error) return alert(error.message); if (!data?.length) return alert('No delivery orders here.'); jtCsv(data, itemsText); }}>Download for J&T</button>
+          const { data, error } = await q; if (error) return alert(error.message); if (!data?.length) return alert('No delivery orders here.'); how === 'copy' ? jtCopy(data, itemsText) : jtCsv(data, itemsText); }}>{how === 'copy' ? 'Copy for Google Sheets' : 'Download for J&T'}</button>)}
         {ov === 'Packed' && <button className="btn sm" onClick={() => setBulkShip(true)}>Mark shipped (paste numbers)</button>}</div>}
       {bulkShip && <BulkShip onClose={() => setBulkShip(false)} onDone={() => { setBulkShip(false); done(); setRk(k => k + 1); }} />}
       {ov === 'Shipped' && <div className="row"><span className="small grow">Check every parcel at once: copy the tracking numbers, paste them on J&T Track & Trace, then tick the delivered ones here.</span>
