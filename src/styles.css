@@ -947,3 +947,11 @@ a.home-tile:hover{background:var(--plum-tint)}
 .tbl th.pick,.tbl td.pick{width:1%;padding-right:0}
 .tbl td.pick input,.tbl th.pick input{width:18px;height:18px}
 @media (max-width:640px){.tbl td.pick{position:relative;float:right;width:auto;padding:0}.tbl td.pick:empty{display:none}}
+/* Row "⋯" menu (v62) */
+.actmenu{position:relative;display:inline-flex;gap:6px;align-items:center;justify-content:flex-end;flex-wrap:wrap}
+.actmore{min-width:36px;font-size:1.1rem;letter-spacing:1px}
+.actpop{position:fixed;z-index:60;width:200px;display:flex;flex-direction:column;align-items:stretch;gap:2px;min-width:190px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:6px}
+.actpop .btn{justify-content:flex-start;margin:0!important;background:none;width:100%;text-decoration:none}
+.actpop .btn:hover{background:var(--soft)}
+.tbl td.act .actmenu .btn{margin:0}
+@media (max-width:640px){.actmenu{justify-content:flex-start}}

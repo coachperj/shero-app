@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { Children, Fragment, isValidElement, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { supabase } from '../lib/supabase';
 import { useLoad } from '../lib/useQuery';
 import { useLookups, slotLabel, type Lookups } from '../lib/lookups';
@@ -79,12 +79,44 @@ export default function Records(p: Props) {
           <tbody>{rows.map(r => <tr key={r[idKey]}>
             {p.bulk && <td className="pick">{can(r) && <input type="checkbox" aria-label="Select" checked={sel.includes(r[idKey])} onChange={e => toggle(r[idKey], e.target.checked)} />}</td>}
             {p.columns.map(c => <td key={c.label} className={c.className}>{c.render(r, L.data!)}</td>)}
-            <td className="act">{p.actions?.(r, reload)}{!p.noEdit && <button className="btn ghost sm" onClick={() => setEdit(r)}>Edit</button>}</td>
+            <td className="act"><ActMenu>{p.actions?.(r, reload)}{!p.noEdit && <button className="btn ghost sm" onClick={() => setEdit(r)}>Edit</button>}</ActMenu></td>
           </tr>)}</tbody></table>}
     </div>
     <div className="small">{rows.length} of {data.length}</div>
     {edit && <Editor {...p} idKey={idKey} row={edit} L={L.data} onClose={() => setEdit(null)} onSaved={() => { setEdit(null); reload(); }} />}
   </>;
+}
+
+// Row buttons, kept tidy: the main action (a filled button) and any notes stay visible; everything else
+// (Preview, Edit, Email…) goes in a "⋯" menu. Two buttons or fewer are shown as they are.
+function flat(n: ReactNode): ReactElement[] {
+  return Children.toArray(n).flatMap(c => isValidElement(c) && c.type === Fragment ? flat((c.props as { children?: ReactNode }).children) : isValidElement(c) ? [c] : []);
+}
+export function ActMenu({ children }: { children: ReactNode }) {
+  const [open, setOpen] = useState<{ top: number; left: number } | null>(null);
+  const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const off = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(null); };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape') setOpen(null); };
+    const shut = () => setOpen(null);
+    document.addEventListener('mousedown', off); document.addEventListener('keydown', esc); addEventListener('scroll', shut, true); addEventListener('resize', shut);
+    return () => { document.removeEventListener('mousedown', off); document.removeEventListener('keydown', esc); removeEventListener('scroll', shut, true); removeEventListener('resize', shut); };
+  }, [open]);
+  const items = flat(children);
+  if (items.length <= 2) return <>{items}</>;
+  const cls = (e: ReactElement) => String((e.props as { className?: string }).className ?? '');
+  const isInfo = (e: ReactElement) => typeof e.type === 'string' && e.type !== 'button' && e.type !== 'a' && !/\bbtn\b/.test(cls(e));
+  const main = items.find(e => /\bbtn\b/.test(cls(e)) && !/\bghost\b/.test(cls(e)));
+  // Custom components (approve/decline flows with their own dialogs) stay visible so their dialogs keep working.
+  const shown = items.filter(e => e === main || isInfo(e) || typeof e.type === 'function');
+  const rest = items.filter(e => !shown.includes(e));
+  if (!rest.length) return <>{items}</>;
+  const toggle = (b: HTMLElement) => { if (open) return setOpen(null); const r = b.getBoundingClientRect(); const w = 200;
+    setOpen({ top: Math.min(r.bottom + 4, innerHeight - 40 * (rest.length + 1)), left: Math.max(8, Math.min(r.right - w, innerWidth - w - 8)) }); };
+  return <span className="actmenu" ref={ref}>{shown}
+    <button type="button" className="btn ghost sm actmore" aria-haspopup="menu" aria-expanded={!!open} aria-label="More actions" title="More actions" onClick={e => toggle(e.currentTarget)}>⋯</button>
+    {open && <span className="actpop" role="menu" style={{ top: open.top, left: open.left }} onClick={() => setOpen(null)}>{rest}</span>}</span>;
 }
 
 // Open the add/edit form on its own (used by the calendar's + buttons).
