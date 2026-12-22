@@ -3,7 +3,7 @@ import { useAuth } from '../../lib/auth';
 import { useLoad } from '../../lib/useQuery';
 
 export type Student = { id: string; name: string; belt: string | null; birth_date: string | null; guardian_emails: string[]; student_emails: string[];
-  contact_name: string | null; contact_mobile: string | null; emergency_name: string | null; emergency_mobile: string | null; emergency_relation: string | null };
+  contact_name: string | null; contact_mobile: string | null; emergency_name: string | null; emergency_mobile: string | null; emergency_relation: string | null; photo_path?: string | null };
 export type Roster = { student_id: string; slot_id: string; start_date: string; end_date: string | null };
 
 // The signed-in family's students and their classes. Demo students (students.demo) are

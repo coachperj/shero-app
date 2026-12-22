@@ -8,6 +8,7 @@ import { beltColor, manilaToday, peso } from '../../lib/format';
 import Dialog from '../../components/Dialog';
 import Loading from '../../components/Loading';
 import type { Row } from '../../components/Records';
+import Avatar from '../../components/Avatar';
 import { StudentNotes } from '../../components/StudentNotes';
 import { notify } from '../../lib/notify';
 import { BELTS } from '../../lib/format';
@@ -42,11 +43,13 @@ export default function MemberProfile({ s, onClose, onOpen, member }: { s: Row; 
   const emails = [...(s.guardian_emails ?? []), ...(s.student_emails ?? [])];
 
   return <Dialog title={s.name} onClose={onClose} footer={<><span className="grow" /><button className="btn" onClick={onClose}>Done</button></>}>
-    <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+    <div className="row" style={{ gap: 12 }}>
+      <Avatar id={s.id} name={s.name} path={s.photo_path} size={72} edit={member || roles.includes('admin')} />
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
       <span className={'mbadge ' + String(s.member_status ?? 'Member').toLowerCase()}>{s.member_status ?? 'Member'}</span>
       {s.belt && <span className={'belt ' + beltColor(s.belt)}>{s.belt}</span>}
       {s.birth_date && <span className="small muted">Born {fmt(s.birth_date)}</span>}
-    </div>
+    </div></div>
     <div className="mtabs" role="tablist">{TABS.filter(k => !(member && k === 'Notes')).map(k =>
       <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => go(k, k === 'Invoices' ? 'All' : undefined)}>{k}</button>)}</div>
     {tab === 'Notes' ? <StudentNotes studentId={s.id} /> : tab === 'Belts' ? <BeltsTab s={s} member={member || !roles.includes('admin')} /> : tab === 'Orders' ? <OrdersTab s={s} emails={emails} /> :

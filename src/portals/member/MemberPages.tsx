@@ -1,4 +1,5 @@
 import MemberProfile from '../admin/MemberProfile';
+import Avatar from '../../components/Avatar';
 import { useEffect, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useAuth } from '../../lib/auth';
@@ -298,21 +299,24 @@ export function MemberProfiles() {
   return <>
     <h2 className="h">Profiles</h2>
     {fam.data.students.length === 0 && <NoKids />}
+    <div className="profgrid">
     {fam.data.students.map(s => {
       const cls = fam.data!.roster.filter(r => r.student_id === s.id && (!r.end_date || r.end_date >= today)).map(r => data.slots.find(x => x.id === r.slot_id)).filter(Boolean);
       const plan = data.plans.filter(p => p.student_id === s.id);
       const req = data.pkgReqs.find(r => r.student_id === s.id && r.status === 'Pending');
-      return <div className="card" key={s.id}>
-        <div className="row"><div className="grow"><b style={{ fontSize: '1.05rem' }}>{s.name}</b><div><span className={'belt ' + beltColor(s.belt)}>{s.belt ?? 'Belt not recorded'}</span></div></div></div>
+      return <div className="card profcard" key={s.id}>
+        <div className="profcard-h"><Avatar id={s.id} name={s.name} path={s.photo_path} size={64} edit onChange={() => fam.refresh()} />
+          <div className="grow"><b style={{ fontSize: '1.05rem' }}>{s.name}</b><div><span className={'belt ' + beltColor(s.belt)}>{s.belt ?? 'Belt not recorded'}</span></div></div></div>
         <div className="small">{s.birth_date ? 'Birthday ' + fmt(s.birth_date) + ' · ' : ''}Emergency: {s.emergency_name ?? 'not recorded'}{s.emergency_mobile ? ' · ' + s.emergency_mobile : ''}</div>
         <div><div className="eyebrow">Classes</div>{cls.length ? cls.map(c => <div key={c!.id} className="small" style={{ color: 'var(--ink-2)' }}>{DAY[c!.day_of_week]} {time12(c!.start_time)} · {titleCase(c!.class_name)}</div>) : <div className="small">Not on a class list yet.</div>}</div>
         <div><div className="eyebrow">Package</div>{plan.length ? plan.map((p, i) => <div key={i} className="small" style={{ color: 'var(--ink-2)' }}>{p.description} · {peso(p.amount_php)}</div>) : <div className="small">No active package.</div>}</div>
         <div className="btns"><button className="btn sm" onClick={() => setView(s)}>View profile</button>{req ? <span className="pill warn">Package change requested</span> : <button className="btn ghost sm" onClick={() => setPkgFor(s)}>Change package</button>}</div>
       </div>;
     })}
-    <div className="card"><b>Another student to add?</b><div className="small">Register a new student for classes, or ask SHERO to link a student who already trains with us.</div>
+    <div className="card profcard"><b>Another student to add?</b><div className="small">Register a new student for classes, or ask SHERO to link a student who already trains with us.</div>
       <div className="btns"><Link className="btn sm" to="/member/join">Register a new student</Link><button className="btn ghost sm" onClick={() => setLink(true)}>Ask to link a student</button></div>
       {data.links.map(l => <div key={l.id} className="row"><span className="grow small">{l.student_name}</span>{pill(l.status)}</div>)}</div>
+    </div>
     <div className="small">To update details like contacts or emergency info, message SHERO.</div>
     {pkgFor && <PackageDialog s={pkgFor} pkgs={data.pkgs} email={fam.email} onClose={() => setPkgFor(null)} onDone={() => { setPkgFor(null); refresh(); }} />}
     {view && <MemberProfile member s={view as any} onClose={() => setView(null)} />}

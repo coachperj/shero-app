@@ -975,3 +975,12 @@ a.home-tile:hover{background:var(--plum-tint)}
 .pthumb-btn img{width:100%;height:100%;object-fit:cover;object-position:top}
 .pthumb .pill.bad{white-space:normal;text-align:left;line-height:1.3}
 @media (max-width:640px){.pthumb{max-width:none;align-items:flex-end;text-align:right}.pthumb-btn{width:100%;height:220px}}
+/* Student photos (v68) and member Profiles as a card grid */
+.avatar{display:inline-grid;place-items:center;border-radius:50%;overflow:hidden;color:#fff;font-weight:700;flex:none;line-height:1}
+.avatar img{width:100%;height:100%;object-fit:cover;display:block}
+.avatar-edit{position:relative;border:0;padding:0;background:none;cursor:pointer;flex:none;border-radius:50%}
+.avatar-cam{position:absolute;right:-2px;bottom:-2px;width:24px;height:24px;border-radius:50%;background:var(--card);border:1px solid var(--line);display:grid;place-items:center;font-size:.72rem;box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.profgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:14px;align-items:stretch}
+.profcard{display:flex;flex-direction:column;gap:10px}
+.profcard-h{display:flex;align-items:center;gap:14px}
+.profcard .btns{margin-top:auto}
