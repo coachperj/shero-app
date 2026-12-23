@@ -8,7 +8,7 @@ import Loading from './Loading';
 import Icon from './Icon';
 
 export type FieldType = 'text' | 'number' | 'date' | 'time' | 'select' | 'textarea' | 'bool' | 'email'
-  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days' | 'photo' | 'sessions' | 'daycoaches' | 'repeat';
+  | 'coach' | 'coaches' | 'student' | 'slot' | 'package' | 'list' | 'color' | 'belt' | 'days' | 'photo' | 'sessions' | 'daycoaches' | 'repeat' | 'datetime';
 type Sess = { date: string; start: string; end: string };
 export type Field = { key: string; label: string; type?: FieldType; options?: string[]; labels?: string[]; required?: boolean; full?: boolean; hint?: string; newOnly?: boolean; hideIf?: string; series?: string };
 export type Row = Record<string, any>;
@@ -218,6 +218,7 @@ export function FieldInput({ f, v, set, L }: { f: Field; v: Row; set: (k: string
     case 'textarea': input = <textarea rows={3} {...common} />; break;
     case 'number': input = <input type="number" step="any" inputMode="decimal" {...common} />; break;
     case 'date': input = <input type="date" {...common} />; break;
+    case 'datetime': input = <input type="datetime-local" {...common} />; break;
     case 'time': input = <input type="time" {...common} value={(val ?? '').slice(0, 5)} />; break;
     case 'email': input = <input type="email" {...common} />; break;
     case 'color': input = <input type="color" {...common} value={val || '#8c4f8a'} style={{ height: 46, padding: 4 }} />; break;
@@ -314,7 +315,7 @@ export const coachNames = (L: Lookups, ids?: string[] | null) => (ids ?? []).map
 export const studentName = (L: Lookups, id?: string | null) => L.students.find(s => s.id === id)?.name ?? '';
 export const Status = ({ s }: { s?: string | null }) => {
   const k = String(s ?? '');
-  const cls = /approved|paid|scheduled|confirmed|completed|active|present|posted|yes/i.test(k) ? 'ok'
-    : /pending|verification|awaiting|processing|late|draft/i.test(k) ? 'warn' : /cancel|declin|reject|absent|expired|no/i.test(k) ? 'bad' : 'n';
+  const cls = /approved|paid|scheduled|confirmed|completed|active|present|posted|yes|^sent$/i.test(k) ? 'ok'
+    : /pending|verification|awaiting|processing|late|draft/i.test(k) ? 'warn' : /cancel|declin|reject|absent|expired|failed|no/i.test(k) ? 'bad' : 'n';
   return k ? <span className={'pill ' + cls}>{k}</span> : null;
 };

@@ -3,6 +3,8 @@ import { supabase } from '../../../lib/supabase';
 import { notify, sendEmail } from '../../../lib/notify';
 import Dialog from '../../../components/Dialog';
 import FormatText from '../../../components/FormatBar';
+import { ScheduleLater } from '../../../components/Scheduler';
+import { mailPayload, scheduleSend, whenText } from '../../../lib/scheduledSends';
 import Loading from '../../../components/Loading';
 import type { Row } from '../../../components/Records';
 
@@ -30,6 +32,11 @@ export default function EmailBuyer({ r, items, onClose }: { r: Row; items: strin
     if (x === 'sent' || x === 'opened') { setSent(true); setNote(x === 'sent' ? `Sent to ${r.email}. You'll find it in Feed → Emails → Sent emails.` : 'Opened in your email app. Send it from there.'); }
     else setNote('Not sent: ' + x);
   }
+  async function later(iso: string) {
+    const s = subject.trim();
+    await scheduleSend({ kind: 'email', title: `${s} (${r.name})`, send_at: iso, payload: { email: await mailPayload({ subject: s, text, ...cta, to: [r.email] }) } });
+    setSent(true); setNote(`Scheduled for ${whenText(iso)}, to ${r.email}. You can change or cancel it in Feed → Scheduled.`);
+  }
   async function preview() {
     setHtml('loading');
     const x = await notify({ kind: 'preview', subject, text, heading: subject, ...cta }) as { html?: string; reason?: string };
@@ -39,6 +46,7 @@ export default function EmailBuyer({ r, items, onClose }: { r: Row; items: strin
     {html === 'loading' ? <Loading /> : <iframe className="emailframe" title="Email preview" srcDoc={html} sandbox="" />}</Dialog>;
   return <Dialog title={`Email ${r.name}`} onClose={close}
     footer={sent ? <button className="btn" onClick={onClose}>Done</button> : <><button className="btn ghost" disabled={!ready || busy} onClick={preview}>Preview</button>
+      <ScheduleLater disabled={!ready || busy} what={`This email goes to ${r.email}.`} onPick={later} />
       <button className="btn" disabled={!ready || busy} onClick={send}>{busy ? 'Sending…' : 'Send email'}</button></>}>
     <div className="form">
       <div className="small full">To <b>{r.email}</b>{items && <> · {items}</>}</div>

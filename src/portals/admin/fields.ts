@@ -113,6 +113,7 @@ export const F: Record<string, Field[]> = {
     { key: 'pinned', label: 'Pin to top', type: 'bool' },
     { key: 'comments_enabled', label: 'Allow comments', type: 'bool' },
     { key: 'active', label: 'Active', type: 'bool' },
+    { key: '_when', label: 'Schedule for later (optional, Manila time)', type: 'datetime', newOnly: true, full: true, hint: 'Leave blank to post it now. If you pick a time, the post stays hidden until then.' },
     { key: '_email', label: 'Also send it by email to everyone it is for', type: 'bool', newOnly: true, hint: 'Uses the same SHERO email design. Leave unticked to only post it in the Feed.' },
   ],
   student_roster: [
