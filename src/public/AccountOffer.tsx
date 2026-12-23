@@ -25,8 +25,9 @@ function OfferPopup({ href }: { href: string }) {
   useEffect(() => {
     let closed = 0; try { closed = Number(localStorage.getItem(KEY) ?? 0); } catch { /* blocked */ }
     if (Date.now() - closed < 7 * 864e5) return;
-    const t = setTimeout(() => setOpen(true), 5000);
-    return () => clearTimeout(t);
+    // Wait while a shop announcement is open, so two pop-ups never stack.
+    const t = setInterval(() => { if (document.querySelector('.ann-scrim')) return; clearInterval(t); setOpen(true); }, 5000);
+    return () => clearInterval(t);
   }, []);
   useEffect(() => {
     if (!open) return;

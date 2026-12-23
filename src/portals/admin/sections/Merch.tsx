@@ -11,10 +11,11 @@ import Inventory, { groupStock, photo, titleOf, rank, type StockRow } from './In
 import Dialog from '../../../components/Dialog';
 import { manilaToday } from '../../../lib/format';
 import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, PACK_VIEW, inView, jtCsv, jtCopy, markReturned, stillProcessing } from '../../../lib/merch';
+import ShopAnnounce from './ShopAnnounce';
 
 const normRef = (x?: string | null) => String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
-const TABS = ['Orders', 'Inventory', 'Pre-orders', 'POS'];
+const TABS = ['Orders', 'Inventory', 'Pre-orders', 'POS', 'Announcements'];
 const OV = Object.keys(ORDER_VIEWS);
 // Old links (notifications, Finance dashboard) still land in the right place.
 const ALIAS: Alias = { Sales: ['Orders'], 'Payment proofs': ['Orders', 'To check'], 'To prepare': ['Orders', 'To pack'], Ready: ['Orders', 'Packed'], Done: ['Orders', 'Completed'], 'Low stock': ['Inventory'], 'Stock history': ['Inventory'] };
@@ -132,6 +133,7 @@ export default function Merch() {
     </>}
     {t === 'Inventory' && (stock.data ? <Inventory stock={stock.data as StockRow[]} onChange={() => stock.refresh()} /> : <Loading error={stock.error} />)}
     {t === 'Pre-orders' && (stock.data ? <PreOrders stock={stock.data as StockRow[]} /> : <Loading error={stock.error} />)}
+    {t === 'Announcements' && <ShopAnnounce />}
     {t === 'POS' && (stock.data ? <POS stock={stock.data} onDone={done} /> : <Loading />)}
   </>;
 }
