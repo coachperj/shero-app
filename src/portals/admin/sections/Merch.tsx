@@ -12,6 +12,7 @@ import Dialog from '../../../components/Dialog';
 import { manilaToday } from '../../../lib/format';
 import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, PACK_VIEW, inView, jtCsv, jtCopy, markReturned, stillProcessing } from '../../../lib/merch';
 import ShopAnnounce from './ShopAnnounce';
+import EmailBuyer, { canEmail } from './EmailBuyer';
 
 const normRef = (x?: string | null) => String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 
@@ -53,6 +54,7 @@ export default function Merch() {
   });
   const [paying, setPaying] = useState<Row | null>(null);
   const [shipping, setShipping] = useState<Row | null>(null);
+  const [mailing, setMailing] = useState<Row | null>(null);
   const [delivering, setDelivering] = useState(false);
   const [bulkShip, setBulkShip] = useState(false);
   // Reference numbers already used on another shop order or a tuition screenshot (possible reused screenshot).
@@ -118,17 +120,19 @@ export default function Merch() {
             {r.status === 'Shipped' && <button className="btn ghost sm" title="J&T returned the parcel to SHERO" onClick={() => go(() => markReturned(r))}>Returned</button>}
             {['Paid', 'Ready for pickup', 'Shipped', 'Completed'].includes(r.status) && Number(r.total_php) > 0 && !['Posted', 'No charge'].includes(r.ledger_status) &&
               <button className="btn ghost sm" onClick={() => go(() => postMerch(r, r.status))}>Add to Finance</button>}
+            {canEmail(r) && <button className="btn ghost sm" onClick={() => setMailing(r)}>Email customer</button>}
           </>; }}
         columns={[
           ...(ov === 'To check' ? [{ label: 'Screenshot', render: (r: Row) => <ProofThumb r={r} dup={dupOf(r)} /> }] : []),
           { label: 'Date', render: r => new Date(r.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' }), className: 'nowrap' },
-          { label: 'Customer', render: r => <div className="ocust"><b>{r.name}</b><div className="muted small">{/\.local$/.test(r.email ?? '') ? 'Walk-in' : r.email}</div>
+          { label: 'Customer', render: r => <div className="ocust"><b>{r.name}</b><div className="muted small">{canEmail(r) ? <button type="button" className="linkbtn" title={`Email ${r.email}`} onClick={() => setMailing(r)}>{r.email}</button> : /\.local$/.test(r.email ?? '') ? 'Walk-in' : r.email}</div>
             <div className="muted small">{r.fulfillment}{r.status === 'Paid' && r.packed_at ? ' · Packed' : ''}</div></div> },
           { label: 'Items', render: r => <ItemLines items={r.items} avail={avail} />, className: 'stackcell' },
           { label: 'Total', render: r => peso(r.total_php), className: 'num' },
           { label: 'Status', render: r => <><Status s={r.status === 'Awaiting payment' && r.expires_at && Date.parse(r.expires_at) < Date.now() ? 'Expired hold' : r.status} />{r.payment_reference && <div className="muted">{r.payment_reference}</div>}{r.tracking_no && <div className="muted small">J&T {r.tracking_no}</div>}</> },
         ]} />
       {shipping && <ShipDialog r={shipping} onClose={() => setShipping(null)} onDone={() => { setShipping(null); done(); }} />}
+      {mailing && <EmailBuyer r={mailing} items={itemsText(mailing.items)} onClose={() => setMailing(null)} />}
       {paying && <OrderPaid r={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); done(); }} />}
     </>}
     {t === 'Inventory' && (stock.data ? <Inventory stock={stock.data as StockRow[]} onChange={() => stock.refresh()} /> : <Loading error={stock.error} />)}

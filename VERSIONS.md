@@ -83,3 +83,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 77 | Dec 23, 10:00 PM | Fixed the "Something went wrong" error on Admin → Shop, which appeared from the second visit on (the duplicate reference check from v64 broke when it loaded saved data) |
 | 78 | Dec 23, 10:15 PM | Shop: "We ship every Friday, pay before Thursday" notice on the shop, checkout and order page. Admin → Shop → Announcements: post a pop-up and banner on the shop (with an end date) and email it to shop customers and/or members |
 | 79 | Dec 23, 10:54 PM | Phone notifications: the SHERO icon on the home screen shows the number of unread notifications on iPhone, and Android alerts use the SHERO logo in the top bar instead of a plain white square |
+| 80 | Dec 23, 11:23 PM | Admin → Shop → Orders: write to the customer from their order (tap their email address, or ⋯ → Email customer) |
