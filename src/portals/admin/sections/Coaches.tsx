@@ -289,7 +289,7 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
     const adjSum = adj.reduce((n, a) => n + Number(a.amount || 0), 0);
     const base = monthlyPay ? (fullMonth ? Number(c.monthly_rate_php ?? 0) + act + specialPay : null) : pay + act + specialPay;
     const total = base == null ? null : base + adjSum;
-    return { c, regular, special, specialPay, priv, extra, total, base, adj, adjSum, lines, saved };
+    return { c, regular, special, specialPay, priv, extra, total, base, adj, adjSum, lines, saved, start, end };
   });
   type R = typeof rows[number];
   const runRow = (r: R) => ({ period_start: start, period_end: end, coach_id: r.c.id, regular_sessions: r.regular, private_sessions: r.priv, extra_sessions: r.extra, special_sessions: r.special, special_php: r.specialPay,
@@ -333,7 +333,7 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
     }
     const { error } = await supabase.from('payroll_runs').update({ status: 'Paid', paid_on: paidOn, paid_method: method }).eq('id', id);
     if (error) throw error;
-    return await notify({ kind: 'payslip', run_id: id, lines: payLines(r) }) as { ok?: boolean; reason?: string } | null;
+    return await payslip(id!, payLines(r)) as { ok?: boolean; reason?: string } | null;
   }
   const approved = rows.filter(r => r.saved?.status === 'Approved' || r.saved?.status === 'Paid');
   return <>
@@ -359,8 +359,21 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   </>;
 }
 
+// The payslip email ("Payroll for December 2026") comes from its own small function.
+async function payslip(run_id: string, lines: { label: string; amount: string }[]) {
+  const { data, error } = await supabase.functions.invoke('payslip', { body: { run_id, lines } });
+  return error ? { ok: false, reason: error.message } : data;
+}
+
 // Mark approved payroll as paid and email each coach a payslip with their class-by-class breakdown.
-type PayRow = { c: { id: string; name: string; email?: string | null; pay_basis?: string | null; monthly_rate_php?: number | null }; total: number | null; lines: Line[]; adj: Adj[]; saved?: Row };
+type PayRow = { c: { id: string; name: string; email?: string | null; pay_basis?: string | null; monthly_rate_php?: number | null }; total: number | null; lines: Line[]; adj: Adj[]; saved?: Row; start: string; end: string };
+// "December 2026" for a whole month, otherwise "Dec 1, 2026 to Dec 15, 2026" (same wording as the email).
+const payLabel = (ps: string, pe: string) => {
+  const last = new Date(Date.UTC(+pe.slice(0, 4), +pe.slice(5, 7), 0)).getUTCDate();
+  const d = (x: string) => new Date(x + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+  return ps.slice(0, 7) === pe.slice(0, 7) && ps.endsWith('-01') && +pe.slice(8, 10) === last
+    ? new Date(ps + 'T00:00:00Z').toLocaleDateString('en-PH', { month: 'long', year: 'numeric', timeZone: 'UTC' }) : `${d(ps)} to ${d(pe)}`;
+};
 const payLines = (r: PayRow) => {
   const out = r.lines.map(l => ({ label: `${fmtD(l.date)} · ${titleCase(l.name)}${l.role === 'Assistant' ? ' (assistant)' : ''} · ${time12(l.start)}–${time12(l.end)}`, amount: l.amount == null ? 'Monthly' : peso(l.amount) }));
   if (r.c.pay_basis === 'monthly' || r.c.pay_basis === 'monthly_fixed') out.unshift({ label: 'Monthly rate', amount: peso(Number(r.c.monthly_rate_php ?? 0)) });
@@ -371,7 +384,7 @@ const payLines = (r: PayRow) => {
 function PayslipCards({ rows, paid }: { rows: PayRow[]; paid?: string }) {
   return <>{rows.map(r => <div className="card full" key={r.c.id}>
     <div className="small muted">To: {r.c.email || 'no email on file (will not be sent)'}</div>
-    <div className="eyebrow">Payslip</div><b style={{ fontSize: '1.1rem' }}>You have been paid!</b>
+    <div className="eyebrow">Payslip</div><b style={{ fontSize: '1.1rem' }}>Payroll for {payLabel(String(r.saved?.period_start ?? r.start).slice(0, 10), String(r.saved?.period_end ?? r.end).slice(0, 10))}</b>
     <div className="small">Hi Coach {r.c.name.replace(/^Coach\s+/i, '')}, your pay for this period has been sent.{paid ? ' ' + paid : ''}</div>
     <div className="list">{payLines(r).map((l, i) => <div className="item" key={i}><div className="grow small">{l.label}</div><span className="num small">{l.amount}</span></div>)}
       <div className="item"><div className="grow"><b>Total paid</b></div><b className="num">{r.total == null ? '—' : peso(r.total)}</b></div></div>
@@ -422,7 +435,7 @@ function Payslips({ rows, onClose, onDone }: { rows: PayRow[]; onClose: () => vo
     for (const r of chosen) {
       const { error } = await supabase.from('payroll_runs').update({ status: 'Paid', paid_on: paidOn, paid_method: method }).eq('id', r.saved!.id);
       if (error) { setBusy(false); return setMsg(error.message); }
-      const res = await notify({ kind: 'payslip', run_id: r.saved!.id, lines: lineItems(r) }) as { ok?: boolean; reason?: string } | null;
+      const res = await payslip(r.saved!.id, lineItems(r)) as { ok?: boolean; reason?: string } | null;
       (res?.ok ? sent : skipped).push(r.c.name + (res?.reason === 'no-email' ? ' (no email on file)' : ''));
     }
     setBusy(false);
@@ -442,7 +455,7 @@ function Payslips({ rows, onClose, onDone }: { rows: PayRow[]; onClose: () => vo
       <div className="field full"><span className="lbl">Coaches</span>
         {rows.map(r => <label key={r.c.id} className="check"><input type="checkbox" checked={pick.includes(r.c.id)} onChange={e => setPick(e.target.checked ? [...pick, r.c.id] : pick.filter(x => x !== r.c.id))} />
           <b>{r.c.name}</b>&nbsp;· {r.total == null ? '—' : peso(r.total)}{!r.c.email ? <span className="muted"> · no email on file</span> : r.saved?.payslip_sent_at ? <span className="muted"> · payslip already sent</span> : ''}</label>)}</div>
-      <div className="small full">Each coach gets an email: "You have been paid!", with every class, private and special class, the amount for each, and the total. A copy goes to info@shero.com.ph.</div>
+      <div className="small full">Each coach gets an email: "Payroll for (the period)", with every class, private and special class, the amount for each, and the total. A copy goes to info@shero.com.ph.</div>
       {msg && <div className="notice change full" role="alert"><p>{msg}</p></div>}
     </div>}
   </Dialog>;
