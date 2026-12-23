@@ -1062,3 +1062,6 @@ a.home-tile:hover{background:var(--plum-tint)}
 .schbtns{display:flex;flex-wrap:wrap;gap:6px}
 .toolbar select.classpick{width:auto;flex:0 1 220px}
 @media (max-width:640px){.toolbar select.classpick{flex:1 1 100%}}
+.classnote{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:.88rem;color:var(--ink-2)}
+.classnote .mcount{margin-left:0;font-size:.8rem;padding:2px 8px}
+.classnote .linkbtn{margin-left:4px}

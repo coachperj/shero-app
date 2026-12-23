@@ -394,7 +394,11 @@ export function MemberList({ readOnly }: { readOnly?: boolean } = {}) {
     return m;
   });
   const classNames = [...new Set(Object.values(classes.data ?? {}).flat())].sort();
-  const inClass = (id: string) => { if (!cls) return true; const mine = classes.data?.[id] ?? []; const g = CLASS_GROUPS[cls]; return g ? mine.some(g) : mine.includes(cls); };
+  const isIn = (id: string, k: string) => { if (!k) return true; const mine = classes.data?.[id] ?? []; const g = CLASS_GROUPS[k]; return g ? mine.some(g) : mine.includes(k); };
+  const inClass = (id: string) => isIn(id, cls);
+  // Everyone's status, to count each class group per tab (same students as the list: no merged or test profiles).
+  const status = useLoad('member-status-list', async () => ((await supabase.from('students').select('id,member_status').is('merged_into', null).not('id', 'like', 'test-%').limit(5000)).data ?? []) as { id: string; member_status: string | null }[]);
+  const countIn = (k: string, st = tab) => (status.data ?? []).filter(r => (r.member_status ?? 'Member') === st && isIn(r.id, k)).length;
   const [open, setOpen] = useState<Row | null>(null);
   const counts = useLoad('member-counts', async () => Object.fromEntries(((await supabase.rpc('member_status_counts')).data ?? []).map((r: { status: string; n: number }) => [r.status, Number(r.n)])) as Record<string, number>);
   const plans = useLoad('member-plans', async () => {
@@ -403,13 +407,14 @@ export function MemberList({ readOnly }: { readOnly?: boolean } = {}) {
   });
   return <>
     <div className="mtabs" role="tablist">{MSTATUS.map(k => <button key={k} role="tab" aria-selected={tab === k} className={'mtab' + (tab === k ? ' on' : '')} onClick={() => setTab(k)}>
-      {MLABEL[k]} <span className="mcount">{counts.data?.[k] ?? '…'}</span></button>)}</div>
+      {MLABEL[k]} <span className="mcount">{cls ? (status.data && classes.data ? countIn(cls, k) : '…') : counts.data?.[k] ?? '…'}</span></button>)}</div>
+    {cls && <div className="classnote"><span className="mcount">{status.data && classes.data ? countIn(cls) : '…'}</span> {MLABEL[tab].toLowerCase()} in <b>{CLASS_GROUPS[cls] ? cls : titleCase(cls)}</b><button className="linkbtn small" onClick={() => setCls('')}>Show all</button></div>}
     <Records table="students" fields={F.students} addLabel="Member" cacheKey="rec:students" noAdd={readOnly} noEdit={readOnly}
       defaults={{ active: true, member_status: 'Member', guardian_emails: [], student_emails: [] }} order={[{ col: 'name' }]}
       filter={q => q.is('merged_into', null).not('id', 'like', 'test-%')}
       only={r => (r.member_status ?? 'Member') === tab && inClass(r.id)}
       search={r => [r.name, ...(r.guardian_emails ?? []), ...(r.student_emails ?? []), r.contact_mobile, r.contact_name].join(' ')}
-      afterSave={() => counts.refresh()}
+      afterSave={() => { counts.refresh(); status.refresh(); }}
       columns={[
         { label: 'Member', render: r => <div className="mrow"><Avatar id={r.id} name={r.name} path={r.photo_path} size={34} />
           <div className="mname"><button className="linkbtn" style={{ fontWeight: 700, textAlign: 'left' }} onClick={() => setOpen(r)}>{r.name}</button><div><span className={'mbadge ' + String(r.member_status ?? 'Member').toLowerCase()}>{r.member_status ?? 'Member'}</span>{r.last_visit && <span className="muted small lastvisit"> Last visit {r.last_visit}</span>}</div></div></div> },
@@ -421,8 +426,8 @@ export function MemberList({ readOnly }: { readOnly?: boolean } = {}) {
       actions={r => <><button className="btn sm" onClick={() => setOpen(r)}>Profile</button>{(r.docs ?? []).length ? <button className="btn ghost sm" onClick={() => openDocs(r.docs)}>Waiver</button> : null}</>}
       toolbar={<><select className="search classpick" value={cls} onChange={e => setCls(e.target.value)} aria-label="Filter by class">
         <option value="">All classes</option>
-        <optgroup label="Groups">{Object.keys(CLASS_GROUPS).map(k => <option key={k}>{k}</option>)}</optgroup>
-        <optgroup label="One class">{classNames.map(c => <option key={c} value={c}>{titleCase(c)}</option>)}</optgroup>
+        <optgroup label="Groups">{Object.keys(CLASS_GROUPS).map(k => <option key={k} value={k}>{k} ({countIn(k)})</option>)}</optgroup>
+        <optgroup label="One class">{classNames.map(c => <option key={c} value={c}>{titleCase(c)} ({countIn(c)})</option>)}</optgroup>
       </select>{!readOnly && <GymdeskDocs />}</>} />
     {open && <MemberProfile key={open.id} s={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
   </>;
