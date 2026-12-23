@@ -15,6 +15,7 @@ const FinancePortal = lazy(() => import('./portals/finance/FinancePortal'));
 const Register = lazy(() => import('./public/Register'));
 const Trial = lazy(() => import('./public/Trial'));
 const TrialManage = lazy(() => import('./public/Trial').then(m => ({ default: m.TrialManage })));
+const PublicSchedule = lazy(() => import('./public/Schedule'));
 const Contact = lazy(() => import('./public/Contact'));
 const PublicRent = lazy(() => import('./public/Rent'));
 const PublicShop = lazy(() => import('./public/Shop'));
@@ -52,12 +53,13 @@ export default function App() {
 function AppRoutes() {
   const { session, roles, loading } = useAuth();
   const [askPw, setAskPw] = useState(cameFromEmailLink);
-  const path = useLocation().pathname;
+  const { pathname: path, search } = useLocation();
   // Public pages work without signing in.
   if (path === '/register') return <Register />;
   if (path === '/trial') return <Trial />;
   if (path === '/rent') return <PublicRent />;
   if (path === '/contact') return <Contact />;
+  if (path === '/schedule') return <PublicSchedule />;
   if (path.startsWith('/trial/')) return <TrialManage id={path.slice(7)} />;
   if (path === '/shop') return <PublicShop />;
   if (path.startsWith('/shop/order/')) return <Routes><Route path="/shop/order/:id" element={<OrderPage />} /></Routes>;
@@ -65,9 +67,12 @@ function AppRoutes() {
   if (loading) return <div className="view"><Loading /></div>;
   if (session && askPw) return <SetPassword onDone={() => setAskPw(false)} />;
   const landing = ORDER.find(r => roles.includes(r));
+  // Coming from the public schedule: after signing in, open the member page they were heading to.
+  const next = new URLSearchParams(search).get('next');
+  const dest = next && /^\/member\/[\w?=&-]*$/.test(next) && roles.includes('member') ? next : landing && HOME[landing];
   return (
     <Routes>
-      <Route path="/" element={session ? (landing ? <Navigate to={HOME[landing]} replace /> :
+      <Route path="/" element={session ? (landing ? <Navigate to={dest!} replace /> :
         <Claim />) : <SignIn />} />
       <Route path="/member/*" element={<Guard role="member"><MemberPortal /></Guard>} />
       <Route path="/coach/*" element={<Guard role="coach"><CoachPortal /></Guard>} />

@@ -34,7 +34,9 @@ export function TrialForm({ inApp = false, bare = false }: { inApp?: boolean; ba
     return { opts: (o.data ?? []) as Opt[], waiver: (w.data?.value ?? '') as string };
   });
   const [v, setV] = useState<Record<string, string>>({ belt: 'White belt', relationship: 'Parent', email: inApp ? session?.user.email ?? '' : '' });
-  const [pick, setPick] = useState('');
+  // The public schedule links here with a class already picked.
+  const [asked] = useState(() => { const q = new URLSearchParams(location.search); return (q.get('slot') ?? '') + (q.get('date') ?? ''); });
+  const [pick, setPick] = useState(asked);
   const [file, setFile] = useState<File | null>(null);
   const [paid, setPaid] = useState(manilaToday());
   const [sign, setSign] = useState(''); const [consent, setConsent] = useState(false);
@@ -45,6 +47,7 @@ export function TrialForm({ inApp = false, bare = false }: { inApp?: boolean; ba
   const white = /^white/i.test(v.belt ?? '');
   const opts = useMemo(() => (data?.opts ?? []).filter(o => (o.belts === 'white') === white && (!white || fits(o, v.birth_date))), [data, v.birth_date, white]);
   const chosen = opts.find(o => o.slot_id + o.class_date === pick);
+  const wanted = asked ? data?.opts.find(o => o.slot_id + o.class_date === asked) : undefined;
   const price = data?.opts[0]?.price ?? 700;
   const self = v.relationship === 'Self (adult student)';
 
@@ -80,6 +83,9 @@ export function TrialForm({ inApp = false, bare = false }: { inApp?: boolean; ba
     {!bare && <><div><div className="eyebrow">SHERO Taekwondo</div><h2 className="h">Book a Trial Class</h2></div>
     <div className="small">One class for {peso(price)}, paid ahead by QR. Wear comfortable clothes and bring water and a towel. Adult classes are not open for trials.</div></>}
     {!data ? <Loading error={error} /> : <form className="card" onSubmit={submit} noValidate>
+      {wanted && <div className={'notice' + (v.birth_date && !opts.includes(wanted) ? ' change' : '')}><b>{day(wanted.class_date)}, {time12(wanted.start_time)}–{time12(wanted.end_time)}</b>
+        <p>{wanted.label}. {wanted.belts === 'colored' ? "This class is for coloured belts, so choose the student's current belt below." : ages(wanted) ? `For beginners ${ages(wanted)}.` : 'For beginners.'}
+          {v.birth_date && !opts.includes(wanted) ? " It doesn't fit this student's age or belt. Please pick another class below." : ''}</p></div>}
       <b>Student</b>
       <div className="form">
         {F('student', 'Full name', 'text', { autoComplete: 'off' })}
