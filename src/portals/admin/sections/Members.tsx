@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import Avatar from '../../../components/Avatar';
+import { titleCase } from '../ClassList';
 import { supabase } from '../../../lib/supabase';
 import { useLoad } from '../../../lib/useQuery';
 import { beltColor, manilaToday, peso } from '../../../lib/format';
@@ -377,8 +378,23 @@ export const MSTATUS = ['Member', 'Visitor', 'Frozen', 'Canceled', 'Lead'] as co
 const MLABEL: Record<string, string> = { Member: 'Members', Visitor: 'Visitors', Frozen: 'Frozen', Canceled: 'Canceled', Lead: 'Leads' };
 const ageOf = (b?: string | null) => { if (!b) return null; const d = new Date(b + 'T00:00:00'), n = new Date(); let a = n.getFullYear() - d.getFullYear(); if (n.getMonth() < d.getMonth() || (n.getMonth() === d.getMonth() && n.getDate() < d.getDate())) a--; return a; };
 // Admin edits members; Finance sees the same list read-only.
+// Class groups for the Members filter (Perj, 2026-12-23). A student is in a class if they trained in it in the last 6 months or are on its class list.
+const CLASS_GROUPS: Record<string, (c: string) => boolean> = {
+  'Adult class': c => /ADULT/.test(c),
+  'Beginner class': c => /BEGINNER|WHITE BELT/.test(c),
+  'Colored belts class': c => /INTERMEDIATE/.test(c),
+};
 export function MemberList({ readOnly }: { readOnly?: boolean } = {}) {
   const [tab, setTab] = useState<string>('Member');
+  const [cls, setCls] = useState('');
+  const classes = useLoad('member-classes', async () => {
+    const since = new Date(Date.now() - 183 * 86400000).toISOString().slice(0, 10);
+    const { data } = await supabase.rpc('member_classes', { p_since: since });
+    const m: Record<string, string[]> = {}; for (const r of (data ?? []) as { student_id: string; class_name: string }[]) (m[r.student_id] ??= []).push(r.class_name);
+    return m;
+  });
+  const classNames = [...new Set(Object.values(classes.data ?? {}).flat())].sort();
+  const inClass = (id: string) => { if (!cls) return true; const mine = classes.data?.[id] ?? []; const g = CLASS_GROUPS[cls]; return g ? mine.some(g) : mine.includes(cls); };
   const [open, setOpen] = useState<Row | null>(null);
   const counts = useLoad('member-counts', async () => Object.fromEntries(((await supabase.rpc('member_status_counts')).data ?? []).map((r: { status: string; n: number }) => [r.status, Number(r.n)])) as Record<string, number>);
   const plans = useLoad('member-plans', async () => {
@@ -391,7 +407,7 @@ export function MemberList({ readOnly }: { readOnly?: boolean } = {}) {
     <Records table="students" fields={F.students} addLabel="Member" cacheKey="rec:students" noAdd={readOnly} noEdit={readOnly}
       defaults={{ active: true, member_status: 'Member', guardian_emails: [], student_emails: [] }} order={[{ col: 'name' }]}
       filter={q => q.is('merged_into', null).not('id', 'like', 'test-%')}
-      only={r => (r.member_status ?? 'Member') === tab}
+      only={r => (r.member_status ?? 'Member') === tab && inClass(r.id)}
       search={r => [r.name, ...(r.guardian_emails ?? []), ...(r.student_emails ?? []), r.contact_mobile, r.contact_name].join(' ')}
       afterSave={() => counts.refresh()}
       columns={[
@@ -403,7 +419,11 @@ export function MemberList({ readOnly }: { readOnly?: boolean } = {}) {
         { label: 'Membership', render: r => plans.data?.[r.id] ? <span className="small">{plans.data[r.id]}</span> : <span className="muted small">{r.gymdesk_package || 'No active membership'}</span> },
       ]}
       actions={r => <><button className="btn sm" onClick={() => setOpen(r)}>Profile</button>{(r.docs ?? []).length ? <button className="btn ghost sm" onClick={() => openDocs(r.docs)}>Waiver</button> : null}</>}
-      toolbar={readOnly ? undefined : <GymdeskDocs />} />
+      toolbar={<><select className="search classpick" value={cls} onChange={e => setCls(e.target.value)} aria-label="Filter by class">
+        <option value="">All classes</option>
+        <optgroup label="Groups">{Object.keys(CLASS_GROUPS).map(k => <option key={k}>{k}</option>)}</optgroup>
+        <optgroup label="One class">{classNames.map(c => <option key={c} value={c}>{titleCase(c)}</option>)}</optgroup>
+      </select>{!readOnly && <GymdeskDocs />}</>} />
     {open && <MemberProfile key={open.id} s={open} onClose={() => setOpen(null)} onOpen={setOpen} />}
   </>;
 }
