@@ -8,6 +8,7 @@ import { supabase } from '../lib/supabase';
 import { useAuth, type Role } from '../lib/auth';
 import Icon from './Icon';
 import { enablePush, pushIsOn, pushSupported } from '../lib/notify';
+import { setBadge } from '../lib/badge';
 import { useEffect } from 'react';
 
 export type Tab = { path: string; label: string; icon: string; element: ReactNode; hidden?: boolean; short?: string; badge?: number };
@@ -36,7 +37,7 @@ function AppMenu({ label, onTour }: { label: string; onTour: () => void }) {
         <div className="menugroup">
           <button role="menuitem" className="menuitem" onClick={run(onTour)}><span className="menuico">?</span><span className="grow">Guided tour</span></button>
           <button role="menuitem" className="menuitem" onClick={() => { setTheme(dark ? 'light' : 'dark'); setDark(!dark); }}><Icon name={dark ? 'sun' : 'moon'} size={17} /><span className="grow">{dark ? 'Light mode' : 'Dark mode'}</span></button>
-          <button role="menuitem" className="menuitem" onClick={run(() => supabase.auth.signOut())}><Icon name="logout" size={17} /><span className="grow">Sign out</span></button>
+          <button role="menuitem" className="menuitem" onClick={run(() => { setBadge(0); supabase.auth.signOut(); })}><Icon name="logout" size={17} /><span className="grow">Sign out</span></button>
         </div>
       </div></>}
   </div>;
@@ -54,7 +55,8 @@ function Bell() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [open, setOpen] = useState(false);
   const [on, setOn] = useState(true);
-  const load = async () => { if (!email) return; const { data } = await supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(40); setNotes((data ?? []) as Note[]); };
+  const load = async () => { if (!email) return; const { data } = await supabase.from('notifications').select('*').order('created_at', { ascending: false }).limit(40); if (!data) return;
+    setNotes(data as Note[]); setBadge((data as Note[]).filter(n => !n.read_at).length); };
   useEffect(() => { load(); pushIsOn().then(setOn); const t = setInterval(load, 60000); const v = () => document.visibilityState === 'visible' && load();
     document.addEventListener('visibilitychange', v); return () => { clearInterval(t); document.removeEventListener('visibilitychange', v); }; }, [email]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false); addEventListener('keydown', k); return () => removeEventListener('keydown', k); }, [open]);
@@ -62,6 +64,7 @@ function Bell() {
   async function toggle() {
     const next = !open; setOpen(next);
     if (next && unread) {
+      setBadge(0);
       await supabase.from('notifications').update({ read_at: new Date().toISOString() }).is('read_at', null).eq('email', email);
       setTimeout(load, 4000);
     }
