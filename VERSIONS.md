@@ -85,3 +85,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 79 | Dec 23, 10:54 PM | Phone notifications: the SHERO icon on the home screen shows the number of unread notifications on iPhone, and Android alerts use the SHERO logo in the top bar instead of a plain white square |
 | 80 | Dec 23, 11:23 PM | Admin → Shop → Orders: write to the customer from their order (tap their email address, or ⋯ → Email customer) |
 | 81 | Dec 24, 12:06 AM | Schedule for later (Manila time) for Feed posts, email blasts, shop announcements and order emails. Admin → Feed → Scheduled lists what is waiting (change time, cancel) and what went out. Database: table scheduled_sends, timer shero-scheduler, edge function scheduler |
+| 82 | Dec 24, 12:57 AM | Coach payroll: each coach's row has "Preview & send": see that coach's payslip, pick paid date and method, then mark just that coach paid and email it (saves their figures first; "Send again" once sent) |

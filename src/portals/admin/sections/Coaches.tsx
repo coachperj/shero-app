@@ -319,6 +319,22 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
   const open = rows.find(r => r.c.id === detail);
   const [paying, setPaying] = useState(false);
   const [previewing, setPreviewing] = useState(false);
+  const [one, setOne] = useState('');
+  const oneRow = rows.find(r => r.c.id === one);
+  // One coach: save their figures (unless already approved/paid), then mark paid and email the payslip.
+  async function sendOne(r: R, paidOn: string, method: string) {
+    let id = r.saved?.id as string | undefined;
+    if (!id) {
+      const ins = await supabase.from('payroll_runs').insert({ ...runRow(r), adjustments: r.adj }).select('id').single();
+      if (ins.error) throw ins.error; id = ins.data.id;
+    } else if (r.saved?.status === 'Draft') {
+      const up = await supabase.from('payroll_runs').update({ ...runRow(r), adjustments: r.adj }).eq('id', id);
+      if (up.error) throw up.error;
+    }
+    const { error } = await supabase.from('payroll_runs').update({ status: 'Paid', paid_on: paidOn, paid_method: method }).eq('id', id);
+    if (error) throw error;
+    return await notify({ kind: 'payslip', run_id: id, lines: payLines(r) }) as { ok?: boolean; reason?: string } | null;
+  }
   const approved = rows.filter(r => r.saved?.status === 'Approved' || r.saved?.status === 'Paid');
   return <>
     <div className="toolbar">
@@ -330,12 +346,14 @@ export function Payroll({ readOnly }: { readOnly?: boolean }) {
       <button className="btn sm" disabled={!data.runs.length} onClick={approve}>Approve</button>
       <button className="btn sm" disabled={!approved.length} title="Approve payroll first" onClick={() => setPaying(true)}>Mark paid and send payslips</button></>}
     </div>
-    <div className="card flush tblwrap"><table className="tbl"><thead><tr><th>Coach</th><th>Basis</th><th>Classes</th><th>Special classes</th><th>Special pay</th><th>Private</th><th>Extra</th><th>Adjustments</th><th>Total</th><th>Saved</th></tr></thead>
+    <div className="card flush tblwrap"><table className="tbl"><thead><tr><th>Coach</th><th>Basis</th><th>Classes</th><th>Special classes</th><th>Special pay</th><th>Private</th><th>Extra</th><th>Adjustments</th><th>Total</th><th>Saved</th>{!readOnly && <th>Payslip</th>}</tr></thead>
       <tbody>{rows.map(r => <tr key={r.c.id}><td><button className="linkbtn" onClick={() => setDetail(r.c.id)} title="See the details"><b><i className="dot" style={{ background: r.c.color ?? '#ccc' }} />{r.c.name}</b></button></td><td className="muted">{payText(r.c)}</td>
         <td className="num">{r.regular}</td><td className="num">{r.special}</td><td className="num">{r.specialPay ? peso(r.specialPay) : ''}</td><td className="num">{r.priv}</td><td className="num">{r.extra}</td><td className="num">{r.adj.length ? signed(r.adjSum) : ''}</td>
-        <td className="num"><b>{r.total == null ? 'Full month only' : peso(r.total)}</b></td><td><Status s={r.saved?.status} />{r.saved?.payslip_sent_at && <div className="muted small">Payslip sent</div>}</td></tr>)}</tbody></table></div>
+        <td className="num"><b>{r.total == null ? 'Full month only' : peso(r.total)}</b></td><td><Status s={r.saved?.status} />{r.saved?.payslip_sent_at && <div className="muted small">Payslip sent</div>}</td>
+        {!readOnly && <td>{r.total != null && <button className="btn ghost sm" onClick={() => setOne(r.c.id)}>{r.saved?.payslip_sent_at ? 'Send again' : 'Preview & send'}</button>}</td>}</tr>)}</tbody></table></div>
     {open && <PayDetail r={open} start={start} end={end} onClose={() => setDetail('')} onAdjust={readOnly ? undefined : list => adjust(open, list)} />}
     {previewing && <PayslipPreview rows={rows.filter(r => r.total != null)} onClose={() => setPreviewing(false)} />}
+    {oneRow && <OneSlip r={oneRow} onClose={() => setOne('')} send={(d, m) => sendOne(oneRow, d, m)} onDone={() => { setOne(''); refresh(); }} />}
     {paying && <Payslips rows={approved} onClose={() => setPaying(false)} onDone={() => { setPaying(false); refresh(); }} />}
     <div className="small">Tap a coach to see each class, the hours and the pay, and to add a manual adjustment (bonus, allowance or deduction). Classes count when the coach is marked Present, Late or Substitute in Coach attendance, or timed in by GPS that day. Privates and extra training count when marked Completed. Special classes (like Pebble Brook) are paid at their own head and assistant rates, on top of a monthly coach's pay.</div>
   </>;
@@ -364,6 +382,30 @@ function PayslipPreview({ rows, onClose }: { rows: PayRow[]; onClose: () => void
   return <Dialog title="Preview payslips" onClose={onClose} footer={<button className="btn sm" onClick={onClose}>Done</button>}>
     <div className="form"><div className="small full">This is what each coach will get by email when you mark payroll paid. Nothing is saved or sent from here. To change an amount, tap the coach's name and add a manual adjustment.</div>
       {rows.length ? <PayslipCards rows={rows} /> : <div className="empty full">No coaches with pay in this period.</div>}</div>
+  </Dialog>;
+}
+
+// Preview one coach's payslip, then mark that coach paid and email it.
+function OneSlip({ r, onClose, send, onDone }: { r: PayRow; onClose: () => void; send: (paidOn: string, method: string) => Promise<{ ok?: boolean; reason?: string } | null>; onDone: () => void }) {
+  const [paidOn, setPaidOn] = useState(manilaToday()); const [method, setMethod] = useState('GCash');
+  const [busy, setBusy] = useState(false); const [msg, setMsg] = useState('');
+  async function go() {
+    setBusy(true); setMsg('');
+    try {
+      const res = await send(paidOn, method);
+      alert(res?.ok ? `${r.c.name} marked paid and payslip emailed.` : `${r.c.name} marked paid, but the payslip was not sent${res?.reason === 'no-email' ? ': no email on file. Add it under Coaches, then send again.' : '.'}`);
+      onDone();
+    } catch (e: any) { setMsg(e.message ?? String(e)); setBusy(false); }
+  }
+  return <Dialog title={'Payslip · ' + r.c.name} onClose={onClose}
+    footer={<><button className="btn ghost sm" disabled={busy} onClick={onClose}>Cancel</button><button className="btn sm" disabled={busy || r.total == null} onClick={go}>{busy ? 'Sending…' : r.saved?.payslip_sent_at ? 'Mark paid and email again' : 'Looks good: mark paid and email'}</button></>}>
+    <div className="form">
+      <div className="field"><label htmlFor="os-d">Paid on</label><input id="os-d" type="date" value={paidOn} onChange={e => setPaidOn(e.target.value)} /></div>
+      <div className="field"><label htmlFor="os-m">Paid by</label><select id="os-m" value={method} onChange={e => setMethod(e.target.value)}>{['GCash', 'Bank transfer', 'Cash'].map(m => <option key={m}>{m}</option>)}</select></div>
+      <div className="small full">This is the email {r.c.name} will get. Nothing is sent or marked paid until you press the button. Only this coach is affected.</div>
+      <PayslipCards rows={[r]} paid={`Paid on ${fmtD(paidOn)} by ${method}.`} />
+      {msg && <div className="notice change full" role="alert"><p>{msg}</p></div>}
+    </div>
   </Dialog>;
 }
 
