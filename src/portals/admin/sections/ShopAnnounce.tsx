@@ -62,7 +62,7 @@ export default function ShopAnnounce() {
       <div className="field"><label htmlFor="an-t">Title</label><input id="an-t" maxLength={80} value={v.title} onChange={e => set({ title: e.target.value })} placeholder="e.g. The shop is on Christmas break" /></div>
       <div className="field"><label htmlFor="an-m">Message</label><FormatText id="an-m" rows={4} value={v.message} onChange={x => set({ message: x })} /></div>
       <div className="field"><label htmlFor="an-u">Last day to show it (optional)</label><input id="an-u" type="date" value={v.until} onChange={e => set({ until: e.target.value })} /></div>
-      <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={!!v.pauseDispatch} onChange={e => set({ pauseDispatch: e.target.checked })} /> Hide the "Thursday cutoff, Friday dispatch" notice while this is up</label>
+      <label className="row" style={{ gap: 8 }}><input type="checkbox" checked={!!v.pauseDispatch} onChange={e => set({ pauseDispatch: e.target.checked })} /> Hide the "We ship every Friday" notice while this is up</label>
     </div>
     <div className="card">
       <b>Post on the shop</b>

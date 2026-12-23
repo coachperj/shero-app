@@ -81,4 +81,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 75 | Dec 23, 2:42 PM | Public class schedule is now a month calendar: tap a day to see its classes and book. Opens on the next day with open classes; covers the next 60 days |
 | 76 | Dec 23, 2:50 PM | Public schedule calendar: full class names inside the days (no more "…"), a wider calendar on computers, and the day's classes stay in view while scrolling |
 | 77 | Dec 23, 10:00 PM | Fixed the "Something went wrong" error on Admin → Shop, which appeared from the second visit on (the duplicate reference check from v64 broke when it loaded saved data) |
-| 78 | Dec 23, 10:15 PM | Shop: "Thursday order cutoff, Friday dispatch" notice on the shop, checkout and order page. Admin → Shop → Announcements: post a pop-up and banner on the shop (with an end date) and email it to shop customers and/or members |
+| 78 | Dec 23, 10:15 PM | Shop: "We ship every Friday, pay before Thursday" notice on the shop, checkout and order page. Admin → Shop → Announcements: post a pop-up and banner on the shop (with an end date) and email it to shop customers and/or members |

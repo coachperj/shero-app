@@ -1044,11 +1044,9 @@ a.home-tile:hover{background:var(--plum-tint)}
 .pubday .item .title.wrap{white-space:normal}
 .dialog a.btn{text-decoration:none}
 /* Shop: weekly dispatch strip and announcement (banner + pop-up) */
-.dispatch{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:4px 12px;padding:12px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);text-align:center;font-size:.92rem}
-.dispatch b{color:var(--plum-2);text-transform:uppercase;letter-spacing:.04em}
-.dispatch i{font-style:normal;color:#d0727e;font-weight:700}
-.dispatch small{flex-basis:100%;color:var(--muted);font-size:.8rem}
-@media (max-width:480px){.dispatch{flex-flow:column nowrap}.dispatch i{display:none}}
+.dispatch{display:flex;flex-direction:column;align-items:center;gap:2px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--card);text-align:center;font-size:.92rem}
+.dispatch > b{color:var(--plum-2);font-size:1.05rem}
+.dispatch small{color:var(--muted);font-size:.8rem}
 .annbar{background:#421332;color:#fff;border-radius:14px;padding:14px 18px;text-align:center;font-size:.9rem;overflow-wrap:anywhere}
 .annbar > b{display:block;font-size:1.02rem}
 .annbar .rich{color:rgba(255,255,255,.85);margin-top:4px}

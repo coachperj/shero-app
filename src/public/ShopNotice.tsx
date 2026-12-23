@@ -23,13 +23,14 @@ export function useAnnouncement() {
   return s;
 }
 
-// Weekly dispatch (Perj): orders cut off every Thursday and go out on Friday. Hidden during a break if the announcement says so.
+// Weekly dispatch (Perj): orders must be paid BEFORE Thursday (the cutoff) to go out that Friday. Hidden during a break if the announcement says so.
 export function DispatchNote({ strip }: { strip?: boolean }) {
   const { ready, a } = useAnnouncement();
   if (!ready || a?.pauseDispatch) return null;
-  if (strip) return <div className="dispatch"><span><b>Thursday</b> order cutoff</span><i aria-hidden="true">→</i><span><b>Friday</b> dispatch</span>
-    <small>Pay by Thursday and your order ships out on Friday. Pre-order items take longer.</small></div>;
-  return <div className="small"><b>Order cutoff is every Thursday, dispatch is every Friday.</b> Orders paid after Thursday go out the Friday of the next week.</div>;
+  if (strip) return <div className="dispatch"><b>We ship every Friday</b>
+    <span>Pay <strong>before Thursday</strong> and your order goes out this week.</span>
+    <small>Paid on Thursday or later? It ships on Friday of the next week. Pre-order items take a little longer.</small></div>;
+  return <div className="small"><b>We ship every Friday.</b> Pay before Thursday to make this week's dispatch. Orders paid on Thursday or later ship on Friday of the next week.</div>;
 }
 
 export function AnnouncementCard({ a, onClose }: { a: Announcement; onClose: () => void }) {
