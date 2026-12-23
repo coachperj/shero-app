@@ -11,6 +11,7 @@ import Loading from '../components/Loading';
 import Dialog from '../components/Dialog';
 import { PublicFrame } from './Register';
 import PayInfo from '../components/PayInfo';
+import { DispatchNote, ShopAnnouncement } from './ShopNotice';
 
 type Item = { sku: string; product: string; variant: string | null; color: string | null; size: string | null; price_php: number; photo_path: string | null; photo_paths?: string[] | null; product_type?: string | null; description?: string | null; preorder: boolean | null; personalize_php: number | null; soldout?: boolean; left?: number | null; compare_php?: number | null; free_shipping?: boolean; featured?: boolean; featured_until?: string | null };
 type Line = Item & { qty: number; personal: string };
@@ -48,6 +49,8 @@ export function ShopCatalog({ name = '', email = '', base = '/shop' }: { name?: 
     <section className="shero-hero">
       <img src="/merch/hero.jpg" alt="SHERO Merch" />
     </section>
+    <ShopAnnouncement />
+    <DispatchNote strip />
     <MyOrders email={email} base={base} />
     {featured.map(p => <Featured key={p.key} p={p} onOpen={() => setOpen(p)} />)}
     <p className="store-intro">Official SHERO Taekwondo apparel. Made for the mat, the stands and everywhere in between.</p>
@@ -226,6 +229,7 @@ function Checkout({ lines, unit, total, name, email, setQty, onClose, onDone }: 
     </div>
     {fee > 0 && <div className="row small"><span className="grow">Delivery fee</span><b>{peso(fee)}</b></div>}
     <div className="small">Your items are held for <b>15 minutes</b> while you pay and send your screenshot.{delivery ? ' Delivery takes 5–15 days after payment; we email you when it ships.' : ' We email you when it is ready to pick up at the studio.'}{lines.some(l => l.preorder) ? ' Pre-order items are made after payment, so they take longer to arrive.' : ''}</div>
+    <DispatchNote />
     {msg && <div className="notice change" role="alert"><p>{msg}</p></div>}
   </Dialog>;
 }
@@ -274,6 +278,7 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
         <span className="grow"><b>{i.name}</b><span className="small">Qty {i.qty} · {peso(i.price)} each</span></span><b>{peso(i.qty * i.price)}</b></div>)}
       {String(data.o.fulfillment ?? '').startsWith('Delivery') && !data.o.items.some(i => i.sku === 'DELIVERY') && <div className="row"><span className="grow">Shipping</span><b className="freeship">FREE</b></div>}
       {String(data.o.fulfillment ?? '').startsWith('Delivery') && <div className="small">Expect delivery in 5–15 days after your payment is confirmed.</div>}
+      {!expired && ['Awaiting payment', 'Payment processing', 'For verification', 'Paid'].includes(status) && <DispatchNote />}
       {data.o.fulfillment === 'Pickup' && <div className="row small"><span className="grow">Pickup at SHERO Taekwondo</span><span>Free</span></div>}
       <div className="row"><b className="grow">Total</b><b>{peso(data.o.total_php)}</b></div>
     </div>
