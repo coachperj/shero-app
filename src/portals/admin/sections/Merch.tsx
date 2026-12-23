@@ -12,6 +12,8 @@ import Dialog from '../../../components/Dialog';
 import { manilaToday } from '../../../lib/format';
 import { postMerch, openShopProof, nextStep, moveOrder, ORDER_VIEWS, PACK_VIEW, inView, jtCsv, jtCopy, markReturned, stillProcessing } from '../../../lib/merch';
 
+const normRef = (x?: string | null) => String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
 const TABS = ['Orders', 'Inventory', 'Pre-orders', 'POS'];
 const OV = Object.keys(ORDER_VIEWS);
 // Old links (notifications, Finance dashboard) still land in the right place.
@@ -53,18 +55,18 @@ export default function Merch() {
   const [delivering, setDelivering] = useState(false);
   const [bulkShip, setBulkShip] = useState(false);
   // Reference numbers already used on another shop order or a tuition screenshot (possible reused screenshot).
-  const refs = useLoad('merch-refs', async () => {
+  const refs = useLoad('merch-refs-v2', async () => {
     const [o, p] = await Promise.all([
       supabase.from('merch_orders').select('id,name,payment_reference,status,created_at').not('payment_reference', 'is', null).neq('status', 'Cancelled').limit(2000),
       supabase.from('payment_proofs').select('id,reference,submitted_at').not('reference', 'is', null).neq('status', 'Declined').limit(2000),
     ]);
-    const norm = (x?: string | null) => String(x ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const m = new Map<string, { id: string; what: string }[]>();
-    for (const x of o.data ?? []) { const k = norm(x.payment_reference); if (k.length >= 6) m.set(k, [...(m.get(k) ?? []), { id: x.id, what: `${x.name}'s order (${new Date(x.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })})` }]); }
-    for (const x of p.data ?? []) { const k = norm(x.reference); if (k.length >= 6) m.set(k, [...(m.get(k) ?? []), { id: x.id, what: `a tuition payment (${String(x.submitted_at ?? '').slice(0, 10)})` }]); }
-    return { m, norm };
+    // Plain object only: useLoad keeps results as JSON, which drops functions and Maps.
+    const m: Record<string, { id: string; what: string }[]> = {};
+    for (const x of o.data ?? []) { const k = normRef(x.payment_reference); if (k.length >= 6) (m[k] ??= []).push({ id: x.id, what: `${x.name}'s order (${new Date(x.created_at).toLocaleDateString('en-PH', { month: 'short', day: 'numeric' })})` }); }
+    for (const x of p.data ?? []) { const k = normRef(x.reference); if (k.length >= 6) (m[k] ??= []).push({ id: x.id, what: `a tuition payment (${String(x.submitted_at ?? '').slice(0, 10)})` }); }
+    return m;
   });
-  const dupOf = (r: Row) => { if (!refs.data || !r.payment_reference) return ''; const k = refs.data.norm(r.payment_reference); const other = (refs.data.m.get(k) ?? []).filter(x => x.id !== r.id); return other.length ? other.map(x => x.what).join(', ') : ''; };
+  const dupOf = (r: Row) => { if (!refs.data || !r.payment_reference) return ''; const other = (refs.data[normRef(r.payment_reference)] ?? []).filter(x => x.id !== r.id); return other.length ? other.map(x => x.what).join(', ') : ''; };
   const [rk, setRk] = useState(0);
   const done = () => { stock.refresh(); counts.refresh(); };
   const avail = (sku: string) => stock.data?.find(s => s.sku === sku);
