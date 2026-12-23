@@ -12,8 +12,10 @@ import Dialog from '../../../components/Dialog';
 import Feed, { PostCard, photoUrl, type Post } from '../../../components/Feed';
 import { F } from '../fields';
 import FormatText, { stripMarks } from '../../../components/FormatBar';
+import ScheduledList, { ScheduleLater } from '../../../components/Scheduler';
+import { changeSend, checkWhen, mailPayload, scheduleSend, toIso, whenText } from '../../../lib/scheduledSends';
 
-const TABS = ['Posts', 'Emails'];
+const TABS = ['Posts', 'Emails', 'Scheduled'];
 const PV = ['Manage posts', 'How the feed looks'], EV = ['New email', 'Sent emails'];
 // Old tab names still open the right place.
 const ALIAS: Alias = { Feed: ['Posts', 'How the feed looks'], 'Manage posts': ['Posts', 'Manage posts'], Announcements: ['Posts', 'Manage posts'], 'Email blast': ['Emails', 'New email'], 'Email blasts': ['Emails', 'New email'], 'Sent emails': ['Emails', 'Sent emails'] };
@@ -23,7 +25,10 @@ const notifyPost = (r: Row) => notify({ kind: 'push', roles: r.audience === 'Coa
 
 // Emails a post to everyone it is for (members' families, coaches, or both).
 const emailPost = (r: Row) => notify({ kind: 'post-email', id: r.id }) as Promise<{ ok?: boolean; sent?: number; reason?: string }>;
-let wantEmail = false;
+let wantEmail = false, when = '';
+// The email of a post, with the same button "Email everyone" uses.
+const postMail = (r: Row) => mailPayload({ subject: r.title, text: r.message, photo: r.photo_path || undefined,
+  ...(/^https?:\/\//.test(r.link_url ?? '') ? { ctaLabel: 'Open link', ctaUrl: r.link_url } : { ctaLabel: 'See it in the app', ctaUrl: `${location.origin}/${r.audience === 'Coaches' ? 'coach' : 'member'}/feed` }) });
 
 // One place for news: posts show in the Feed of the members, coaches or everyone; email blasts go to the families you tick.
 export default function FeedAdmin() {
@@ -31,18 +36,35 @@ export default function FeedAdmin() {
   const [pv, setPv] = useView(PV, ALIAS);
   const [ev, setEv] = useView(EV, ALIAS);
   const [preview, setPreview] = useState<Post | null>(null);
+  // Posts waiting for their time: post id → the scheduled row.
+  const waiting = useLoad('sched-posts', async () => {
+    const { data } = await supabase.from('scheduled_sends').select('id,ref_id,send_at,mail:payload->email->>subject').eq('kind', 'post').eq('status', 'Scheduled');
+    return Object.fromEntries((data ?? []).map(x => [x.ref_id as string, { id: x.id as string, at: x.send_at as string, mail: !!x.mail }]));
+  });
   return <>
-    <div><div className="eyebrow">Feed</div><h2 className="h">{t === "Posts" ? pv : ev}</h2></div>
+    <div><div className="eyebrow">Feed</div><h2 className="h">{t === 'Posts' ? pv : t === 'Emails' ? ev : t}</h2></div>
     <SubTabs tabs={TABS} cur={t} set={setT} />
     {t === 'Posts' && <Views views={PV} cur={pv} set={setPv} />}
     {t === 'Emails' && <Views views={EV} cur={ev} set={setEv} />}
+    {t === 'Scheduled' && <ScheduledList onChange={waiting.refresh} />}
     {t === 'Posts' && pv === 'How the feed looks' && <><div className="small">How everyone sees the feed. You can react, reply and remove any comment. Add or edit posts in Manage posts.</div><Feed audience="All" moderator /></>}
     {t === 'Posts' && pv === 'Manage posts' && <>
       <Records table="family_announcements" title="Posts" fields={F.family_announcements} addLabel="New post" cacheKey="rec:posts"
         defaults={{ active: true, pinned: false, comments_enabled: true, audience: 'Everyone', start_date: manilaToday() }} order={[{ col: 'pinned', asc: false }, { col: 'start_date', asc: false }, { col: 'created_at', asc: false }]}
         search={r => [r.title, r.message, r.audience].join(' ')}
-        beforeSave={async (r, isNew) => { const { _email, ...rest } = r; wantEmail = isNew && !!_email; return isNew ? { ...rest, created_by: (await supabase.auth.getUser()).data.user?.email } : rest; }}
+        beforeSave={async (r, isNew) => { const { _email, _when, ...rest } = r; wantEmail = isNew && !!_email; when = isNew && _when ? String(_when) : '';
+          if (when) { const bad = checkWhen(when); if (bad) throw new Error('Schedule for later: ' + bad); if (rest.end_date && rest.end_date < when.slice(0, 10)) throw new Error('"Show until" is before the scheduled time.'); Object.assign(rest, { active: false, start_date: when.slice(0, 10) }); }
+          return isNew ? { ...rest, created_by: (await supabase.auth.getUser()).data.user?.email } : rest; }}
         afterSave={async (r, isNew) => {
+          if (isNew && when) {
+            const at = toIso(when), mail = wantEmail; when = ''; wantEmail = false;
+            try { await scheduleSend({ kind: 'post', title: r.title, send_at: at, ref_id: r.id, payload: mail ? { email: await postMail(r) } : {} }); alert(`Scheduled for ${whenText(at)}${mail ? ', with an email' : ''}.`); }
+            catch (e) { alert(`The post is saved but hidden, and it was NOT scheduled: ${e instanceof Error ? e.message : e}`); }
+            return waiting.refresh();
+          }
+          // A waiting post was edited: its email changes too.
+          const w = isNew ? undefined : waiting.data?.[r.id];
+          if (w) try { await changeSend(w.id, { title: r.title, ...(w.mail ? { payload: { email: await postMail(r) } } : {}) }); } catch (e) { alert(`The post is saved, but its scheduled email was not updated: ${e instanceof Error ? e.message : e}`); }
           if (isNew && r.active && r.start_date <= manilaToday()) notifyPost(r);
           if (isNew && wantEmail) { wantEmail = false; const x = await emailPost(r); alert(x.ok ? `Posted, and emailed to ${x.sent} people.` : `Posted, but the email did not send: ${x.reason ?? 'unknown error'}`); }
         }}
@@ -56,7 +78,7 @@ export default function FeedAdmin() {
           { label: 'Post', render: r => <div style={{ minWidth: 220 }}><b>{r.pinned ? '📌 ' : ''}{r.title}</b><div className="muted">{String(r.message).slice(0, 90)}</div></div> },
           { label: 'For', render: r => r.audience },
           { label: 'Comments', render: r => r.comments_enabled === false ? 'Off' : 'On' },
-          { label: 'Status', render: r => r.active ? <Status s={r.end_date && r.end_date < manilaToday() ? 'Ended' : 'Active'} /> : <Status s="Hidden" /> },
+          { label: 'Status', render: r => r.active ? <Status s={r.end_date && r.end_date < manilaToday() ? 'Ended' : 'Active'} /> : waiting.data?.[r.id] ? <><Status s="Scheduled" /><div className="muted small">{whenText(waiting.data[r.id].at)}</div></> : <Status s="Hidden" /> },
         ]} />
       {preview && <Dialog title="How it looks in the Feed" onClose={() => setPreview(null)}><PostCard n={preview} showAudience /></Dialog>}
     </>}
@@ -105,6 +127,12 @@ function EmailBlasts() {
       posted = error ? ` It was not posted in the Feed: ${error.message}` : ' Also posted in the Feed.';
     }
     setNote((r === 'sent' ? `Sent to ${emails.length} contacts. You'll find it under Sent emails.` : r === 'opened' ? 'Opened in your email app.' : r) + posted);
+  };
+  const schedule = async (iso: string) => {
+    const cta = ctaLabel && /^https?:\/\//.test(ctaUrl) ? { ctaLabel, ctaUrl } : {};
+    const email = await mailPayload({ subject, heading: heading || subject, text: body, photo: photo || undefined, ...cta, to: emails, student_ids: sel });
+    await scheduleSend({ kind: 'email', title: subject, send_at: iso, payload: { email, ...(toFeed ? { post: { title: heading || subject, message: body, photo_path: photo || null, link_url: 'ctaUrl' in cta ? ctaUrl : null, audience: 'Members', active: true, pinned: false, comments_enabled: true } } : {}) } });
+    setNote(`Scheduled for ${whenText(iso)}, to ${emails.length} email contact${emails.length === 1 ? "" : "s"}. You can change or cancel it under Scheduled.`);
   };
   const preview = async () => {
     setPv('loading');
@@ -155,7 +183,7 @@ function EmailBlasts() {
           <td>{x.s.name}</td><td className="muted">{x.classes.map(c => L.data!.slots.find(s => s.id === c)?.class_name).filter(Boolean).join(', ')}</td>
           <td className="muted">{[...x.s.guardian_emails, ...x.s.student_emails].join(', ')}</td></tr>)}
       </tbody></table></div>
-      <div className="btns"><button className="btn" disabled={!emails.length || !subject} onClick={send}>Send from SHERO</button><button className="btn ghost" disabled={!emails.length} onClick={open}>Open in my email app</button>{note && <span className="small" role="status">{note}</span>}
+      <div className="btns"><button className="btn" disabled={!emails.length || !subject} onClick={send}>Send from SHERO</button><ScheduleLater disabled={!emails.length || !subject || !body} what={`"${subject}" goes to the ${emails.length} email contact${emails.length === 1 ? "" : "s"} ticked now.${toFeed ? ' It is also posted in the Feed then.' : ''}`} onPick={schedule} /><button className="btn ghost" disabled={!emails.length} onClick={open}>Open in my email app</button>{note && <span className="small" role="status">{note}</span>}
         <button className="btn ghost" disabled={!emails.length} onClick={() => navigator.clipboard.writeText(emails.join(', '))}>Copy emails</button></div>
       <div className="small">Everyone is sent as BCC, so families don't see each other's addresses.</div>
     </div>

@@ -1055,3 +1055,8 @@ a.home-tile:hover{background:var(--plum-tint)}
 .ann-pop{max-height:88vh;overflow-y:auto;overflow-wrap:anywhere}
 .ann-pop .rich{width:100%;color:rgba(255,255,255,.88)}
 .ann-pop button.offer-b{border:0;font-family:inherit;cursor:pointer;width:100%}
+
+.schh{padding:12px 0 0}
+.schitem{flex-wrap:wrap;row-gap:8px}
+.schitem .grow{min-width:180px}
+.schbtns{display:flex;flex-wrap:wrap;gap:6px}
