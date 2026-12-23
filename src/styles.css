@@ -1030,11 +1030,14 @@ a.home-tile:hover{background:var(--plum-tint)}
 .imm .calday.on{background:var(--sh);border-color:var(--sh)}
 .imm .calday:disabled{cursor:default}
 .imm .calday:not(.on) .dots b{background:var(--sh-pink)}
+.imm .calday .calev em{white-space:normal;overflow:visible;overflow-wrap:anywhere;border-radius:0;font-size:.72rem;padding:3px 5px}
+.imm .calday .calev em b{display:block;font-weight:700}
 .pubcal{display:flex;flex-direction:column;gap:14px}
 .pubday{scroll-margin:14px}
 @media (min-width:1000px){
-  .imm-body:has(.pubcal){max-width:1180px}
-  .pubcal{display:grid;grid-template-columns:minmax(0,1fr) 360px;align-items:start}
+  .imm-body:has(.pubcal){max-width:1360px}
+  .pubcal{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+  .pubcal .pubday{position:sticky;top:14px}
 }
 .pubday h2{margin:0;padding:12px 0 4px;font-size:1.02rem;font-weight:700}
 .pubday > .small{margin:0;padding:0 0 12px}

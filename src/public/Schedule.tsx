@@ -70,7 +70,7 @@ export default function PublicSchedule() {
             return <button key={d} disabled={d < today || d > last} className={'calday' + (d === day ? ' on' : '') + (d === today ? ' today' : '') + (d < today || d > last ? ' past' : '')}
               aria-pressed={d === day} aria-label={`${long(d)}, ${cs.length === 1 ? '1 class' : (cs.length || 'no') + ' classes'}`} onClick={() => { setMonth(month); setDay(d); }}>
               <span>{Number(d.slice(8))}</span>
-              <span className="calev" aria-hidden="true">{cs.slice(0, 3).map(c => <em key={c.slot_id}>{time12(c.start_time).replace(':00', '').replace(' ', '').toLowerCase()} {titleCase(c.label)}</em>)}
+              <span className="calev" aria-hidden="true">{cs.slice(0, 3).map(c => <em key={c.slot_id}><b>{time12(c.start_time).replace(':00', '').replace(' ', '').toLowerCase()}</b> {titleCase(c.label)}</em>)}
                 {cs.length > 3 && <em className="more">+{cs.length - 3} more</em>}
                 {all.length > 0 && cs.length === 0 && <em className="more">No class</em>}</span>
               <i className="dots">{cs.length > 0 && <b />}{cs.length > 3 && <b />}</i>

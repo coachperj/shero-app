@@ -79,3 +79,4 @@ Say "go back to version N" to undo everything after version N, or "undo version 
 | 73 | Dec 23, 1:34 AM | Member Schedule on phones: the class dots sit inside each calendar day again (they had slipped to the bottom of the screen, over the Feed tab) |
 | 74 | Dec 23, 11:30 AM | Public class schedule at /schedule for the website: the real schedule by week, with Book on every class. New students go to the trial form with the class picked (fitness classes go to Enroll); members sign in and land on that day |
 | 75 | Dec 23, 2:42 PM | Public class schedule is now a month calendar: tap a day to see its classes and book. Opens on the next day with open classes; covers the next 60 days |
+| 76 | Dec 23, 2:50 PM | Public schedule calendar: full class names inside the days (no more "…"), a wider calendar on computers, and the day's classes stay in view while scrolling |
