@@ -1026,3 +1026,8 @@ a.home-tile:hover{background:var(--plum-tint)}
 .shopfab:active{transform:scale(.96)}
 @media (min-width:900px){.shopfab{bottom:28px;right:32px}}
 @keyframes fabin{from{opacity:0;transform:translateY(12px) scale(.9)}to{opacity:1;transform:none}}
+.weeknav{text-align:center}
+.pubday h2{margin:0;padding:12px 0 4px;font-size:1.02rem;font-weight:700}
+.pubday > .small{margin:0;padding:0 0 12px}
+.pubday .item .title.wrap{white-space:normal}
+.dialog a.btn{text-decoration:none}

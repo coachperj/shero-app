@@ -1,4 +1,4 @@
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMemo, useState } from 'react';
 import { supabase } from '../../lib/supabase';
 import { useLoad } from '../../lib/useQuery';
@@ -25,8 +25,11 @@ const nowTime = () => new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Manila'
 export default function MemberCalendar() {
   const fam = useFamily();
   const today = manilaToday();
-  const [month, setMonth] = useState(monthStart(today));
-  const [day, setDay] = useState(today);
+  // The public schedule links here with the day of the class they tapped.
+  const asked = useSearchParams()[0].get('date') ?? '';
+  const start = /^\d{4}-\d{2}-\d{2}$/.test(asked) && asked > today && asked <= addDays(today, 60) ? asked : today;
+  const [month, setMonth] = useState(monthStart(start));
+  const [day, setDay] = useState(start);
   const [book, setBook] = useState<ClassItem | null>(null);
   const [note, setNote] = useState(''); const [priv, setPriv] = useState(false);
   const { data, error, refresh } = useLoad('member-cal:' + fam.email + month, async () => {
