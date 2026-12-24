@@ -545,8 +545,13 @@ Deno.serve(async req => {
         const r = await sendEmail([o.email], `Your SHERO order is reserved \u00b7 ${peso(o.total_php)}`, text, false, { who: o.name, heading: `Thanks for your order, ${first}!`, cta: { label: 'Pay and send screenshot', url: `${APP}/shop/order/${o.id}` },
           look: { eyebrow: 'Order', banner: { emoji: '', kicker: 'Order received', title: 'Great', accent: 'pick!' }, items: L.items, perks: L.perks, rows: L.rows, total: L.total, qr: true, preheader: L.perks[0] ? plain(L.perks[0]) : 'Your SHERO order is reserved' } });
         if (r.ok) await db.from('merch_orders').update({ invoice_status: 'Sent ' + new Date().toISOString().slice(0, 10) }).eq('id', o.id);
-        if (!staff) await push(await roleEmails(['admin']), 'New shop order', `${o.name} · ${peso(o.total_php)}`, '/admin/merch?t=Orders&v=Unpaid');
+        // Staff hear about an order only once it is paid (case 'order-paid'), not when it is placed (Perj, 2026-12-24).
         return json(r);
+      }
+      case 'order-paid': { // anyone: the customer sent their payment screenshot; tell admins once
+        const { data: o } = await db.from('merch_orders').select('id,name,total_php,status').eq('id', b.id).maybeSingle();
+        if (!o || o.status !== 'For verification' || !await once(`order-paid:${o.id}`)) return json({ ok: true, already: true });
+        return json(await push(await roleEmails(['admin']), 'New paid order', `${o.name} · ${peso(o.total_php)} · check the screenshot`, '/admin/merch?t=Orders&v=To+check'));
       }
       case 'order-status': { // staff: tell the customer their order is paid, ready, shipped, done or cancelled (once per status)
         if (!staff) return json({ ok: false, reason: 'staff-only' }, 403);
