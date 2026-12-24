@@ -268,6 +268,7 @@ export function OrderPage({ framed = true }: { framed?: boolean }) {
     const { error } = await supabase.rpc('submit_order_payment', { p_order: id, p_proof: path, p_reference: ref, p_date: date });
     setBusy(false);
     if (error) return setMsg(error.message);
+    notify({ kind: 'order-paid', id }); // admins are told about an order once it's paid
     refresh();
   }
   const body = !data ? <Loading error={error} /> : !data.o ? <div className="empty">We couldn't find this order. Check the link in your email.</div> : <>
