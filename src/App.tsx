@@ -19,6 +19,7 @@ const PublicSchedule = lazy(() => import('./public/Schedule'));
 const Contact = lazy(() => import('./public/Contact'));
 const PublicRent = lazy(() => import('./public/Rent'));
 const PublicShop = lazy(() => import('./public/Shop'));
+const ConnectClaude = lazy(() => import('./public/ConnectClaude'));
 const OrderPage = lazy(() => import('./public/Shop').then(m => ({ default: m.OrderPage })));
 import { useLocation } from 'react-router-dom';
 
@@ -46,6 +47,11 @@ function Claim() {
   return <div className="empty">{msg}</div>;
 }
 
+// The Connect Claude request saved before signing in (ConnectClaude.tsx), if it is still fresh.
+function connecting(): string | null {
+  try { const c = JSON.parse(sessionStorage.getItem('shero-connect') ?? 'null'); return c && Date.now() - c.at < 10 * 60_000 ? c.search : null; } catch { return null; }
+}
+
 export default function App() {
   return <Suspense fallback={<div className="view"><Loading /></div>}><AppRoutes /></Suspense>;
 }
@@ -64,7 +70,11 @@ function AppRoutes() {
   if (path === '/shop') return <PublicShop />;
   if (path.startsWith('/shop/order/')) return <Routes><Route path="/shop/order/:id" element={<OrderPage />} /></Routes>;
   if (!supabaseConfigured) return <div className="empty">The app isn't connected to its database yet. Add the Supabase keys to .env.local.</div>;
+  if (path === '/oauth/authorize') return <ConnectClaude />;
   if (loading) return <div className="view"><Loading /></div>;
+  // Signed in with Google halfway through connecting Claude: go back to finish it.
+  const back = path === '/' && session ? connecting() : null;
+  if (back) return <Navigate to={'/oauth/authorize' + back} replace />;
   if (session && askPw) return <SetPassword onDone={() => setAskPw(false)} />;
   const landing = ORDER.find(r => roles.includes(r));
   // Coming from the public schedule: after signing in, open the member page they were heading to.
